@@ -2,6 +2,8 @@
 #set page(paper: "a4", margin: (x: 18mm, y: 18mm), numbering: "1 / 1")
 #set text(font: "Helvetica Neue", size: 9.5pt, lang: "de", fallback: false)
 #show raw: set text(font: "Menlo", size: 8.5pt)
+// Helvetica Neue hat keinen Pfeil
+#show "→": set text(font: "Menlo")
 #set table(stroke: 0.4pt + luma(170), inset: 4pt)
 #set table.cell(breakable: false)
 #show table.cell.where(y: 0): set text(weight: "bold")
