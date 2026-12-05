@@ -10,4 +10,8 @@ einem Widget ohne Framework.
 
 PDF neu bauen: `typst compile --root . konzept.typ KONZEPT.pdf`
 
+Schrift: Helvetica Neue (macOS), ersatzweise [Inter](https://github.com/rsms/inter) (auf anderen Systemen vorher installieren oder mit
+`--font-path <Ordner>` angeben). Code: Menlo, ersatzweise das in Typst enthaltene DejaVu Sans Mono. Warnungen zu Helvetica Neue und Menlo sind dann
+normal. **Fehlt auch Inter, bleibt der Fließtext leer**, ohne Fehlermeldung.
+
 Lizenz: AGPL-3.0-only, siehe [LICENSE](LICENSE). Cloudflare und Turnstile sind Marken ihrer Inhaber; dieses Projekt gehört nicht zu Cloudflare.

@@ -2,6 +2,11 @@
 
 Stand 05.12.2026, Fassung 4. **Nur Konzept**: nichts gebaut, nichts getestet. Alle Zahlen zum neuen Dienst sind Vorschläge, keine Messwerte.
 
+Öffentliches Repository: <https://github.com/MagicalWig34653/torwache>
+
+**Neu gegenüber Fassung 3:** serifenlose Schrift; eigenes öffentliches Projekt `torwache` (Kundenbezogenes steht nicht darin); neuer
+Abschnitt 5 zu offenen IP-Listen, dazu die offene Entscheidung 4 in Abschnitt 13.
+
 ## Kurzfassung
 
 - Eigenes Projekt, ein Rust-Dienst im Container, dazu ein kleines JavaScript-Widget ohne Framework. Kein fremder Code.

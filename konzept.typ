@@ -1,9 +1,9 @@
 #import "@preview/cmarker:0.1.6"
 #set page(paper: "a4", margin: (x: 18mm, y: 18mm), numbering: "1 / 1")
-#set text(font: "Helvetica Neue", size: 9.5pt, lang: "de", fallback: false)
-#show raw: set text(font: "Menlo", size: 8.5pt)
+#set text(font: ("Helvetica Neue", "Inter"), size: 9.5pt, lang: "de", fallback: false)
+#show raw: set text(font: ("Menlo", "DejaVu Sans Mono"), size: 8.5pt)
 // Helvetica Neue hat keinen Pfeil
-#show "→": set text(font: "Menlo")
+#show "→": set text(font: ("Menlo", "DejaVu Sans Mono"))
 #set table(stroke: 0.4pt + luma(170), inset: 4pt)
 #set table.cell(breakable: false)
 #show table.cell.where(y: 0): set text(weight: "bold")
