@@ -1,11 +1,14 @@
 # torwache: Konzept für einen eigenen Turnstile-Ersatz in Rust
 
-Stand 05.12.2026, Fassung 4. **Nur Konzept**: nichts gebaut, nichts getestet. Alle Zahlen zum neuen Dienst sind Vorschläge, keine Messwerte.
+Stand 06.12.2026, Fassung 5. **Nur Konzept**: nichts gebaut, nichts getestet. Alle Zahlen zum neuen Dienst sind Vorschläge, keine Messwerte.
 
 Öffentliches Repository: <https://github.com/MagicalWig34653/torwache>
 
-**Neu gegenüber Fassung 3:** serifenlose Schrift; eigenes öffentliches Projekt `torwache` (Kundenbezogenes steht nicht darin); neuer
-Abschnitt 5 zu offenen IP-Listen, dazu die offene Entscheidung 4 in Abschnitt 13.
+**Neu gegenüber Fassung 4 (Linos Wunsch nach dem Lesen):** Erkennungsmechanismen **und** IP-Listen lassen sich **je Einbindung** (Formular bzw.
+Mandant) einzeln ein- und ausschalten und einstellen: neuer Abschnitt 6 mit Standardwerten, Vererbung, Datenmodell, Oberfläche, Wirkung auf
+Ablehnungen und einem Beispiel mit zwei Einbindungen; offene Fragen als Entscheidungen 6 bis 11 in Abschnitt 14. Dadurch rücken die früheren
+Abschnitte 6 bis 13 um eins nach hinten. Der Rest ist unverändert gegenüber Fassung 4 (Fassung 4 war: serifenlose Schrift, eigenes öffentliches Projekt,
+Abschnitt 5 zu IP-Listen).
 
 ## Kurzfassung
 
@@ -13,9 +16,10 @@ Abschnitt 5 zu offenen IP-Listen, dazu die offene Entscheidung 4 in Abschnitt 13
 - Ehrliches Ziel: einfache Bots und Massenversand teuer und auffällig machen. Ein gut gebauter KI-Agent in einem echten Browser kommt durch.
 - Version 1 blockiert nur nach **nachprüfbaren** Regeln (Signatur, Rechenaufgabe, Alter, Einmaligkeit, Rate; dazu ein **Mindestalter**: zwischen Ausgabe der Aufgabe und Lösung müssen etwa 1,5 s liegen). Kein Verhaltens-Score, der echte Menschen aussperren kann.
 - Offene IP-Listen (Tor, Rechenzentren, Spamhaus DROP) ersetzen nur einen kleinen Teil von Cloudflares IP-Wissen. Sie werden zuerst nur gezählt und sperren nie (Abschnitt 5).
+- **Je Einbindung einstellbar:** jeder Erkennungsmechanismus und jede IP-Liste (aus, zählen, erschweren), mit Standardwerten des Dienstes und Vererbung; Abschnitt 6.
 - Eigene API unter `/v1/`; dazu eine schmale Turnstile-Umstiegsschicht.
-- Neustart und Ablauf führen zu keiner Ablehnung durch alte Tokens; beim Update bleibt eine kurze Ausfalllücke (Abschnitt 6).
-- Offene Entscheidungen: Abschnitt 13.
+- Neustart und Ablauf führen zu keiner Ablehnung durch alte Tokens; beim Update bleibt eine kurze Ausfalllücke (Abschnitt 7).
+- Offene Entscheidungen: Abschnitt 14.
 
 ## 1. Bedrohungsmodell
 
@@ -68,7 +72,7 @@ Altes verdrängt. Aufgaben selbst werden nicht gespeichert (signiert, zustandslo
 - `action` trennt Formulare, damit ein Token des Kontaktformulars nicht für ein anderes Formular gilt.
 - Fehlergründe sind feste Kennungen (`expired`, `used`, `bad_signature`, `wrong_action`, `rate_limited`, `bad_secret`, `before_start` für den Fall ohne Verbrauchsdatei); keine Details über Signale.
 - `GET /healthz`; Zähler je Ergebnis und Website, ohne IP.
-- Verwaltung in Version 1 nur über Konfigurationsdatei und Secrets, keine Oberfläche.
+- Verwaltung in Version 1 nur über Konfigurationsdatei und Secrets, keine Oberfläche. Die Einstellungen je Einbindung stehen in Abschnitt 6.
 
 ## 4. Signale: was taugt, was ist Theater
 
@@ -148,8 +152,144 @@ keine Rechtsberatung.
 - **Zuerst nur zählen:** je Liste, wie viele Aufgaben und Lösungen daher kommen, ohne IP.
 - Nach einigen Wochen eigene Entscheidung: Treffer erhöhen die Schwierigkeit (Vorschlag: +2 Bits, also etwa viermal so viel Arbeit; mehrere Treffer addieren sich nicht).
 - **Nie allein sperren.** Hinter Tor, VPN und Rechenzentrums-Adressen sitzen auch echte Menschen (Firmennetze, Datenschutzdienste).
+- **Modus je Einbindung:** Welche Liste in welcher Einbindung aus, zählend oder erschwerend läuft, steht in Abschnitt 6; hier gelten die Standardwerte.
 
-## 6. Fehlalarm-Budget, Neustart, Update und Ablauf
+## 6. Einstellungen je Einbindung (neu in Fassung 5)
+
+**Beschluss (Lino, 06.12.):** Erkennungsmechanismen **und** IP-Listen lassen sich je Einbindung einzeln einstellen. Eine **Einbindung** ist ein
+Formular bzw. ein Mandant: ein `sitekey` mit eigenem Secret und eigenen Hostnamen (Abschnitt 3). Wer zwei Formulare unterschiedlich schützen will,
+legt zwei Einbindungen an. Abschnitt 4 und 5 beschreiben die **Standardwerte**; hier steht, wie eine Einbindung davon abweicht.
+
+### Was einstellbar ist
+
+| Mechanismus | Klasse | Modi | Parameter (Standard = Vorschlag) |
+|---|---|---|---|
+| Signatur, Ablauf, Einmaligkeit, Bindung an Website und Aktion | Grundlage | **fest an** | keine; ohne sie gibt es kein Token |
+| Mindestalter | prüft hart | `an`, `aus` | `sekunden` = 1,5 (Bereich 0,5 bis 5) |
+| Proof-of-Work | Bremse | immer an | `bits` = 16 (Bereich 10 bis 22) |
+| Rate je IP | prüft hart | `an`, `aus` | `fenster_s` = 300, `erschweren_ab` = 40, `ablehnen_ab` = 128 |
+| Automationsmerker (`navigator.webdriver`) | weiches Signal | `aus`, `zaehlen`, `erschweren` | `zuschlag_bits` = 2; Standardmodus `zaehlen` |
+| IP-Liste Tor | weiches Signal | `aus`, `zaehlen`, `erschweren` | `zuschlag_bits` = 2; Standardmodus `zaehlen` |
+| IP-Liste Spamhaus DROP | weiches Signal | `aus`, `zaehlen`, `erschweren` | wie oben |
+| IP-Liste Rechenzentren | weiches Signal | `aus`, `zaehlen`, `erschweren` | wie oben |
+| Ausnahmeliste (eigene Adressen, z. B. Büro) | Ausnahme | Liste von Netzen, leer | Treffer: weiche Signale und Rate bleiben außen vor (Entscheidung 9) |
+
+- **Aus** heißt: Der Mechanismus wird nicht ausgewertet, nicht gezählt und kann nichts ablehnen.
+- **Zählen** heißt: Treffer erhöhen nur einen Zähler (je Einbindung und Mechanismus, ohne IP).
+- **Erschweren** heißt: Die Aufgabe bekommt `zuschlag_bits` mehr; mehrere weiche Treffer wirken nicht addiert, es gilt der größte Zuschlag.
+  Zusammen mit der Rate ist der Gesamtzuschlag auf 6 Bits begrenzt (Vorschlag).
+- **Sperren durch eine IP-Liste gibt es nicht** (Entscheidung 8). Ablehnen können nur Mindestalter und Rate, wie in Version 1.
+
+### Standardwerte und Vererbung
+
+Drei Stufen, jeweils **je Feld** (nicht je Abschnitt) überschrieben:
+
+1. **Eingebaut:** die Vorschläge aus Abschnitt 4 und 5, im Code fest. Ohne jede Einstellung verhält sich der Dienst wie in Fassung 4.
+2. **Dienst** (`[standard]` in der Konfigurationsdatei): gilt für alle Einbindungen, die nichts anderes sagen.
+3. **Einbindung** (`[einbindung.<name>]`): nur die abweichenden Felder. Was fehlt, wird geerbt. Listen (`hosts`, `ausnahme_ips`) werden ersetzt, nicht zusammengelegt.
+
+Weitere Regeln:
+
+- **Quellen und Takt der IP-Listen** (Adresse, Aktualisierung, Prüfung der Dateien) sind **Dienst-Sache** (Abschnitt 5). Eine Einbindung wählt nur
+  den Modus je Liste. Eine Liste, die der Dienst abgeschaltet hat und nicht lädt, kann keine Einbindung einschalten; das ist ein Startfehler.
+- **Tippfehler fallen auf:** unbekannte Schlüssel, Werte außerhalb der Bereiche und doppelte `sitekey` lassen den Start bzw. das Neuladen scheitern, mit Fehlertext. Beim
+  Neuladen bleibt die letzte gute Einstellung (wie bei den IP-Listen).
+- **Schutzgrenzen:** Die Grundlage (Signatur bis Bindung) ist nicht abschaltbar. Weicht eine Einbindung nach unten ab (Mindestalter oder Rate `aus`),
+  läuft der Dienst weiter, schreibt eine Warnung ins Log und zeigt `abweichend` in `GET /healthz` (Entscheidung 10).
+- **Wirkt sofort für neue Aufgaben.** Schwierigkeit und Mindestalter stehen in der signierten Aufgabe; eine schon ausgegebene Aufgabe und
+  ein offenes Token gelten mit den Werten von damals weiter. Eine Änderung kann so keinen offenen Besucher ablehnen (Abschnitt 7).
+- Geheimnisse (Signaturschlüssel, `secret` je Einbindung) stehen **nie** in dieser Datei, nur der Pfad zur Secret-Datei.
+
+### Datenmodell (Beispieldatei, Namen erfunden)
+
+```toml
+[standard]
+mindestalter = { modus = "an", sekunden = 1.5 }
+pow          = { bits = 16 }
+rate         = { modus = "an", fenster_s = 300, erschweren_ab = 40, ablehnen_ab = 128 }
+automation   = { modus = "zaehlen" }
+ip_listen    = { tor = "zaehlen", spamhaus_drop = "zaehlen", rechenzentren = "zaehlen" }
+
+[einbindung.kontakt]               # öffentliches Kontaktformular
+sitekey     = "sk_kontakt_0001"
+secret_datei = "/run/secrets/kontakt_secret"
+hosts       = ["www.example.org"]
+ip_listen   = { tor = "erschweren" }          # Rest geerbt
+
+[einbindung.partner]               # Formular für Partnerfirmen, oft über VPN
+sitekey     = "sk_partner_0002"
+secret_datei = "/run/secrets/partner_secret"
+hosts       = ["partner.example.org"]
+ip_listen   = { tor = "aus", rechenzentren = "aus", spamhaus_drop = "zaehlen" }
+rate        = { erschweren_ab = 120, ablehnen_ab = 400 }
+ausnahme_ips = ["192.0.2.0/24"]
+```
+
+Je Einbindung gehören dazu: Name (nur für Berichte), `sitekey`, Verweis auf das Secret, erlaubte `hosts`, die abweichenden Einstellungen und die
+Zähler (nur im Speicher und in den Zählerpfaden, nicht in der Datei). Es gibt keine Datenbank.
+
+### Wo wird es eingestellt, und was sieht man?
+
+- **Version 1: Konfigurationsdatei** auf dem Volume des Dienstes (Abschnitt 3 und 11), keine Oberfläche. Neu laden per Signal an den Dienst, ohne
+  Neustart und damit ohne Update-Lücke (Entscheidung 11).
+- **Kontrolle:** `torwache pruefe <datei>` (nur prüfen, nichts ändern) und `torwache zeige <einbindung>` mit **Herkunft** je Wert, damit klar ist, was geerbt
+  und was eigen ist:
+
+```
+Einbindung kontakt                       Wert                  Herkunft
+mindestalter                             an, 1,5 s             Dienst
+pow                                      16 Bit                eingebaut
+rate                                     an, 40 / 128 je 300 s eingebaut
+automation                               zaehlen               Dienst
+ip_listen.tor                            erschweren (+2)       Einbindung
+ip_listen.spamhaus_drop                  zaehlen               Dienst
+ip_listen.rechenzentren                  zaehlen               Dienst
+```
+
+- **Zähler** je Einbindung und Mechanismus (Treffer, erschwert, abgelehnt) über die nicht öffentlichen Zählerpfade; `GET /healthz` zeigt je
+  Einbindung nur `ok` oder `abweichend`.
+- **Später, nur auf Wunsch:** eine kleine Verwaltungsseite für den Betreiber mit derselben Tabelle (Wert, Herkunft, Zähler der letzten 7 Tage), einem Schalter
+  je Zeile und einer Vorschau „was ändert sich“ vor dem Speichern. Sie schreibt in dieselbe Datei. Da sie sichtbar ist, gelten dafür Tastatur, VoiceOver,
+  hell und dunkel (Entscheidung 7).
+
+### Wirkung auf Statuscodes und Texte bei Ablehnung
+
+Die Einstellungen ändern, **wann** etwas passiert, nicht **wie** es nach außen aussieht: Ablehnungsgründe, Statuscodes und Besuchertexte sind in allen Einbindungen gleich.
+
+| Mechanismus, Modus | Folge | Antwort des Dienstes | Besucher sieht |
+|---|---|---|---|
+| beliebig, `aus` | keine | entfällt; der Grund kann nicht mehr auftreten | nichts |
+| weich, `zaehlen` | nur Zähler | keine Änderung | nichts |
+| weich oder Rate (`erschweren_ab`), `erschweren` | mehr Rechenzeit | Aufgabe mit höherem `bits` | Zeile „Sicherheitsprüfung läuft …“, wenn es über 1 s dauert (Abschnitt 8) |
+| Mindestalter, `an`, zu früh gelöst | abgelehnt | `/v1/solve`: 400, `too_early` (neue feste Kennung); Widget wartet und löst von selbst neu | meist nichts |
+| Rate, `an`, über `ablehnen_ab` | abgelehnt | `/v1/challenge`: 429 mit `Retry-After`, `rate_limited` | „klappt gerade nicht …“ (Abschnitt 8) |
+| Token ungültig (Grundlage) | abgelehnt | `/v1/verify`: `success: false` mit festem Grund (Abschnitt 3) | Text des Servers des Betreibers (Abschnitt 7: 412 bzw. 503) |
+
+- Welche Gründe in einer Einbindung überhaupt vorkommen, folgt aus ihren Schaltern: Mit Rate `aus` gibt es dort nie `rate_limited`.
+- **Texte je Einbindung:** Der Dienst liefert keine Besuchertexte. Die Seite setzt den Hinweis mit Telefon und E-Mail selbst (z. B. `data-hinweis`),
+  weil er auch bei ausgefallenem Dienst erscheinen muss. So braucht der Dienst keine Kontaktdaten der Kunden.
+- Das Fehlalarm-Budget (Abschnitt 7) wird mit den **Standardwerten und mit jeder Beispieldatei des Repos** geprüft. Eigene Werte außerhalb davon
+  verantwortet der Betreiber; deshalb die Warnung bei Abweichung nach unten.
+
+### Beispiel: zwei Einbindungen, derselbe Besucher
+
+| Besucher | `kontakt` (Tor erschweren) | `partner` (Listen aus, höhere Rate) |
+|---|---|---|
+| Privatanschluss, normal | 16 Bit, nichts weiter | 16 Bit, nichts weiter |
+| Tor-Ausgang | **18 Bit** (+2), Zähler `tor` +1 | 16 Bit, kein Zähler für Tor (aus) |
+| Rechenzentrums-IP (VPN der Partnerfirma) | 16 Bit, Zähler `rechenzentren` +1 (nur zählen) | 16 Bit, kein Zähler (aus) |
+| 60 Aufgaben in 5 Minuten hinter einer IP | ab 40 schwerer, nicht abgelehnt | unverändert, erst ab 120 schwerer |
+| 150 Aufgaben in 5 Minuten | ab 128: `rate_limited`, 429 | noch nicht abgelehnt, erst ab 400 |
+| Adresse aus `192.0.2.0/24` (Ausnahmeliste) | keine Ausnahmeliste: gilt wie jede andere Adresse | weiche Signale und Rate außen vor |
+
+### Prüfliste (zusätzlich zu Abschnitt 7)
+
+- Auflösung Eingebaut, Dienst, Einbindung als reine Funktion der Bibliothek, **Test zuerst**, mit festen Testvektoren: Feld geerbt, Feld überschrieben, Liste ersetzt, unbekannter Schlüssel, Wert außerhalb des Bereichs, abgeschaltete Liste in einer Einbindung.
+- Echter E2E mit zwei Einbindungen: derselbe Test-Tor-Eintrag (aus einer Testdatei, nicht aus dem Netz) ergibt in `kontakt` mehr Bits, in `partner` keine Änderung; Rate ab 40 und ab 128 je Einbindung; Gegenprobe mit Token der anderen Einbindung: `wrong_action` bzw. `bad_secret`.
+- Neuladen mit kaputter Datei: alte Einstellung bleibt, Fehlertext im Log, offene Tokens gelten weiter.
+- Fehlalarm-Lauf der CI (Abschnitt 7) einmal je Beispieldatei.
+
+## 7. Fehlalarm-Budget, Neustart, Update und Ablauf
 
 **Regel:** Läuft der Dienst, lehnen seine Prüfungen einen echten Browser mit ehrlichem Ablauf nie ab. Budget für die CI: null Ablehnungen in
 Chromium, Firefox und WebKit, Desktop und Handy-Ansicht, auch nur mit Tastatur, mit gedrosselter CPU und langsamem Netz. Die
@@ -165,7 +305,7 @@ Ausnahmen, in denen das nicht gilt, stehen unten.
 **Erneuerung und Rate je IP:** Erneuert wird nur bei sichtbarem Tab und begonnenem Formular, höchstens eine Aufgabe je 4 Minuten und offenem
 Formular (dazu die Wiederholungen nach Fehlern). Vorschlag für die Grenzen je IP und 5 Minuten: ab 40 Aufgaben steigt die Schwierigkeit, ab
 128 kommt `rate_limited`. 20 Personen in einem gemeinsamen WLAN brauchen etwa 25 bis 40 und bleiben unter der Sperre; höchstens rechnen sie etwas
-länger. Wird die Sperre doch erreicht, sieht der Besucher den Text „klappt gerade nicht“ (Abschnitt 7); das gehört zu Entscheidung 5.
+länger. Wird die Sperre doch erreicht, sieht der Besucher den Text „klappt gerade nicht“ (Abschnitt 8); das gehört zu Entscheidung 5.
 
 ### Was Besucher erleben
 
@@ -186,7 +326,7 @@ erreichbarer Dienst sind unterscheidbar (z. B. 412 und 503), die Eingaben bleibe
 
 **Voraussetzung für den Umstieg:** Formulare senden erst mit fertigem Token.
 
-**Bewusste Ausnahmen, Entscheidung 5 in Abschnitt 13:** die Update-Lücke (eine Instanz, `stop-first`; erwartet sind Sekunden, nicht
+**Bewusste Ausnahmen, Entscheidung 5 in Abschnitt 14:** die Update-Lücke (eine Instanz, `stop-first`; erwartet sind Sekunden, nicht
 gemessen), der Verlust der Verbrauchsdatei und sehr viele Besucher hinter einer IP (Rate). Zwei Instanzen würden die Lücke schließen, bräuchten aber gemeinsamen Speicher.
 
 ### Prüfliste (vor dem Einsatz grün)
@@ -210,7 +350,7 @@ Das alles belegt keine Fehlalarmrate in der echten Welt. FCaptcha hält für ein
 Beobachtungen für nötig; so viele haben wir nicht. Darum blockiert kein Wahrscheinlichkeitssignal, und neue Signale laufen zuerst nur mit
 (zählen, nicht blockieren), bis eine eigene Entscheidung sie scharf schaltet.
 
-## 7. Barrierefreiheit (WCAG 2.2, EAA/BFSG)
+## 8. Barrierefreiheit (WCAG 2.2, EAA/BFSG)
 
 - Kein Bilder-, Ton- oder Denkrätsel, keine Pflichtbedienung: Das Widget arbeitet unsichtbar.
 - Solange alles klappt, ist nichts zu sehen. Sonst steht im Widget-Platz eine Zeile (`aria-live`), in der Schriftfarbe der Seite, nie nur farblich:
@@ -227,7 +367,7 @@ Beobachtungen für nötig; so viele haben wir nicht. Darum blockiert kein Wahrsc
 - Prüfen: Tastatur, VoiceOver, 200 % Zoom, reduzierte Bewegung, hell und dunkel (falls je eine sichtbare Anzeige dazukommt).
 - Ob und in welchem Umfang das Barrierefreiheitsstärkungsgesetz für eine Website gilt, ist hier nicht beurteilt.
 
-## 8. Turnstile-Umstiegsschicht (optional, empfohlen)
+## 9. Turnstile-Umstiegsschicht (optional, empfohlen)
 
 Viele Websites nutzen nur wenige Teile von Turnstile. Die Schicht bietet genau diese:
 
@@ -238,7 +378,7 @@ Viele Websites nutzen nur wenige Teile von Turnstile. Die Schicht bietet genau d
 
 Nicht angeboten: sichtbare Varianten, `cData`, Idempotenzschlüssel, reCAPTCHA-Endpunkte. Die Schicht ist nur eine Übersetzung auf `/v1/`.
 
-## 9. Einbindung in einen Formular-Server
+## 10. Einbindung in einen Formular-Server
 
 - Anbieter je Formular wählbar (`turnstile`, `eigen`, `aus`); ohne Angabe bleibt alles wie bisher.
 - Die Adresse des Dienstes setzt nur der Betreiber, nie das Formular (sonst wäre sie ein Weg für Server-Side Request Forgery).
@@ -246,16 +386,16 @@ Nicht angeboten: sichtbare Varianten, `cData`, Idempotenzschlüssel, reCAPTCHA-E
 - Dienst nicht erreichbar: Standard ist ablehnen (503 mit `Retry-After`), nicht ungeprüft annehmen.
 - Schlüssel je Anbieter getrennt ablegen, damit Zurückschalten jederzeit geht.
 
-## 10. Betrieb
+## 11. Betrieb
 
 - Eigenes Repository, Container-Image für `linux/amd64` und `linux/arm64`.
-- Docker Swarm oder Compose, Healthcheck. Eine Replik, Update `stop-first`; während des Updates ist der Dienst kurz weg (Folgen in Abschnitt 6).
+- Docker Swarm oder Compose, Healthcheck. Eine Replik, Update `stop-first`; während des Updates ist der Dienst kurz weg (Folgen in Abschnitt 7).
   Die Verbrauchsdatei und die IP-Listen liegen auf einem lokalen Volume, der Dienst ist deshalb an einen Knoten gebunden.
 - Secrets (Signaturschlüssel, Secrets je Website) nie im Image oder in Logs.
 - Das Widget liefert der Dienst selbst aus; eine Content-Security-Policy der Website braucht seine Domain.
 - Hinter einem Reverse Proxy nur dessen Weitergabe der Besucher-IP vertrauen. Zählerpfade nicht öffentlich.
 
-## 11. Umstieg
+## 12. Umstieg
 
 1. Dienst bauen und intern betreiben; Turnstile bleibt unverändert.
 2. Formular-Server: Anbieter je Formular, Standard unverändert.
@@ -265,21 +405,26 @@ Nicht angeboten: sichtbare Varianten, `cData`, Idempotenzschlüssel, reCAPTCHA-E
 
 **Abbruchkriterium:** deutlich mehr Spam als mit Turnstile oder gemeldete echte Besucher, die nicht durchkommen → zurück zu Turnstile.
 
-## 12. Pakete (erst nach Freigabe)
+## 13. Pakete (erst nach Freigabe)
 
-1. Bibliothek `pruefung` mit Testvektoren.
-2. Dienst mit API und Raten.
+1. Bibliothek `pruefung` mit Testvektoren, darunter die Auflösung der Einstellungen (Abschnitt 6).
+2. Dienst mit API, Raten und Konfiguration je Einbindung (Datei, Prüfen, Neuladen, `zeige`).
 3. IP-Listen: Laden, Prüfen, Zählen.
 4. Widget samt Umstiegsschicht und Browsertests.
 5. Image und Stack.
 6. Anbindung im Formular-Server, mit E2E.
 
-## 13. Offene Entscheidungen
+## 14. Offene Entscheidungen
 
 1. Reicht der bewusst schwächere Schutz (Abschnitt 1)? **Empfehlung:** ja, als Versuch mit Rückweg, zuerst ein Formular.
 2. Verhaltenssignale? **Empfehlung:** nicht bauen, bis es ein konkretes Spamproblem gibt.
-3. Umstiegsschicht? **Empfehlung:** ja, schmal wie in Abschnitt 8.
-4. IP-Listen: nur zählen oder gleich erschweren? **Empfehlung:** erst zählen.
-5. Ausnahmen von „nie abgelehnt“ (Abschnitt 6): kurze Update-Lücke, Verlust der Verbrauchsdatei, Rate je IP. **Empfehlung:** hinnehmen.
+3. Umstiegsschicht? **Empfehlung:** ja, schmal wie in Abschnitt 9.
+4. IP-Listen: Standardmodus nur zählen oder gleich erschweren? **Empfehlung:** erst zählen; je Einbindung abweichbar (Abschnitt 6).
+5. Ausnahmen von „nie abgelehnt“ (Abschnitt 7): kurze Update-Lücke, Verlust der Verbrauchsdatei, Rate je IP. **Empfehlung:** hinnehmen.
    Alternative: bei Ausfall ungeprüft annehmen (keine Ablehnung, aber Spam während der Lücke).
-
+6. Ebene der Einstellungen: je Einbindung (`sitekey`) oder zusätzlich je `action` innerhalb einer Website? **Empfehlung:** nur je Einbindung; wer zwei Formulare einer Website verschieden schützen will, nimmt zwei `sitekey`.
+7. Einstellungen in Version 1 nur per Datei und Befehl `zeige`, oder gleich mit Verwaltungsseite? **Empfehlung:** nur Datei; Seite erst, wenn Erfahrung zeigt, dass sie gebraucht wird.
+8. Dürfen IP-Listen je Einbindung auch **sperren**? **Empfehlung:** nein in Version 1; erst nach Wochen mit Zählerwerten und eigener Entscheidung (Grundsatz „neue Signale zählen zuerst“, Abschnitt 7).
+9. Ausnahmeliste eigener Adressen je Einbindung (z. B. Büro) und Sperrliste? **Empfehlung:** Ausnahmeliste ja, Sperrliste nein.
+10. Schutzgrenzen: Grundlage nicht abschaltbar, Werte nur in festen Bereichen, Abschalten von Mindestalter oder Rate erlaubt mit Warnung und `abweichend` in `healthz`? **Empfehlung:** ja. Alternative: Abschalten ganz verbieten.
+11. Einstellung wirksam per Neuladen ohne Neustart? **Empfehlung:** ja, mit Rückfall auf die letzte gute Datei. Alternative: nur Neustart, dann mit Update-Lücke.
