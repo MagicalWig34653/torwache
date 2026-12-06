@@ -9,5 +9,5 @@ Entscheidung: Offene Listen (Tor, Spamhaus DROP, Rechenzentren) zählen nur; Ers
 Grund: Hinter diesen Adressen sitzen auch echte Menschen; Fehlalarm-Budget null.
 
 ## 2026-12-06: Einstellungen je Einbindung (Fassung 5)
-Entscheidung (Lino, Review 78F887E4): Erkennungsmechanismen und IP-Listen sind je Einbindung einzeln einstellbar. Stufen: eingebaut, Dienst, Einbindung, je Feld vererbt.
+Entscheidung (Lino, nach dem Lesen von Fassung 4): Erkennungsmechanismen und IP-Listen sind je Einbindung einzeln einstellbar. Stufen: eingebaut, Dienst, Einbindung, je Feld vererbt.
 Grund: Linos Wunsch nach dem Lesen von Fassung 4. Gestaltung (Modi aus/zählen/erschweren, Datei statt Oberfläche, kein Sperren durch Listen) ist Vorschlag; offen sind Entscheidungen 6 bis 11 in KONZEPT.md.

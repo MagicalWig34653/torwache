@@ -68,9 +68,9 @@ Altes verdrängt. Aufgaben selbst werden nicht gespeichert (signiert, zustandslo
 4. Das Formular sendet das Token mit. Der Server des Betreibers ruft `POST /v1/verify` mit `secret`, `token`, erwarteter `action` auf.
 5. Antwort: `success`, `reason`, `hostname`, `action`, `issued_at`. Der Aufruf verbraucht das Token.
 
-- Je Website ein Schlüsselpaar (öffentlicher `sitekey`, geheimes `secret`) und eine Liste erlaubter Hostnamen (geprüft am `Origin` der Aufgabe).
+- Je Einbindung (Website, Formular oder Mandant) ein Schlüsselpaar (öffentlicher `sitekey`, geheimes `secret`) und eine Liste erlaubter Hostnamen (geprüft am `Origin` der Aufgabe).
 - `action` trennt Formulare, damit ein Token des Kontaktformulars nicht für ein anderes Formular gilt.
-- Fehlergründe sind feste Kennungen (`expired`, `used`, `bad_signature`, `wrong_action`, `rate_limited`, `bad_secret`, `before_start` für den Fall ohne Verbrauchsdatei); keine Details über Signale.
+- Fehlergründe sind feste Kennungen (`expired`, `used`, `bad_signature`, `wrong_action`, `rate_limited`, `bad_secret`, `before_start` für den Fall ohne Verbrauchsdatei, `too_early` für zu früh gelöste Aufgaben bei `/v1/solve`); keine Details über Signale.
 - `GET /healthz`; Zähler je Ergebnis und Website, ohne IP.
 - Verwaltung in Version 1 nur über Konfigurationsdatei und Secrets, keine Oberfläche. Die Einstellungen je Einbindung stehen in Abschnitt 6.
 
@@ -238,8 +238,8 @@ Zähler (nur im Speicher und in den Zählerpfaden, nicht in der Datei). Es gibt 
 ```
 Einbindung kontakt                       Wert                  Herkunft
 mindestalter                             an, 1,5 s             Dienst
-pow                                      16 Bit                eingebaut
-rate                                     an, 40 / 128 je 300 s eingebaut
+pow                                      16 Bit                Dienst
+rate                                     an, 40 / 128 je 300 s Dienst
 automation                               zaehlen               Dienst
 ip_listen.tor                            erschweren (+2)       Einbindung
 ip_listen.spamhaus_drop                  zaehlen               Dienst
@@ -261,7 +261,7 @@ Die Einstellungen ändern, **wann** etwas passiert, nicht **wie** es nach außen
 | beliebig, `aus` | keine | entfällt; der Grund kann nicht mehr auftreten | nichts |
 | weich, `zaehlen` | nur Zähler | keine Änderung | nichts |
 | weich oder Rate (`erschweren_ab`), `erschweren` | mehr Rechenzeit | Aufgabe mit höherem `bits` | Zeile „Sicherheitsprüfung läuft …“, wenn es über 1 s dauert (Abschnitt 8) |
-| Mindestalter, `an`, zu früh gelöst | abgelehnt | `/v1/solve`: 400, `too_early` (neue feste Kennung); Widget wartet und löst von selbst neu | meist nichts |
+| Mindestalter, `an`, zu früh gelöst | abgelehnt | `/v1/solve`: 400, `too_early` (feste Kennung, Abschnitt 3); Widget wartet und löst von selbst neu | meist nichts |
 | Rate, `an`, über `ablehnen_ab` | abgelehnt | `/v1/challenge`: 429 mit `Retry-After`, `rate_limited` | „klappt gerade nicht …“ (Abschnitt 8) |
 | Token ungültig (Grundlage) | abgelehnt | `/v1/verify`: `success: false` mit festem Grund (Abschnitt 3) | Text des Servers des Betreibers (Abschnitt 7: 412 bzw. 503) |
 
@@ -378,7 +378,7 @@ Viele Websites nutzen nur wenige Teile von Turnstile. Die Schicht bietet genau d
 
 Nicht angeboten: sichtbare Varianten, `cData`, Idempotenzschlüssel, reCAPTCHA-Endpunkte. Die Schicht ist nur eine Übersetzung auf `/v1/`.
 
-## 10. Einbindung in einen Formular-Server
+## 10. Anbindung an einen Formular-Server
 
 - Anbieter je Formular wählbar (`turnstile`, `eigen`, `aus`); ohne Angabe bleibt alles wie bisher.
 - Die Adresse des Dienstes setzt nur der Betreiber, nie das Formular (sonst wäre sie ein Weg für Server-Side Request Forgery).
@@ -425,6 +425,6 @@ Nicht angeboten: sichtbare Varianten, `cData`, Idempotenzschlüssel, reCAPTCHA-E
 6. Ebene der Einstellungen: je Einbindung (`sitekey`) oder zusätzlich je `action` innerhalb einer Website? **Empfehlung:** nur je Einbindung; wer zwei Formulare einer Website verschieden schützen will, nimmt zwei `sitekey`.
 7. Einstellungen in Version 1 nur per Datei und Befehl `zeige`, oder gleich mit Verwaltungsseite? **Empfehlung:** nur Datei; Seite erst, wenn Erfahrung zeigt, dass sie gebraucht wird.
 8. Dürfen IP-Listen je Einbindung auch **sperren**? **Empfehlung:** nein in Version 1; erst nach Wochen mit Zählerwerten und eigener Entscheidung (Grundsatz „neue Signale zählen zuerst“, Abschnitt 7).
-9. Ausnahmeliste eigener Adressen je Einbindung (z. B. Büro) und Sperrliste? **Empfehlung:** Ausnahmeliste ja, Sperrliste nein.
+9. Ausnahmeliste eigener Adressen je Einbindung (z. B. Büro) und Sperrliste? **Empfehlung:** Ausnahmeliste ja, Sperrliste nein. Dazu: Quellen und Takt der IP-Listen bleiben Sache des Dienstes; eine Einbindung wählt nur den Modus je Liste, keine eigenen Quellen. **Empfehlung:** so lassen.
 10. Schutzgrenzen: Grundlage nicht abschaltbar, Werte nur in festen Bereichen, Abschalten von Mindestalter oder Rate erlaubt mit Warnung und `abweichend` in `healthz`? **Empfehlung:** ja. Alternative: Abschalten ganz verbieten.
 11. Einstellung wirksam per Neuladen ohne Neustart? **Empfehlung:** ja, mit Rückfall auf die letzte gute Datei. Alternative: nur Neustart, dann mit Update-Lücke.
