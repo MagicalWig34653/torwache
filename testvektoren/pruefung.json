@@ -1,0 +1,135 @@
+{
+  "hinweis": "Öffentliche Testwerte, nie im Betrieb verwenden. Zeiten in Millisekunden. PoW: SHA-256 über '<aufgabe>:<nonce dezimal>', führende Nullbits >= bits.",
+  "schluessel": "torwache-testschluessel-nur-fuer-tests!!",
+  "vorgabe": {
+    "sitekey": "sk_test_0001",
+    "action": "kontakt",
+    "host": "www.example.org",
+    "bits": 12,
+    "mindestalter_ms": 1500
+  },
+  "zufall_hex": "000102030405060708090a0b0c0d0e0f",
+  "ausgestellt_ms": 1800000000000,
+  "aufgabe": "eyJ6IjoiMDAwMTAyMDMwNDA1MDYwNzA4MDkwYTBiMGMwZDBlMGYiLCJzIjoic2tfdGVzdF8wMDAxIiwiYSI6ImtvbnRha3QiLCJoIjoid3d3LmV4YW1wbGUub3JnIiwiYiI6MTIsIm0iOjE1MDAsInQiOjE4MDAwMDAwMDAwMDAsImUiOjE4MDAwMDAzMDAwMDB9.E9dZLrbBIiuk3cgicT5QAfJqzSPiDTC9Bmlqvzfa8IA",
+  "nonce": 404,
+  "nonce_nullbits": 13,
+  "geloest_ms": 1800000002000,
+  "token": "eyJ6IjoiMDAwMTAyMDMwNDA1MDYwNzA4MDkwYTBiMGMwZDBlMGYiLCJzIjoic2tfdGVzdF8wMDAxIiwiYSI6ImtvbnRha3QiLCJoIjoid3d3LmV4YW1wbGUub3JnIiwidCI6MTgwMDAwMDAwMDAwMCwiaSI6MTgwMDAwMDAwMjAwMCwiZSI6MTgwMDAwMDMwMjAwMCwibCI6MTgwMDAwMDYwMDAwMH0.mZU57A4v-V03oIcXWaQccASIvz_y8Zn-NLofHbVoVSY",
+  "secret": "geheim-kontakt",
+  "loesen": [
+    {
+      "name": "richtig",
+      "aufgabe": "eyJ6IjoiMDAwMTAyMDMwNDA1MDYwNzA4MDkwYTBiMGMwZDBlMGYiLCJzIjoic2tfdGVzdF8wMDAxIiwiYSI6ImtvbnRha3QiLCJoIjoid3d3LmV4YW1wbGUub3JnIiwiYiI6MTIsIm0iOjE1MDAsInQiOjE4MDAwMDAwMDAwMDAsImUiOjE4MDAwMDAzMDAwMDB9.E9dZLrbBIiuk3cgicT5QAfJqzSPiDTC9Bmlqvzfa8IA",
+      "nonce": 404,
+      "jetzt_ms": 1800000002000,
+      "grund": null
+    },
+    {
+      "name": "genau Mindestalter",
+      "aufgabe": "eyJ6IjoiMDAwMTAyMDMwNDA1MDYwNzA4MDkwYTBiMGMwZDBlMGYiLCJzIjoic2tfdGVzdF8wMDAxIiwiYSI6ImtvbnRha3QiLCJoIjoid3d3LmV4YW1wbGUub3JnIiwiYiI6MTIsIm0iOjE1MDAsInQiOjE4MDAwMDAwMDAwMDAsImUiOjE4MDAwMDAzMDAwMDB9.E9dZLrbBIiuk3cgicT5QAfJqzSPiDTC9Bmlqvzfa8IA",
+      "nonce": 404,
+      "jetzt_ms": 1800000001500,
+      "grund": null
+    },
+    {
+      "name": "zu früh",
+      "aufgabe": "eyJ6IjoiMDAwMTAyMDMwNDA1MDYwNzA4MDkwYTBiMGMwZDBlMGYiLCJzIjoic2tfdGVzdF8wMDAxIiwiYSI6ImtvbnRha3QiLCJoIjoid3d3LmV4YW1wbGUub3JnIiwiYiI6MTIsIm0iOjE1MDAsInQiOjE4MDAwMDAwMDAwMDAsImUiOjE4MDAwMDAzMDAwMDB9.E9dZLrbBIiuk3cgicT5QAfJqzSPiDTC9Bmlqvzfa8IA",
+      "nonce": 404,
+      "jetzt_ms": 1800000001499,
+      "grund": "too_early"
+    },
+    {
+      "name": "falsche Zahl",
+      "aufgabe": "eyJ6IjoiMDAwMTAyMDMwNDA1MDYwNzA4MDkwYTBiMGMwZDBlMGYiLCJzIjoic2tfdGVzdF8wMDAxIiwiYSI6ImtvbnRha3QiLCJoIjoid3d3LmV4YW1wbGUub3JnIiwiYiI6MTIsIm0iOjE1MDAsInQiOjE4MDAwMDAwMDAwMDAsImUiOjE4MDAwMDAzMDAwMDB9.E9dZLrbBIiuk3cgicT5QAfJqzSPiDTC9Bmlqvzfa8IA",
+      "nonce": 0,
+      "jetzt_ms": 1800000002000,
+      "grund": "bad_solution"
+    },
+    {
+      "name": "abgelaufen",
+      "aufgabe": "eyJ6IjoiMDAwMTAyMDMwNDA1MDYwNzA4MDkwYTBiMGMwZDBlMGYiLCJzIjoic2tfdGVzdF8wMDAxIiwiYSI6ImtvbnRha3QiLCJoIjoid3d3LmV4YW1wbGUub3JnIiwiYiI6MTIsIm0iOjE1MDAsInQiOjE4MDAwMDAwMDAwMDAsImUiOjE4MDAwMDAzMDAwMDB9.E9dZLrbBIiuk3cgicT5QAfJqzSPiDTC9Bmlqvzfa8IA",
+      "nonce": 404,
+      "jetzt_ms": 1800000300000,
+      "grund": "expired"
+    },
+    {
+      "name": "falsch signiert",
+      "aufgabe": "eyJ6IjoiMDAwMTAyMDMwNDA1MDYwNzA4MDkwYTBiMGMwZDBlMGYiLCJzIjoic2tfdGVzdF8wMDAxIiwiYSI6ImtvbnRha3QiLCJoIjoid3d3LmV4YW1wbGUub3JnIiwiYiI6MTIsIm0iOjE1MDAsInQiOjE4MDAwMDAwMDAwMDAsImUiOjE4MDAwMDAzMDAwMDB9.CWcHVg-BmSrVwkaOosbw6j5A--tLrJnbkIIMfpDJ41I",
+      "nonce": 404,
+      "jetzt_ms": 1800000002000,
+      "grund": "bad_signature"
+    },
+    {
+      "name": "Token statt Aufgabe",
+      "aufgabe": "eyJ6IjoiMDAwMTAyMDMwNDA1MDYwNzA4MDkwYTBiMGMwZDBlMGYiLCJzIjoic2tfdGVzdF8wMDAxIiwiYSI6ImtvbnRha3QiLCJoIjoid3d3LmV4YW1wbGUub3JnIiwidCI6MTgwMDAwMDAwMDAwMCwiaSI6MTgwMDAwMDAwMjAwMCwiZSI6MTgwMDAwMDMwMjAwMCwibCI6MTgwMDAwMDYwMDAwMH0.mZU57A4v-V03oIcXWaQccASIvz_y8Zn-NLofHbVoVSY",
+      "nonce": 404,
+      "jetzt_ms": 1800000002000,
+      "grund": "bad_signature"
+    },
+    {
+      "name": "Unsinn",
+      "aufgabe": "kein-punkt",
+      "nonce": 404,
+      "jetzt_ms": 1800000002000,
+      "grund": "bad_signature"
+    }
+  ],
+  "einloesen": [
+    {
+      "name": "richtig",
+      "token": "eyJ6IjoiMDAwMTAyMDMwNDA1MDYwNzA4MDkwYTBiMGMwZDBlMGYiLCJzIjoic2tfdGVzdF8wMDAxIiwiYSI6ImtvbnRha3QiLCJoIjoid3d3LmV4YW1wbGUub3JnIiwidCI6MTgwMDAwMDAwMDAwMCwiaSI6MTgwMDAwMDAwMjAwMCwiZSI6MTgwMDAwMDMwMjAwMCwibCI6MTgwMDAwMDYwMDAwMH0.mZU57A4v-V03oIcXWaQccASIvz_y8Zn-NLofHbVoVSY",
+      "action": "kontakt",
+      "secret": "geheim-kontakt",
+      "jetzt_ms": 1800000003000,
+      "grund": null
+    },
+    {
+      "name": "falsch signiert",
+      "token": "eyJ6IjoiMDAwMTAyMDMwNDA1MDYwNzA4MDkwYTBiMGMwZDBlMGYiLCJzIjoic2tfdGVzdF8wMDAxIiwiYSI6ImtvbnRha3QiLCJoIjoid3d3LmV4YW1wbGUub3JnIiwidCI6MTgwMDAwMDAwMDAwMCwiaSI6MTgwMDAwMDAwMjAwMCwiZSI6MTgwMDAwMDMwMjAwMCwibCI6MTgwMDAwMDYwMDAwMH0.4BMLBvoVOOuXyP7CRrn-Mpo3sxqNZQawi8dVnGsxUo0",
+      "action": "kontakt",
+      "secret": "geheim-kontakt",
+      "jetzt_ms": 1800000003000,
+      "grund": "bad_signature"
+    },
+    {
+      "name": "Inhalt verändert",
+      "token": "eyJ6IjoiMDAwMTAyMDMwNDA1MDYwNzA4MDkwYTBiMGMwZDBlMGYiLCJzIjoic2tfdGVzdF8wMDAxIiwiYSI6ImFuZGVyZXMiLCJoIjoid3d3LmV4YW1wbGUub3JnIiwidCI6MTgwMDAwMDAwMDAwMCwiaSI6MTgwMDAwMDAwMjAwMCwiZSI6MTgwMDAwMDMwMjAwMCwibCI6MTgwMDAwMDYwMDAwMH0.mZU57A4v-V03oIcXWaQccASIvz_y8Zn-NLofHbVoVSY",
+      "action": "anderes",
+      "secret": "geheim-kontakt",
+      "jetzt_ms": 1800000003000,
+      "grund": "bad_signature"
+    },
+    {
+      "name": "Aufgabe statt Token",
+      "token": "eyJ6IjoiMDAwMTAyMDMwNDA1MDYwNzA4MDkwYTBiMGMwZDBlMGYiLCJzIjoic2tfdGVzdF8wMDAxIiwiYSI6ImtvbnRha3QiLCJoIjoid3d3LmV4YW1wbGUub3JnIiwiYiI6MTIsIm0iOjE1MDAsInQiOjE4MDAwMDAwMDAwMDAsImUiOjE4MDAwMDAzMDAwMDB9.E9dZLrbBIiuk3cgicT5QAfJqzSPiDTC9Bmlqvzfa8IA",
+      "action": "kontakt",
+      "secret": "geheim-kontakt",
+      "jetzt_ms": 1800000003000,
+      "grund": "bad_signature"
+    },
+    {
+      "name": "abgelaufen",
+      "token": "eyJ6IjoiMDAwMTAyMDMwNDA1MDYwNzA4MDkwYTBiMGMwZDBlMGYiLCJzIjoic2tfdGVzdF8wMDAxIiwiYSI6ImtvbnRha3QiLCJoIjoid3d3LmV4YW1wbGUub3JnIiwidCI6MTgwMDAwMDAwMDAwMCwiaSI6MTgwMDAwMDAwMjAwMCwiZSI6MTgwMDAwMDMwMjAwMCwibCI6MTgwMDAwMDYwMDAwMH0.mZU57A4v-V03oIcXWaQccASIvz_y8Zn-NLofHbVoVSY",
+      "action": "kontakt",
+      "secret": "geheim-kontakt",
+      "jetzt_ms": 1800000302000,
+      "grund": "expired"
+    },
+    {
+      "name": "falsche Aktion",
+      "token": "eyJ6IjoiMDAwMTAyMDMwNDA1MDYwNzA4MDkwYTBiMGMwZDBlMGYiLCJzIjoic2tfdGVzdF8wMDAxIiwiYSI6ImtvbnRha3QiLCJoIjoid3d3LmV4YW1wbGUub3JnIiwidCI6MTgwMDAwMDAwMDAwMCwiaSI6MTgwMDAwMDAwMjAwMCwiZSI6MTgwMDAwMDMwMjAwMCwibCI6MTgwMDAwMDYwMDAwMH0.mZU57A4v-V03oIcXWaQccASIvz_y8Zn-NLofHbVoVSY",
+      "action": "newsletter",
+      "secret": "geheim-kontakt",
+      "jetzt_ms": 1800000003000,
+      "grund": "wrong_action"
+    },
+    {
+      "name": "falsches Secret",
+      "token": "eyJ6IjoiMDAwMTAyMDMwNDA1MDYwNzA4MDkwYTBiMGMwZDBlMGYiLCJzIjoic2tfdGVzdF8wMDAxIiwiYSI6ImtvbnRha3QiLCJoIjoid3d3LmV4YW1wbGUub3JnIiwidCI6MTgwMDAwMDAwMDAwMCwiaSI6MTgwMDAwMDAwMjAwMCwiZSI6MTgwMDAwMDMwMjAwMCwibCI6MTgwMDAwMDYwMDAwMH0.mZU57A4v-V03oIcXWaQccASIvz_y8Zn-NLofHbVoVSY",
+      "action": "kontakt",
+      "secret": "geheim-partner",
+      "jetzt_ms": 1800000003000,
+      "grund": "bad_secret"
+    }
+  ]
+}

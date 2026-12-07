@@ -1,0 +1,21 @@
+# Beispieldatei aus KONZEPT.md Abschnitt 6, Namen erfunden.
+[standard]
+mindestalter = { modus = "an", sekunden = 1.5 }
+pow          = { bits = 16 }
+rate         = { modus = "an", fenster_s = 300, erschweren_ab = 40, ablehnen_ab = 128 }
+automation   = { modus = "zaehlen" }
+ip_listen    = { tor = "zaehlen", spamhaus_drop = "zaehlen", rechenzentren = "zaehlen" }
+
+[einbindung.kontakt]               # öffentliches Kontaktformular
+sitekey      = "sk_kontakt_0001"
+secret_datei = "/run/secrets/kontakt_secret"
+hosts        = ["www.example.org"]
+ip_listen    = { tor = "erschweren" }          # Rest geerbt
+
+[einbindung.partner]               # Formular für Partnerfirmen, oft über VPN
+sitekey      = "sk_partner_0002"
+secret_datei = "/run/secrets/partner_secret"
+hosts        = ["partner.example.org"]
+ip_listen    = { tor = "aus", rechenzentren = "aus", spamhaus_drop = "zaehlen" }
+rate         = { erschweren_ab = 120, ablehnen_ab = 400 }
+ausnahme_ips = ["192.0.2.0/24"]
