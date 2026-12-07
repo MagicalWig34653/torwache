@@ -60,7 +60,11 @@ fn loesen_nach_vektoren() {
             Some(g) => assert_eq!(ergebnis.map_err(Grund::kennung), Err(g), "{name}"),
         }
     }
-    let token = s.loesen(text(&v, "aufgabe"), zahl(&v, "nonce"), zahl(&v, "geloest_ms"));
+    let token = s.loesen(
+        text(&v, "aufgabe"),
+        zahl(&v, "nonce"),
+        zahl(&v, "geloest_ms"),
+    );
     assert_eq!(token.unwrap(), text(&v, "token"));
 }
 

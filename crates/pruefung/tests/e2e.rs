@@ -43,14 +43,23 @@ fn token_gilt_nach_neustart_genau_einmal() {
     let dir = tempfile::tempdir().unwrap();
     let pfad = dir.path().join("verbrauch");
     vorhandene_liste(&pfad);
-    let (erstes, zweites) = (token(&aufgabe(1, T), T + 2000), token(&aufgabe(2, T), T + 2000));
+    let (erstes, zweites) = (
+        token(&aufgabe(1, T), T + 2000),
+        token(&aufgabe(2, T), T + 2000),
+    );
 
     let mut liste = Verbrauchsliste::oeffnen(&pfad, 10, T + 3000);
     assert_eq!(einloesen(&mut liste, &erstes, T + 3000), Ok(()));
-    assert_eq!(einloesen(&mut liste, &erstes, T + 3001), Err(Grund::Verbraucht));
+    assert_eq!(
+        einloesen(&mut liste, &erstes, T + 3001),
+        Err(Grund::Verbraucht)
+    );
 
     let mut neu = Verbrauchsliste::oeffnen(&pfad, 10, T + 4000);
-    assert_eq!(einloesen(&mut neu, &erstes, T + 4000), Err(Grund::Verbraucht));
+    assert_eq!(
+        einloesen(&mut neu, &erstes, T + 4000),
+        Err(Grund::Verbraucht)
+    );
     assert_eq!(einloesen(&mut neu, &zweites, T + 4000), Ok(()));
 }
 
@@ -68,7 +77,10 @@ fn eine_rechnung_ergibt_hoechstens_eine_annahme() {
     assert_eq!(einloesen(&mut liste, &frueh, T + 3000), Ok(()));
     // Das frühe Token ist abgelaufen, die Liste wurde aufgeräumt: das späte bleibt verbraucht.
     let mut neu = Verbrauchsliste::oeffnen(&pfad, 10, T + 400_000);
-    assert_eq!(einloesen(&mut neu, &spaet, T + 400_000), Err(Grund::Verbraucht));
+    assert_eq!(
+        einloesen(&mut neu, &spaet, T + 400_000),
+        Err(Grund::Verbraucht)
+    );
 }
 
 #[test]
@@ -79,15 +91,24 @@ fn ohne_datei_gilt_nichts_von_vor_dem_start() {
     let alt_token = token(&alt, T + 2000);
 
     let mut liste = Verbrauchsliste::oeffnen(&pfad, 10, T + 5000);
-    assert_eq!(einloesen(&mut liste, &alt_token, T + 5000), Err(Grund::VorStart));
+    assert_eq!(
+        einloesen(&mut liste, &alt_token, T + 5000),
+        Err(Grund::VorStart)
+    );
     // auch ein neu geholtes Token zur alten Aufgabe nicht
-    assert_eq!(einloesen(&mut liste, &token(&alt, T + 6000), T + 6000), Err(Grund::VorStart));
+    assert_eq!(
+        einloesen(&mut liste, &token(&alt, T + 6000), T + 6000),
+        Err(Grund::VorStart)
+    );
     let frisch = token(&aufgabe(2, T + 6000), T + 8000);
     assert_eq!(einloesen(&mut liste, &frisch, T + 8000), Ok(()));
 
     // die Grenze übersteht den nächsten Neustart
     let mut neu = Verbrauchsliste::oeffnen(&pfad, 10, T + 9000);
-    assert_eq!(einloesen(&mut neu, &alt_token, T + 9000), Err(Grund::VorStart));
+    assert_eq!(
+        einloesen(&mut neu, &alt_token, T + 9000),
+        Err(Grund::VorStart)
+    );
 }
 
 #[test]
@@ -98,7 +119,11 @@ fn unlesbare_datei_gilt_wie_fehlend() {
         std::fs::write(&pfad, inhalt).unwrap();
         let mut liste = Verbrauchsliste::oeffnen(&pfad, 10, T + 5000);
         let alt = token(&aufgabe(1, T), T + 2000);
-        assert_eq!(einloesen(&mut liste, &alt, T + 5000), Err(Grund::VorStart), "{inhalt:?}");
+        assert_eq!(
+            einloesen(&mut liste, &alt, T + 5000),
+            Err(Grund::VorStart),
+            "{inhalt:?}"
+        );
     }
 }
 
@@ -108,7 +133,10 @@ fn halbe_letzte_zeile_nach_absturz_schadet_nicht() {
     let pfad = dir.path().join("verbrauch");
     std::fs::write(&pfad, "torwache-verbrauch 1 0\n0102").unwrap();
     let mut liste = Verbrauchsliste::oeffnen(&pfad, 10, T + 3000);
-    assert_eq!(einloesen(&mut liste, &token(&aufgabe(1, T), T + 2000), T + 3000), Ok(()));
+    assert_eq!(
+        einloesen(&mut liste, &token(&aufgabe(1, T), T + 2000), T + 3000),
+        Ok(())
+    );
 }
 
 #[test]
@@ -118,7 +146,10 @@ fn nicht_schreibbar_heisst_nicht_verfuegbar_und_nichts_ist_verbraucht() {
     let pfad = ordner.join("verbrauch");
     let mut liste = Verbrauchsliste::oeffnen(&pfad, 10, T); // Ordner fehlt
     let t = token(&aufgabe(1, T + 1), T + 2000);
-    assert_eq!(einloesen(&mut liste, &t, T + 3000), Err(Grund::NichtVerfuegbar));
+    assert_eq!(
+        einloesen(&mut liste, &t, T + 3000),
+        Err(Grund::NichtVerfuegbar)
+    );
 
     std::fs::create_dir(&ordner).unwrap();
     assert_eq!(einloesen(&mut liste, &t, T + 4000), Ok(()));
@@ -135,8 +166,14 @@ fn volle_liste_lehnt_ab_statt_altes_zu_verdraengen() {
     let tokens: Vec<_> = (1..=3).map(|i| token(&aufgabe(i, T), T + 2000)).collect();
     assert_eq!(einloesen(&mut liste, &tokens[0], T + 3000), Ok(()));
     assert_eq!(einloesen(&mut liste, &tokens[1], T + 3000), Ok(()));
-    assert_eq!(einloesen(&mut liste, &tokens[2], T + 3000), Err(Grund::NichtVerfuegbar));
-    assert_eq!(einloesen(&mut liste, &tokens[0], T + 3000), Err(Grund::Verbraucht));
+    assert_eq!(
+        einloesen(&mut liste, &tokens[2], T + 3000),
+        Err(Grund::NichtVerfuegbar)
+    );
+    assert_eq!(
+        einloesen(&mut liste, &tokens[0], T + 3000),
+        Err(Grund::Verbraucht)
+    );
 
     // nach Ablauf der alten Einträge ist wieder Platz
     let spaeter = T + 700_000;
