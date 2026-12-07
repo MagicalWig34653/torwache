@@ -181,22 +181,147 @@ fn pflichtfelder_und_doppelte_sitekeys() {
 }
 
 #[test]
-fn abgeschaltete_liste_kann_keine_einbindung_einschalten() {
+fn nicht_geladene_liste_einschalten_ist_ein_startfehler() {
     let ohne_tor = &[IpListe::SpamhausDrop, IpListe::Rechenzentren];
-    let fehler = lade(BEISPIEL, ohne_tor).unwrap_err().to_string();
-    assert!(
-        fehler.contains("kontakt") && fehler.contains("ip_listen.tor"),
-        "{fehler}"
-    );
+    let fehler = |toml: &str| lade(toml, ohne_tor).expect_err(toml).to_string();
+    for modus in ["zaehlen", "erschweren"] {
+        let tor = format!("ip_listen = {{ tor = \"{modus}\" }}");
+        // in [standard] ...
+        let f = fehler(&format!("[standard]\n{tor}\n{MINIMAL}"));
+        assert!(
+            f.contains("[standard]") && f.contains("ip_listen.tor") && f.contains(modus),
+            "{f}"
+        );
+        // ... auch ohne Einbindung oder wenn jede Einbindung sie abschaltet ...
+        fehler(&format!("[standard]\n{tor}"));
+        fehler(&format!(
+            "[standard]\n{tor}\n{MINIMAL}ip_listen = {{ tor = \"aus\" }}"
+        ));
+        // ... und in der Einbindung
+        let f = fehler(&format!("{MINIMAL}{tor}"));
+        assert!(f.contains("[einbindung.x]"), "{f}");
+    }
+}
 
-    // geerbt (auch aus [standard]) heißt dann schlicht aus
-    let toml = format!("[standard]\nip_listen = {{ tor = \"zaehlen\" }}\n{MINIMAL}");
-    let x = lade(&toml, ohne_tor).unwrap().remove("x").unwrap();
-    assert_eq!(x.tor.modus, wert(Modus::Aus, Herkunft::Dienst));
-    // und ausdrücklich "aus" bleibt erlaubt
-    lade(
-        &format!("{MINIMAL}ip_listen = {{ tor = \"aus\" }}"),
-        ohne_tor,
+#[test]
+fn nicht_geladene_liste_ohne_eintrag_oder_mit_aus_ist_aus() {
+    let ohne_tor = &[IpListe::SpamhausDrop, IpListe::Rechenzentren];
+    for toml in [
+        MINIMAL.to_string(),
+        format!("[standard]\nip_listen = {{ tor = \"aus\" }}\n{MINIMAL}"),
+        format!("{MINIMAL}ip_listen = {{ tor = {{ zuschlag_bits = 4 }} }}"),
+    ] {
+        let x = lade(&toml, ohne_tor).unwrap().remove("x").unwrap();
+        assert_eq!(x.tor.modus.wert, Modus::Aus, "{toml}");
+    }
+}
+
+/// Der ganze Wortlaut, wie ihn der Betreiber später über `torwache pruefe` sieht.
+#[test]
+fn fehlertexte_sind_deutsch_und_ohne_rust_schreibweise() {
+    let mit = |zusatz: &str| {
+        let toml = format!("{MINIMAL}{zusatz}");
+        lade(&toml, ALLE).expect_err(&toml).to_string()
+    };
+    // MINIMAL belegt die Zeilen 1 bis 5, der Zusatz steht in Zeile 6
+    for (zusatz, erwartet) in [
+        (
+            "sitkey = 1",
+            "Zeile 6: unbekannter Schlüssel „sitkey“. Erlaubt: sitekey, secret_datei, hosts, \
+             mindestalter, pow, rate, automation, ip_listen, ausnahme_ips",
+        ),
+        (
+            "ip_listen = { tor = \"sperren\" }",
+            "Zeile 6: unbekannter Wert „sperren“. Erlaubt: aus, zaehlen, erschweren",
+        ),
+        (
+            "ip_listen = { tor = { zuschlag = 1 } }",
+            "Zeile 6: unbekannter Schlüssel „zuschlag“. Erlaubt: modus, zuschlag_bits",
+        ),
+        (
+            "rate = { modus = \"ja\" }",
+            "Zeile 6: unbekannter Wert „ja“. Erlaubt: an, aus",
+        ),
+        (
+            "pow = { bits = \"viel\" }",
+            "Zeile 6: „bits“ hat die falsche Art oder Größe von Wert",
+        ),
+        (
+            "pow = { bits = 300 }",
+            "Zeile 6: „bits“ hat die falsche Art oder Größe von Wert",
+        ),
+        (
+            "pow = 16",
+            "Zeile 6: „pow“ hat die falsche Art oder Größe von Wert",
+        ),
+        ("hosts = [\"h\"]", "Zeile 6: Schlüssel steht doppelt da"),
+        (
+            "pow = {",
+            "Zeile 6: kein gültiges TOML (Anführungszeichen, Klammern und „=“ prüfen)",
+        ),
+        (
+            "pow = { bits = 9 }",
+            "[einbindung.x]: pow.bits = 9 liegt außerhalb des erlaubten Bereichs (10 bis 22)",
+        ),
+        (
+            "mindestalter = { sekunden = 0.4 }",
+            "[einbindung.x]: mindestalter.sekunden = 0,4 liegt außerhalb des erlaubten Bereichs \
+             (0,5 bis 5)",
+        ),
+        (
+            "ausnahme_ips = [\"büro\"]",
+            "[einbindung.x]: ausnahme_ips: „büro“ ist keine gültige Adresse und kein gültiges \
+             Netz (Beispiel: 192.0.2.0/24, /0 ist nicht erlaubt)",
+        ),
+    ] {
+        assert_eq!(mit(zusatz), erwartet, "{zusatz}");
+    }
+    let ohne_tor = lade(
+        &format!("{MINIMAL}ip_listen = {{ tor = \"zaehlen\" }}"),
+        &[],
     )
-    .unwrap();
+    .unwrap_err()
+    .to_string();
+    assert_eq!(
+        ohne_tor,
+        "[einbindung.x]: ip_listen.tor = „zaehlen“, aber der Dienst lädt diese Liste nicht. \
+         Auf „aus“ setzen oder die Liste im Dienst laden."
+    );
+}
+
+#[test]
+fn fehlertext_wiederholt_keinen_versehentlich_eingetragenen_geheimwert() {
+    for zusatz in [
+        "secret = \"nur-erfunden-123\"",
+        "pow = \"nur-erfunden-123\"",
+        "x = \"nur-erfunden-123",
+    ] {
+        let toml = format!("{MINIMAL}{zusatz}");
+        let f = lade(&toml, ALLE).unwrap_err().to_string();
+        assert!(!f.contains("nur-erfunden"), "{f}");
+    }
+}
+
+#[test]
+fn falsche_art_ohne_name_in_der_zeile_nennt_keinen_falschen() {
+    for (toml, erwartet) in [
+        (
+            "# a = 1\n[[standard]]",
+            "Zeile 2: Wert hat die falsche Art oder Größe",
+        ),
+        (
+            "[standard]\nhosts = [\n  5,\n]",
+            "Zeile 3: Wert hat die falsche Art oder Größe",
+        ),
+        (
+            "[standard]\nip_listen = { tor = 5 }",
+            "Zeile 2: „tor“ hat die falsche Art oder Größe von Wert",
+        ),
+    ] {
+        assert_eq!(
+            lade(toml, ALLE).unwrap_err().to_string(),
+            erwartet,
+            "{toml}"
+        );
+    }
 }
