@@ -4,6 +4,6 @@ resolver = "3"
 
 [workspace.package]
 edition = "2024"
-license-file = "LICENSE"
+license = "AGPL-3.0-only"
 repository = "https://github.com/MagicalWig34653/torwache"
 publish = false

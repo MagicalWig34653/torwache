@@ -1,9 +1,10 @@
 # torwache
 
-Konzept für einen selbst betriebenen Ersatz für Cloudflare Turnstile: ein kleiner Dienst in Rust mit Rechenaufgabe, einmaligen Tokens und
+Selbst betriebener Ersatz für Cloudflare Turnstile: ein kleiner Dienst in Rust mit Rechenaufgabe, einmaligen Tokens und
 einem Widget ohne Framework.
 
-**Stand: nur Konzept.** Es gibt noch keinen Code und nichts zum Installieren.
+**Stand: im Bau.** Fertig ist die Prüfbibliothek `crates/pruefung` (Paket 1 aus dem Konzept); noch kein Dienst, kein Widget,
+nichts zum Installieren. Testen: `cargo test --workspace`.
 
 - [Konzept](KONZEPT.md)
 - [Konzept als PDF](KONZEPT.pdf)
