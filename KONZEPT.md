@@ -1,12 +1,13 @@
 # torwache: Konzept für einen eigenen Turnstile-Ersatz in Rust
 
-Stand 06.12.2026, Fassung 5. **Nur Konzept**: nichts gebaut, nichts getestet. Alle Zahlen zum neuen Dienst sind Vorschläge, keine Messwerte.
+Stand 07.12.2026, Fassung 5. **Im Bau:** Paket 1 (Bibliothek `pruefung`, Abschnitt 13) ist fertig und getestet; Dienst, IP-Listen, Widget und
+Image sind noch nicht gebaut. Die Entscheidungen in Abschnitt 14 sind getroffen. Zahlen zum neuen Dienst sind Festlegungen oder Vorschläge, keine Messwerte.
 
 Öffentliches Repository: <https://github.com/MagicalWig34653/torwache>
 
 **Neu gegenüber Fassung 4 (Linos Wunsch nach dem Lesen):** Erkennungsmechanismen **und** IP-Listen lassen sich **je Einbindung** (Formular bzw.
 Mandant) einzeln ein- und ausschalten und einstellen: neuer Abschnitt 6 mit Standardwerten, Vererbung, Datenmodell, Oberfläche, Wirkung auf
-Ablehnungen und einem Beispiel mit zwei Einbindungen; offene Fragen als Entscheidungen 6 bis 11 in Abschnitt 14. Dadurch rücken die früheren
+Ablehnungen und einem Beispiel mit zwei Einbindungen; die Fragen dazu stehen als Entscheidungen 6 bis 11 in Abschnitt 14. Dadurch rücken die früheren
 Abschnitte 6 bis 13 um eins nach hinten. Der Rest ist unverändert gegenüber Fassung 4 (Fassung 4 war: serifenlose Schrift, eigenes öffentliches Projekt,
 Abschnitt 5 zu IP-Listen).
 
@@ -19,7 +20,7 @@ Abschnitt 5 zu IP-Listen).
 - **Je Einbindung einstellbar:** jeder Erkennungsmechanismus und jede IP-Liste (aus, zählen, erschweren), mit Standardwerten des Dienstes und Vererbung; Abschnitt 6.
 - Eigene API unter `/v1/`; dazu eine schmale Turnstile-Umstiegsschicht.
 - Neustart und Ablauf führen zu keiner Ablehnung durch alte Tokens; beim Update bleibt eine kurze Ausfalllücke (Abschnitt 7).
-- Offene Entscheidungen: Abschnitt 14.
+- Entscheidungen (beschlossen am 07.12.2026): Abschnitt 14.
 
 ## 1. Bedrohungsmodell
 
@@ -191,7 +192,8 @@ Drei Stufen, jeweils **je Feld** (nicht je Abschnitt) überschrieben:
 Weitere Regeln:
 
 - **Quellen und Takt der IP-Listen** (Adresse, Aktualisierung, Prüfung der Dateien) sind **Dienst-Sache** (Abschnitt 5). Eine Einbindung wählt nur
-  den Modus je Liste. Eine Liste, die der Dienst abgeschaltet hat und nicht lädt, kann keine Einbindung einschalten; das ist ein Startfehler.
+  den Modus je Liste. Eine Liste, die der Dienst abgeschaltet hat und nicht lädt, kann weder `[standard]` noch eine Einbindung einschalten; das ist ein
+  Startfehler. Ohne Eintrag in der Datei ist eine solche Liste `aus`.
 - **Tippfehler fallen auf:** unbekannte Schlüssel, Werte außerhalb der Bereiche und doppelte `sitekey` lassen den Start bzw. das Neuladen scheitern, mit Fehlertext. Beim
   Neuladen bleibt die letzte gute Einstellung (wie bei den IP-Listen).
 - **Schutzgrenzen:** Die Grundlage (Signatur bis Bindung) ist nicht abschaltbar. Weicht eine Einbindung nach unten ab (Mindestalter oder Rate `aus`),
@@ -405,7 +407,9 @@ Nicht angeboten: sichtbare Varianten, `cData`, Idempotenzschlüssel, reCAPTCHA-E
 
 **Abbruchkriterium:** deutlich mehr Spam als mit Turnstile oder gemeldete echte Besucher, die nicht durchkommen → zurück zu Turnstile.
 
-## 13. Pakete (erst nach Freigabe)
+## 13. Pakete
+
+Bau freigegeben am 07.12.2026, je Stufe eine Abnahme. Fertig ist Paket 1.
 
 1. Bibliothek `pruefung` mit Testvektoren, darunter die Auflösung der Einstellungen (Abschnitt 6).
 2. Dienst mit API, Raten und Konfiguration je Einbindung (Datei, Prüfen, Neuladen, `zeige`).
@@ -414,7 +418,9 @@ Nicht angeboten: sichtbare Varianten, `cData`, Idempotenzschlüssel, reCAPTCHA-E
 5. Image und Stack.
 6. Anbindung im Formular-Server, mit E2E.
 
-## 14. Offene Entscheidungen
+## 14. Entscheidungen
+
+**Beschluss (Lino, 07.12.2026): Die Empfehlungen gelten.** Die Fragen und Alternativen bleiben zum Nachlesen stehen.
 
 1. Reicht der bewusst schwächere Schutz (Abschnitt 1)? **Empfehlung:** ja, als Versuch mit Rückweg, zuerst ein Formular.
 2. Verhaltenssignale? **Empfehlung:** nicht bauen, bis es ein konkretes Spamproblem gibt.
