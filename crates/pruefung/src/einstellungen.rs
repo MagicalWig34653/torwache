@@ -169,25 +169,27 @@ fn kurz_oder_tabelle<'de, D: Deserializer<'de>>(d: D) -> Result<SignalRoh, D::Er
 }
 
 /// Prüft die Datei und löst jede Einbindung auf. `geladen` sind die IP-Listen, die der Dienst
-/// lädt. Schlüssel der Karte ist der Name der Einbindung.
+/// lädt; eine nicht geladene Liste einzuschalten ist ein Fehler. Schlüssel der Karte ist der Name
+/// der Einbindung.
 pub fn lade(toml: &str, geladen: &[IpListe]) -> Result<BTreeMap<String, Einbindung>, Konfigfehler> {
-    let datei: Datei = toml::from_str(toml).map_err(|e| Konfigfehler(e.to_string()))?;
+    let datei: Datei = toml::from_str(toml).map_err(|e| toml_fehler(toml, &e))?;
     let dienst = &datei.standard;
     if dienst.sitekey.is_some() || dienst.secret_datei.is_some() {
         return Err(Konfigfehler(
             "[standard]: sitekey und secret_datei gehören in die Einbindung".into(),
         ));
     }
-    pruefe_bereiche(dienst, "standard")?;
+    pruefe_ebene(dienst, "[standard]", geladen)?;
 
     let mut sitekeys = HashSet::new();
     let mut ergebnis = BTreeMap::new();
     for (name, eigen) in &datei.einbindung {
-        pruefe_bereiche(eigen, name)?;
-        let einbindung = loese_auf(name, dienst, eigen, geladen)?;
+        let wo = format!("[einbindung.{name}]");
+        pruefe_ebene(eigen, &wo, geladen)?;
+        let einbindung = loese_auf(&wo, dienst, eigen, geladen)?;
         if !sitekeys.insert(einbindung.sitekey.clone()) {
             return Err(Konfigfehler(format!(
-                "{name}: sitekey {} ist doppelt",
+                "{wo}: sitekey „{}“ ist doppelt",
                 einbindung.sitekey
             )));
         }
@@ -196,22 +198,68 @@ pub fn lade(toml: &str, geladen: &[IpListe]) -> Result<BTreeMap<String, Einbindu
     Ok(ergebnis)
 }
 
-fn bereich<T: PartialOrd + std::fmt::Debug>(
+/// Übersetzt die Meldung des TOML-Lesers. Wiederholt nur Schlüssel- und Modusnamen, nie sonstige
+/// Werte: Ein versehentlich eingetragenes Geheimnis darf nicht ins Log.
+fn toml_fehler(text: &str, fehler: &toml::de::Error) -> Konfigfehler {
+    let stelle = fehler.span().map_or(0, |s| s.start);
+    let davor = &text[..stelle];
+    let zeile = davor.matches('\n').count() + 1;
+    let meldung = fehler.message().lines().next().unwrap_or_default();
+    // `unknown field `x`, expected one of `a`, `b``: jeder zweite Teil ist ein Name
+    let mut namen = meldung.split('`').skip(1).step_by(2);
+    let mut unbekannt = |was: &str| {
+        let name = namen.next().unwrap_or_default();
+        let erlaubt: Vec<&str> = namen.by_ref().collect();
+        format!("{was} „{name}“. Erlaubt: {}", erlaubt.join(", "))
+    };
+    let was = if meldung.starts_with("unknown field") {
+        unbekannt("unbekannter Schlüssel")
+    } else if meldung.starts_with("unknown variant") {
+        unbekannt("unbekannter Wert")
+    } else if meldung.starts_with("invalid type") || meldung.starts_with("invalid value") {
+        // der Name links vom letzten `=` in derselben Zeile, falls dort einer steht
+        let anfang = davor.rsplit('\n').next().unwrap_or_default();
+        let name = anfang.rsplit_once('=').and_then(|(links, _)| {
+            links
+                .trim_end()
+                .rsplit(|c: char| !(c.is_alphanumeric() || c == '_'))
+                .next()
+        });
+        match name {
+            Some(name) => format!("„{name}“ hat die falsche Art oder Größe von Wert"),
+            None => "Wert hat die falsche Art oder Größe".into(),
+        }
+    } else if meldung.starts_with("duplicate key") {
+        "Schlüssel steht doppelt da".into()
+    } else {
+        "kein gültiges TOML (Anführungszeichen, Klammern und „=“ prüfen)".into()
+    };
+    Konfigfehler(format!("Zeile {zeile}: {was}"))
+}
+
+fn bereich<T: PartialOrd + std::fmt::Display>(
     wo: &str,
     feld: &str,
     wert: Option<T>,
     erlaubt: RangeInclusive<T>,
 ) -> Result<(), Konfigfehler> {
     match wert {
-        Some(w) if !erlaubt.contains(&w) => Err(Konfigfehler(format!(
-            "{wo}: {feld} = {w:?} liegt außerhalb von {erlaubt:?}"
-        ))),
+        Some(w) if !erlaubt.contains(&w) => {
+            let komma = |z: &T| z.to_string().replace('.', ",");
+            Err(Konfigfehler(format!(
+                "{wo}: {feld} = {} liegt außerhalb des erlaubten Bereichs ({} bis {})",
+                komma(&w),
+                komma(erlaubt.start()),
+                komma(erlaubt.end())
+            )))
+        }
         _ => Ok(()),
     }
 }
 
-/// Feste Bereiche je geschriebenem Wert, auch wenn ihn eine andere Stufe überdeckt.
-fn pruefe_bereiche(e: &Ebene, wo: &str) -> Result<(), Konfigfehler> {
+/// Prüft jeden geschriebenen Wert, auch wenn ihn eine andere Stufe überdeckt: feste Bereiche,
+/// und eingeschaltet werden kann nur eine IP-Liste, die der Dienst lädt.
+fn pruefe_ebene(e: &Ebene, wo: &str, geladen: &[IpListe]) -> Result<(), Konfigfehler> {
     bereich(
         wo,
         "mindestalter.sekunden",
@@ -232,6 +280,31 @@ fn pruefe_bereiche(e: &Ebene, wo: &str) -> Result<(), Konfigfehler> {
         bereich(wo, &feld, signal.zuschlag_bits, 1..=6)?;
     }
     netze(wo, e.ausnahme_ips.as_deref())?;
+    for (liste, feld, signal) in [
+        (IpListe::Tor, "tor", &e.ip_listen.tor),
+        (
+            IpListe::SpamhausDrop,
+            "spamhaus_drop",
+            &e.ip_listen.spamhaus_drop,
+        ),
+        (
+            IpListe::Rechenzentren,
+            "rechenzentren",
+            &e.ip_listen.rechenzentren,
+        ),
+    ] {
+        let modus = match signal.modus {
+            Some(Modus::Zaehlen) => "zaehlen",
+            Some(Modus::Erschweren) => "erschweren",
+            Some(Modus::Aus) | None => continue,
+        };
+        if !geladen.contains(&liste) {
+            return Err(Konfigfehler(format!(
+                "{wo}: ip_listen.{feld} = „{modus}“, aber der Dienst lädt diese Liste nicht. \
+                 Auf „aus“ setzen oder die Liste im Dienst laden."
+            )));
+        }
+    }
     Ok(())
 }
 
@@ -254,7 +327,10 @@ fn netze(wo: &str, texte: Option<&[String]>) -> Result<Option<Vec<Netz>>, Konfig
             alle.iter()
                 .map(|t| {
                     netz(t).ok_or_else(|| {
-                        Konfigfehler(format!("{wo}: ausnahme_ips: {t:?} ist kein Netz"))
+                        Konfigfehler(format!(
+                            "{wo}: ausnahme_ips: „{t}“ ist keine gültige Adresse und kein \
+                             gültiges Netz (Beispiel: 192.0.2.0/24, /0 ist nicht erlaubt)"
+                        ))
                     })
                 })
                 .collect()
@@ -279,32 +355,28 @@ fn signal(dienst: &SignalRoh, eigen: &SignalRoh) -> Signal {
 }
 
 fn loese_auf(
-    name: &str,
+    wo: &str,
     dienst: &Ebene,
     eigen: &Ebene,
     geladen: &[IpListe],
 ) -> Result<Einbindung, Konfigfehler> {
-    let fehlt = |feld: &str| Konfigfehler(format!("{name}: {feld} fehlt"));
+    let fehlt = |feld: &str| Konfigfehler(format!("{wo}: {feld} fehlt"));
     let sitekey = eigen.sitekey.clone().filter(|s| !s.is_empty());
     let hosts = waehle(vec![], dienst.hosts.clone(), eigen.hosts.clone());
     if hosts.wert.is_empty() {
         return Err(fehlt("hosts"));
     }
 
-    let liste = |liste: IpListe, feld: &str, dienst: &SignalRoh, eigen: &SignalRoh| {
+    // nur der eingebaute Wert kann hier noch eingeschaltet sein (siehe `pruefe_ebene`)
+    let liste = |liste: IpListe, dienst: &SignalRoh, eigen: &SignalRoh| {
         let mut s = signal(dienst, eigen);
         if !geladen.contains(&liste) {
-            if eigen.modus.is_some_and(|m| m != Modus::Aus) {
-                return Err(Konfigfehler(format!(
-                    "{name}: ip_listen.{feld}: der Dienst lädt diese Liste nicht"
-                )));
-            }
             s.modus = Wert {
                 wert: Modus::Aus,
                 herkunft: Herkunft::Dienst,
             };
         }
-        Ok(s)
+        s
     };
     let (d, e) = (&dienst.ip_listen, &eigen.ip_listen);
 
@@ -336,28 +408,18 @@ fn loese_auf(
         erschweren_ab: waehle(40, dienst.rate.erschweren_ab, eigen.rate.erschweren_ab),
         ablehnen_ab: waehle(128, dienst.rate.ablehnen_ab, eigen.rate.ablehnen_ab),
         automation: signal(&dienst.automation, &eigen.automation),
-        tor: liste(IpListe::Tor, "tor", &d.tor, &e.tor)?,
-        spamhaus_drop: liste(
-            IpListe::SpamhausDrop,
-            "spamhaus_drop",
-            &d.spamhaus_drop,
-            &e.spamhaus_drop,
-        )?,
-        rechenzentren: liste(
-            IpListe::Rechenzentren,
-            "rechenzentren",
-            &d.rechenzentren,
-            &e.rechenzentren,
-        )?,
+        tor: liste(IpListe::Tor, &d.tor, &e.tor),
+        spamhaus_drop: liste(IpListe::SpamhausDrop, &d.spamhaus_drop, &e.spamhaus_drop),
+        rechenzentren: liste(IpListe::Rechenzentren, &d.rechenzentren, &e.rechenzentren),
         ausnahme_ips: waehle(
             vec![],
-            netze("standard", dienst.ausnahme_ips.as_deref())?,
-            netze(name, eigen.ausnahme_ips.as_deref())?,
+            netze("[standard]", dienst.ausnahme_ips.as_deref())?,
+            netze(wo, eigen.ausnahme_ips.as_deref())?,
         ),
     };
     if einbindung.ablehnen_ab.wert < einbindung.erschweren_ab.wert {
         return Err(Konfigfehler(format!(
-            "{name}: rate.ablehnen_ab ist kleiner als rate.erschweren_ab"
+            "{wo}: rate.ablehnen_ab ist kleiner als rate.erschweren_ab"
         )));
     }
     Ok(einbindung)

@@ -301,3 +301,27 @@ fn fehlertext_wiederholt_keinen_versehentlich_eingetragenen_geheimwert() {
         assert!(!f.contains("nur-erfunden"), "{f}");
     }
 }
+
+#[test]
+fn falsche_art_ohne_name_in_der_zeile_nennt_keinen_falschen() {
+    for (toml, erwartet) in [
+        (
+            "# a = 1\n[[standard]]",
+            "Zeile 2: Wert hat die falsche Art oder Größe",
+        ),
+        (
+            "[standard]\nhosts = [\n  5,\n]",
+            "Zeile 3: Wert hat die falsche Art oder Größe",
+        ),
+        (
+            "[standard]\nip_listen = { tor = 5 }",
+            "Zeile 2: „tor“ hat die falsche Art oder Größe von Wert",
+        ),
+    ] {
+        assert_eq!(
+            lade(toml, ALLE).unwrap_err().to_string(),
+            erwartet,
+            "{toml}"
+        );
+    }
+}
