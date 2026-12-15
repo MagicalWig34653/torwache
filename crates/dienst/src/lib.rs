@@ -7,6 +7,7 @@ pub mod zeige;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
+use std::io;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
@@ -71,8 +72,8 @@ impl Konfig {
                 "[einbindung.{name}]: secret_datei {}",
                 e.secret_datei.display()
             );
-            let inhalt =
-                std::fs::read(&e.secret_datei).map_err(|f| format!("{wo} nicht lesbar: {f}"))?;
+            let inhalt = std::fs::read(&e.secret_datei)
+                .map_err(|f| format!("{wo} nicht lesbar: {}", systemfehler(&f)))?;
             let secret = inhalt.trim_ascii_end();
             if secret.len() < SECRET_MINDESTENS {
                 return Err(format!("{wo} hat weniger als {SECRET_MINDESTENS} Zeichen"));
@@ -86,10 +87,24 @@ impl Konfig {
     }
 }
 
+/// Warum eine Datei oder Adresse nicht geht, auf Deutsch.
+pub fn systemfehler(f: &io::Error) -> String {
+    match f.kind() {
+        io::ErrorKind::NotFound => "gibt es nicht".into(),
+        io::ErrorKind::PermissionDenied => "keine Berechtigung".into(),
+        io::ErrorKind::IsADirectory => "ist ein Ordner".into(),
+        io::ErrorKind::AddrInUse => "die Adresse ist schon belegt".into(),
+        io::ErrorKind::AddrNotAvailable => "diese Adresse hat der Rechner nicht".into(),
+        io::ErrorKind::InvalidInput => "keine gültige Adresse (Beispiel: 127.0.0.1:8080)".into(),
+        _ => format!("Fehler des Betriebssystems ({f})"),
+    }
+}
+
 /// Nur die Einstellungen, ohne Secrets (für `zeige`).
 fn einbindungen(pfad: &Path, geladen: &[IpListe]) -> Result<BTreeMap<String, Einbindung>, String> {
     let wo = pfad.display();
-    let text = std::fs::read_to_string(pfad).map_err(|f| format!("{wo} nicht lesbar: {f}"))?;
+    let text = std::fs::read_to_string(pfad)
+        .map_err(|f| format!("{wo} nicht lesbar: {}", systemfehler(&f)))?;
     let alle = einstellungen::lade(&text, geladen).map_err(|f| format!("{wo}: {f}"))?;
     if alle.is_empty() {
         return Err(format!("{wo}: keine Einbindung eingetragen"));
@@ -136,7 +151,7 @@ impl Dienst {
     pub fn start(pfade: Pfade, geladen: &[IpListe], jetzt_ms: u64) -> Result<Self, String> {
         let wo = pfade.schluessel.display();
         let bytes = std::fs::read(&pfade.schluessel)
-            .map_err(|f| format!("Signaturschlüssel {wo} nicht lesbar: {f}"))?;
+            .map_err(|f| format!("Signaturschlüssel {wo} nicht lesbar: {}", systemfehler(&f)))?;
         let schluessel = Schluessel::neu(&bytes)
             .ok_or_else(|| format!("Signaturschlüssel {wo} ist kürzer als 32 Bytes"))?;
         let konfig = Konfig::lies(&pfade.konfig, geladen)?;
@@ -300,6 +315,22 @@ impl Dienst {
             .map(|(name, e)| {
                 let zustand = if e.abweichend() { "abweichend" } else { "ok" };
                 (name.clone(), zustand)
+            })
+            .collect()
+    }
+
+    /// Für das Log: welche Einbindung weniger schützt, und wodurch.
+    pub fn warnungen(&self) -> Vec<String> {
+        let konfig = self.konfig();
+        let abweichend = konfig.einbindungen.iter().filter(|(_, e)| e.abweichend());
+        abweichend
+            .map(|(name, e)| {
+                let aus = match (e.mindestalter_an.wert, e.rate_an.wert) {
+                    (false, false) => "Mindestalter und Rate",
+                    (false, true) => "Mindestalter",
+                    _ => "Rate",
+                };
+                format!("Warnung: [einbindung.{name}] schützt weniger: {aus} aus")
             })
             .collect()
     }

@@ -5,15 +5,33 @@ use std::path::Path;
 
 use pruefung::einstellungen::{Herkunft, IpListe, Modus, Signal, Wert};
 
-struct Tabelle(String);
+/// Erst alle Zeilen sammeln: die Spalten richten sich nach dem längsten Eintrag.
+struct Tabelle(Vec<[String; 3]>);
 
 impl Tabelle {
     fn zeile(&mut self, feld: &str, wert: impl Display, herkunft: impl Display) {
-        let _ = writeln!(self.0, "{feld:<40} {wert:<23} {herkunft}");
+        self.0
+            .push([feld.into(), wert.to_string(), herkunft.to_string()]);
     }
 
     fn feld<T>(&mut self, feld: &str, wert: impl Display, w: &Wert<T>) {
         self.zeile(feld, wert, format_args!("{:?}", w.herkunft));
+    }
+
+    fn text(&self) -> String {
+        let breite = |spalte: usize| {
+            let laengen = self.0.iter().map(|z| z[spalte].chars().count());
+            laengen.max().unwrap_or_default()
+        };
+        let (feld_breite, wert_breite) = (breite(0), breite(1));
+        let mut text = String::new();
+        for [feld, wert, herkunft] in &self.0 {
+            let _ = writeln!(
+                text,
+                "{feld:<feld_breite$}  {wert:<wert_breite$}  {herkunft}"
+            );
+        }
+        text
     }
 
     fn signal(&mut self, feld: &str, s: &Signal) {
@@ -54,7 +72,7 @@ pub fn zeige(pfad: &Path, name: &str, geladen: &[IpListe]) -> Result<String, Str
         )
     })?;
 
-    let mut t = Tabelle(String::new());
+    let mut t = Tabelle(Vec::new());
     t.zeile(&format!("Einbindung {name}"), "Wert", "Herkunft");
     t.feld("hosts", e.hosts.wert.join(", "), &e.hosts);
 
@@ -92,9 +110,26 @@ pub fn zeige(pfad: &Path, name: &str, geladen: &[IpListe]) -> Result<String, Str
     }
 
     t.signal("automation", &e.automation);
-    t.signal("ip_listen.tor", &e.tor);
-    t.signal("ip_listen.spamhaus_drop", &e.spamhaus_drop);
-    t.signal("ip_listen.rechenzentren", &e.rechenzentren);
+    for (feld, liste, signal) in [
+        ("ip_listen.tor", IpListe::Tor, &e.tor),
+        (
+            "ip_listen.spamhaus_drop",
+            IpListe::SpamhausDrop,
+            &e.spamhaus_drop,
+        ),
+        (
+            "ip_listen.rechenzentren",
+            IpListe::Rechenzentren,
+            &e.rechenzentren,
+        ),
+    ] {
+        if geladen.contains(&liste) {
+            t.signal(feld, signal);
+        } else {
+            // die Herkunft „Dienst“ steht sonst für einen Eintrag, den es in der Datei nicht gibt
+            t.feld(feld, "aus (nicht geladen)", &signal.modus);
+        }
+    }
 
     let netze = e.ausnahme_ips.wert.iter();
     t.feld(
@@ -102,5 +137,5 @@ pub fn zeige(pfad: &Path, name: &str, geladen: &[IpListe]) -> Result<String, Str
         liste(netze.map(|n| format!("{}/{}", n.adresse, n.praefix))),
         &e.ausnahme_ips,
     );
-    Ok(t.0)
+    Ok(t.text())
 }

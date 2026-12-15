@@ -371,7 +371,11 @@ fn neuladen_per_sighup_ohne_neustart_mit_rueckfall() {
         "rate = { modus = \"aus\" }",
     ));
     p.signal("-HUP");
-    p.warte_auf("Warnung: [einbindung.kontakt]");
+    let warnung = p.warte_auf("Warnung: [einbindung.kontakt]");
+    assert!(
+        warnung.ends_with("Rate aus") && !warnung.contains("Mindestalter"),
+        "{warnung}"
+    );
     let a = anfrage(p.api, "GET", "/healthz", &[], "");
     assert_eq!(a.json()["kontakt"], "abweichend");
 }
@@ -409,7 +413,7 @@ fn zeige_nennt_wert_und_herkunft() {
     hat("pow 10 Bit Dienst");
     hat("rate an, 40 / 128 je 300 s Eingebaut");
     hat("automation erschweren (+2) Einbindung");
-    hat("ip_listen.tor aus Dienst");
+    hat("ip_listen.tor aus (nicht geladen) Dienst");
     hat("ausnahme_ips keine Eingebaut");
 
     let (ok, aus, _) = befehl(&u, &["zeige", "partner"]);
@@ -449,6 +453,8 @@ fn pruefe_prueft_nur() {
         "{fehler}"
     );
 
+    assert!(fehler.contains("nicht lesbar: gibt es nicht"), "{fehler}");
+
     let (ok, _, fehler) = befehl(&u, &["unbekannt"]);
     assert!(!ok);
     assert!(fehler.contains("torwache zeige"), "{fehler}");
@@ -470,4 +476,54 @@ fn automationsmerker_und_ausnahmeliste_ueber_http() {
     assert_eq!(bits("203.0.113.1", false), 10);
     assert_eq!(bits("203.0.113.1", true), 12);
     assert_eq!(bits("192.0.2.9", true), 10);
+}
+
+/// Ohne Leerzeichen zu normalisieren: jede Herkunft beginnt unter der Überschrift.
+#[test]
+fn zeige_haelt_die_spalten_auch_bei_langen_werten() {
+    let u = Umgebung::neu(&konfig().replace(
+        "hosts = [\"www.example.org\"]",
+        "hosts = [\"www.example.org\", \"formulare.example.org\"]\n\
+         ip_listen = { tor = \"aus\" }\n\
+         ausnahme_ips = [\"192.0.2.0/24\", \"198.51.100.0/24\", \"2001:db8::/32\"]",
+    ));
+    for name in ["kontakt", "partner"] {
+        let (ok, aus, fehler) = befehl(&u, &["zeige", name]);
+        assert!(ok, "{fehler}");
+        let mut zeilen = aus.lines();
+        let spalte = zeilen.next().unwrap().find("Herkunft").unwrap();
+        for zeile in zeilen {
+            let davor = zeile.get(..spalte).unwrap_or_default();
+            let herkunft = zeile.get(spalte..).unwrap_or_default();
+            assert!(
+                davor.ends_with(' ') && ["Eingebaut", "Dienst", "Einbindung"].contains(&herkunft),
+                "verrutscht: „{zeile}“ in\n{aus}"
+            );
+        }
+    }
+}
+
+#[test]
+fn startfehler_sind_deutsch() {
+    let u = Umgebung::neu(&konfig());
+    let starte = |adresse: &str| {
+        let aus = Command::new(env!("CARGO_BIN_EXE_torwache"))
+            .env("TORWACHE_ADRESSE", adresse)
+            .env("TORWACHE_ZAEHLER_ADRESSE", "127.0.0.1:0")
+            .env("TORWACHE_KONFIG", u.pfad("torwache.toml"))
+            .env("TORWACHE_SCHLUESSEL_DATEI", u.pfad("schluessel"))
+            .env("TORWACHE_VERBRAUCH_DATEI", u.pfad("verbrauch"))
+            .output()
+            .unwrap();
+        assert!(!aus.status.success());
+        String::from_utf8(aus.stderr).unwrap()
+    };
+    let belegt = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let f = starte(&belegt.local_addr().unwrap().to_string());
+    assert!(f.contains("die Adresse ist schon belegt"), "{f}");
+    let f = starte("irgendwo");
+    assert!(f.contains("keine gültige Adresse"), "{f}");
+    std::fs::remove_file(u.pfad("schluessel")).unwrap();
+    let f = starte("127.0.0.1:0");
+    assert!(f.contains("nicht lesbar: gibt es nicht"), "{f}");
 }

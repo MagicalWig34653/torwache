@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use dienst::http::{self, jetzt_ms};
 use dienst::zeige::zeige;
-use dienst::{Dienst, GELADEN, Pfade, pruefe_datei};
+use dienst::{Dienst, GELADEN, Pfade, pruefe_datei, systemfehler};
 use pruefung::einstellungen::Netz;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
@@ -53,15 +53,13 @@ fn main() -> ExitCode {
 }
 
 fn warne(dienst: &Dienst) {
-    for (name, zustand) in dienst.gesund() {
-        if zustand != "ok" {
-            eprintln!("Warnung: [einbindung.{name}] schützt weniger: Mindestalter oder Rate aus");
-        }
+    for warnung in dienst.warnungen() {
+        eprintln!("{warnung}");
     }
 }
 
 async fn lausche(adresse: &str) -> Result<(TcpListener, SocketAddr), String> {
-    let fehler = |f| format!("{adresse}: {f}");
+    let fehler = |f| format!("{adresse}: {}", systemfehler(&f));
     let l = TcpListener::bind(adresse).await.map_err(fehler)?;
     let wirklich = l.local_addr().map_err(fehler)?;
     Ok((l, wirklich))
