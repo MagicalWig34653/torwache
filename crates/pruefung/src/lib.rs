@@ -137,6 +137,11 @@ impl Schluessel {
         self.signiere("aufgabe", &aufgabe)
     }
 
+    /// Für welche Einbindung die Aufgabe ausgestellt wurde; `None` bei falscher Signatur.
+    pub fn sitekey_von(&self, _aufgabe: &str) -> Option<String> {
+        todo!()
+    }
+
     /// Prüft die Lösung und stellt das Token aus.
     pub fn loesen(&self, aufgabe: &str, nonce: u64, jetzt_ms: u64) -> Result<String, Grund> {
         let a: Aufgabe = self.lies("aufgabe", aufgabe)?;

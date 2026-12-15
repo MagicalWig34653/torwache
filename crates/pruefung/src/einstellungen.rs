@@ -52,6 +52,17 @@ pub struct Netz {
     pub praefix: u8,
 }
 
+impl Netz {
+    /// `192.0.2.0/24` oder eine einzelne Adresse. `/0` ist nicht erlaubt.
+    pub fn lies(_text: &str) -> Option<Netz> {
+        todo!()
+    }
+
+    pub fn enthaelt(&self, _ip: IpAddr) -> bool {
+        todo!()
+    }
+}
+
 /// Die aufgelösten Werte einer Einbindung.
 #[derive(Debug)]
 pub struct Einbindung {

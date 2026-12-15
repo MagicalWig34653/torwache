@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/pruefung"]
+members = ["crates/pruefung", "crates/dienst"]
 resolver = "3"
 
 [workspace.package]
@@ -7,3 +7,9 @@ edition = "2024"
 license = "AGPL-3.0-only"
 repository = "https://github.com/MagicalWig34653/torwache"
 publish = false
+
+# Die Rechenaufgabe wird in den Tests echt gerechnet; ohne Optimierung dauert das unnötig.
+[profile.dev.package.sha2]
+opt-level = 3
+[profile.dev.package.pruefung]
+opt-level = 3
