@@ -453,3 +453,21 @@ fn pruefe_prueft_nur() {
     assert!(!ok);
     assert!(fehler.contains("torwache zeige"), "{fehler}");
 }
+
+#[test]
+fn automationsmerker_und_ausnahmeliste_ueber_http() {
+    let u = Umgebung::neu(&konfig().replace(
+        "automation = { modus = \"erschweren\" }",
+        "automation = { modus = \"erschweren\" }\nausnahme_ips = [\"192.0.2.0/24\"]",
+    ));
+    let p = Programm::start(&u, "127.0.0.1");
+    let bits = |von: &str, automation: bool| {
+        let koerper =
+            json!({"sitekey": "sk_kontakt_0001", "action": "kontakt", "automation": automation});
+        let kopf = [("Origin", ORIGIN_KONTAKT), ("X-Forwarded-For", von)];
+        anfrage(p.api, "POST", "/v1/challenge", &kopf, &koerper.to_string()).json()["bits"].clone()
+    };
+    assert_eq!(bits("203.0.113.1", false), 10);
+    assert_eq!(bits("203.0.113.1", true), 12);
+    assert_eq!(bits("192.0.2.9", true), 10);
+}
