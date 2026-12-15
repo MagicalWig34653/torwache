@@ -502,3 +502,28 @@ fn zeige_haelt_die_spalten_auch_bei_langen_werten() {
         }
     }
 }
+
+#[test]
+fn startfehler_sind_deutsch() {
+    let u = Umgebung::neu(&konfig());
+    let starte = |adresse: &str| {
+        let aus = Command::new(env!("CARGO_BIN_EXE_torwache"))
+            .env("TORWACHE_ADRESSE", adresse)
+            .env("TORWACHE_ZAEHLER_ADRESSE", "127.0.0.1:0")
+            .env("TORWACHE_KONFIG", u.pfad("torwache.toml"))
+            .env("TORWACHE_SCHLUESSEL_DATEI", u.pfad("schluessel"))
+            .env("TORWACHE_VERBRAUCH_DATEI", u.pfad("verbrauch"))
+            .output()
+            .unwrap();
+        assert!(!aus.status.success());
+        String::from_utf8(aus.stderr).unwrap()
+    };
+    let belegt = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let f = starte(&belegt.local_addr().unwrap().to_string());
+    assert!(f.contains("die Adresse ist schon belegt"), "{f}");
+    let f = starte("irgendwo");
+    assert!(f.contains("keine gültige Adresse"), "{f}");
+    std::fs::remove_file(u.pfad("schluessel")).unwrap();
+    let f = starte("127.0.0.1:0");
+    assert!(f.contains("nicht lesbar: gibt es nicht"), "{f}");
+}
