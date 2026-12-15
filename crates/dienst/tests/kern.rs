@@ -119,18 +119,16 @@ fn rate_zaehlt_ipv6_je_64_netz_und_ipv4_in_ipv6_wie_ipv4() {
 
 #[test]
 fn ausnahmeliste_nimmt_von_rate_und_signalen_aus() {
-    let u = Umgebung::neu(&KONFIG.replace(
-        "pow = { bits = 10 }",
-        "pow = { bits = 10 }\nrate = { erschweren_ab = 1, ablehnen_ab = 2 }\n\
-         automation = { modus = \"erschweren\" }",
-    ));
-    let u2 = u;
-    u2.schreibe_konfig(
-        &std::fs::read_to_string(u2.pfad("torwache.toml"))
-            .unwrap()
-            .replace("rate = { erschweren_ab = 120, ablehnen_ab = 400 }\n", ""),
-    );
-    let d = u2.dienst();
+    // Rate und Automationsmerker aus [standard], `partner` ohne eigene Rate
+    let konfig = KONFIG
+        .replace(
+            "pow = { bits = 10 }",
+            "pow = { bits = 10 }\nrate = { erschweren_ab = 1, ablehnen_ab = 2 }\n\
+             automation = { modus = \"erschweren\" }",
+        )
+        .replace("rate = { erschweren_ab = 120, ablehnen_ab = 400 }\n", "");
+    let u = Umgebung::neu(&konfig);
+    let d = u.dienst();
     for _ in 0..5 {
         let anfrage = Anfrage {
             sitekey: "sk_partner_0002",
@@ -291,7 +289,8 @@ fn ablauf_und_fremde_einbindung() {
     assert_eq!(annahme(&d, &t, T + 3000), Ok(()));
     let z = d.zaehler();
     assert_eq!(z["kontakt"]["ok"], 1);
-    assert_eq!(z["kontakt"]["expired"], 1);
+    // einmal beim Lösen, einmal beim Prüfen
+    assert_eq!(z["kontakt"]["expired"], 2);
     assert_eq!(z["kontakt"]["bad_secret"], 1);
     assert_eq!(z["kontakt"]["wrong_action"], 1);
 }
@@ -307,4 +306,10 @@ fn start_scheitert_mit_klarer_meldung() {
     let f = fehler(&u);
     assert!(f.contains("partner") && f.contains("16"), "{f}");
     assert!(!f.contains("kurz\n"));
+}
+
+#[test]
+fn die_beispieldatei_passt_zum_jetzigen_dienst() {
+    let toml = include_str!("../../../beispiel/torwache.toml");
+    pruefung::einstellungen::lade(toml, dienst::GELADEN).unwrap();
 }

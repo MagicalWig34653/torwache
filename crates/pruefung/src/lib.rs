@@ -138,8 +138,8 @@ impl Schluessel {
     }
 
     /// Für welche Einbindung die Aufgabe ausgestellt wurde; `None` bei falscher Signatur.
-    pub fn sitekey_von(&self, _aufgabe: &str) -> Option<String> {
-        todo!()
+    pub fn sitekey_von(&self, aufgabe: &str) -> Option<String> {
+        self.lies::<Aufgabe>("aufgabe", aufgabe).ok().map(|a| a.s)
     }
 
     /// Prüft die Lösung und stellt das Token aus.

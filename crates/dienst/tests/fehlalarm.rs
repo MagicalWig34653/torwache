@@ -20,8 +20,14 @@ hosts = ["www.example.org"]
 "#;
 
 /// 20 Besucher hinter einer IP, 15 Minuten offene Formulare: Erneuern nach 4 Minuten, Absenden
-/// zu beliebiger Zeit (auch kurz vor Ablauf), dazwischen Neustarts und Neuladen.
+/// zu beliebiger Zeit (auch kurz vor Ablauf), dazwischen Neuladen. Einmal ohne Neustart (die Rate
+/// zählt über die ganze Zeit), einmal mit Neustarts zwischen Lösen und Absenden.
 fn lauf(wo: &str, toml: &str) {
+    besucher_hinter_einer_ip(wo, toml, false);
+    besucher_hinter_einer_ip(wo, toml, true);
+}
+
+fn besucher_hinter_einer_ip(wo: &str, toml: &str, neustarts: bool) {
     let dir = tempfile::tempdir().unwrap();
     let ordner = dir.path().to_str().unwrap();
     let toml = toml.replace("/run/secrets", ordner);
@@ -62,7 +68,7 @@ fn lauf(wo: &str, toml: &str) {
             let token = d
                 .loese(&a.challenge, rechne(&a.challenge, a.bits), jetzt + 5000)
                 .unwrap_or_else(|f| panic!("{wo}: Lösung {nummer} abgelehnt: {f:?}"));
-            if nummer % 17 == 5 {
+            if neustarts && nummer % 17 == 5 {
                 d = start(jetzt + 6000);
             }
             if nummer % 13 == 3 {

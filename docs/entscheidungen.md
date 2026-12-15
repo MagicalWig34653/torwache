@@ -40,3 +40,23 @@ Grund: Grundlage für die nächsten Pakete, darunter Neuladen, Schutzgrenzen und
 ## 2026-12-07: Nicht geladene IP-Liste einschalten ist ein Startfehler
 Entscheidung: Schreibt `[standard]` oder eine Einbindung `zaehlen` oder `erschweren` für eine Liste, die der Dienst nicht lädt, scheitert der Start, auch wenn eine andere Stufe den Wert überdeckt. Ohne Eintrag ist die Liste `aus`.
 Grund: KONZEPT.md Abschnitt 6; die Datei darf nichts anderes sagen, als passiert. Löst die frühere Lesart („geerbt heißt aus“) ab.
+
+## 2026-12-15: Dienst auf axum und tokio
+Entscheidung: `crates/dienst` nutzt axum/tokio, TLS und Lesefristen bleiben beim vorgeschalteten Proxy.
+Grund: Verbreitet und gepflegt; der Dienst steht nach Abschnitt 11 hinter einem Reverse Proxy.
+
+## 2026-12-15: Einzelheiten der API, die das Konzept offen lässt
+Entscheidung: `/v1/challenge` verlangt `Origin` (sonst 403 `bad_origin`), unbekannter `sitekey` 400 `bad_sitekey`, unlesbare Anfrage 400 `bad_request` (über 16 KiB: 413), `action` 1 bis 64 Zeichen. `/v1/verify` antwortet bei Ablehnung 200 mit `success: false`, nur `unavailable` mit 503; `issued_at` in Millisekunden. CORS nur für `challenge` und `solve` und nur für eingetragene Hosts.
+Grund: Ein Browser braucht CORS, ein Server des Betreibers nicht; feste Kennungen wie in Abschnitt 3.
+
+## 2026-12-15: Rate in festen Fenstern je Einbindung und IP
+Entscheidung: Ab der Aufgabe Nummer `erschweren_ab` 2 Bit mehr, ab Nummer `ablehnen_ab` 429; abgelehnte zählen nicht mit. IPv6 zählt je /64. Höchstens 100 000 Absender, weitere werden nicht gezählt. Nur im Speicher, ein Neustart beginnt neu.
+Grund: Wenig Speicher, keine IP auf der Platte; im Zweifel nicht ablehnen (Fehlalarm-Budget null).
+
+## 2026-12-15: Betrieb: Umgebung, Secrets, Zähler
+Entscheidung: Dienst-Einstellungen (Adressen, Pfade, Proxys) kommen aus `TORWACHE_*`, nicht aus der Konfigurationsdatei. SIGHUP liest Datei und Secrets neu, den Signaturschlüssel nur der Start. Secrets mindestens 16 Zeichen, Schlüssel mindestens 32 Bytes. Zähler auf eigener Adresse (Standard `127.0.0.1:8081`), `X-Forwarded-For` gilt nur von `TORWACHE_PROXYS`.
+Grund: Zähler sind so ohne Proxy-Regel nicht öffentlich; die Datei bleibt bei Abschnitt 6.
+
+## 2026-12-15: Fehlalarm-Budget prüft bisher den Dienst, noch keinen Browser
+Entscheidung: Die CI spielt den ehrlichen Ablauf gegen den Dienst (20 Besucher hinter einer IP, 15 Minuten, Neustart, Neuladen) mit den Standardwerten und jeder Beispieldatei. Chromium, Firefox und WebKit folgen mit dem Widget (Paket 4).
+Grund: Ohne Widget gibt es im Browser nichts zu prüfen.
