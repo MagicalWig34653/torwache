@@ -52,6 +52,39 @@ pub struct Netz {
     pub praefix: u8,
 }
 
+impl Netz {
+    /// `192.0.2.0/24` oder eine einzelne Adresse. `/0` nähme jede Adresse und ist nicht erlaubt.
+    pub fn lies(text: &str) -> Option<Netz> {
+        let (adresse, praefix) = match text.split_once('/') {
+            Some((a, p)) => (a, Some(p)),
+            None => (text, None),
+        };
+        let adresse: IpAddr = adresse.parse().ok()?;
+        let laenge = if adresse.is_ipv4() { 32 } else { 128 };
+        let praefix = praefix.map_or(Some(laenge), |p| p.parse().ok())?;
+        (1..=laenge)
+            .contains(&praefix)
+            .then_some(Netz { adresse, praefix })
+    }
+
+    /// Eine IPv4-Adresse in IPv6-Schreibweise zählt als IPv4.
+    pub fn enthaelt(&self, ip: IpAddr) -> bool {
+        let gleich = |a: u128, b: u128, breite: u32| {
+            (a ^ b)
+                .checked_shr(breite - u32::from(self.praefix))
+                .unwrap_or(0)
+                == 0
+        };
+        match (self.adresse, ip.to_canonical()) {
+            (IpAddr::V4(netz), IpAddr::V4(ip)) => {
+                gleich(netz.to_bits().into(), ip.to_bits().into(), 32)
+            }
+            (IpAddr::V6(netz), IpAddr::V6(ip)) => gleich(netz.to_bits(), ip.to_bits(), 128),
+            _ => false,
+        }
+    }
+}
+
 /// Die aufgelösten Werte einer Einbindung.
 #[derive(Debug)]
 pub struct Einbindung {
@@ -309,24 +342,11 @@ fn pruefe_ebene(e: &Ebene, wo: &str, geladen: &[IpListe]) -> Result<(), Konfigfe
 }
 
 fn netze(wo: &str, texte: Option<&[String]>) -> Result<Option<Vec<Netz>>, Konfigfehler> {
-    let netz = |text: &String| {
-        let (adresse, praefix) = match text.split_once('/') {
-            Some((a, p)) => (a, Some(p)),
-            None => (text.as_str(), None),
-        };
-        let adresse: IpAddr = adresse.parse().ok()?;
-        let laenge = if adresse.is_ipv4() { 32 } else { 128 };
-        let praefix = praefix.map_or(Some(laenge), |p| p.parse().ok())?;
-        // /0 nähme jede Adresse von Rate und Signalen aus
-        (1..=laenge)
-            .contains(&praefix)
-            .then_some(Netz { adresse, praefix })
-    };
     texte
         .map(|alle| {
             alle.iter()
                 .map(|t| {
-                    netz(t).ok_or_else(|| {
+                    Netz::lies(t).ok_or_else(|| {
                         Konfigfehler(format!(
                             "{wo}: ausnahme_ips: „{t}“ ist keine gültige Adresse und kein \
                              gültiges Netz (Beispiel: 192.0.2.0/24, /0 ist nicht erlaubt)"

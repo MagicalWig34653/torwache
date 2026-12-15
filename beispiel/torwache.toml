@@ -1,0 +1,20 @@
+# Beispiel für den Dienst im jetzigen Stand (IP-Listen lädt er noch nicht), Namen erfunden.
+# Prüfen: torwache pruefe torwache.toml   Neu laden: SIGHUP an den Dienst.
+[standard]
+mindestalter = { modus = "an", sekunden = 1.5 }
+pow          = { bits = 16 }
+rate         = { modus = "an", fenster_s = 300, erschweren_ab = 40, ablehnen_ab = 128 }
+automation   = { modus = "zaehlen" }
+
+[einbindung.kontakt]               # öffentliches Kontaktformular
+sitekey      = "sk_kontakt_0001"
+secret_datei = "/run/secrets/kontakt_secret"
+hosts        = ["www.example.org"]
+automation   = { modus = "erschweren" }       # Rest geerbt
+
+[einbindung.partner]               # Formular für Partnerfirmen
+sitekey      = "sk_partner_0002"
+secret_datei = "/run/secrets/partner_secret"
+hosts        = ["partner.example.org"]
+rate         = { erschweren_ab = 120, ablehnen_ab = 400 }
+ausnahme_ips = ["192.0.2.0/24"]

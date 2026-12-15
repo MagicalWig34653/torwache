@@ -1,7 +1,7 @@
 # torwache: Konzept für einen eigenen Turnstile-Ersatz in Rust
 
-Stand 07.12.2026, Fassung 5. **Im Bau:** Paket 1 (Bibliothek `pruefung`, Abschnitt 13) ist fertig und getestet; Dienst, IP-Listen, Widget und
-Image sind noch nicht gebaut. Die Entscheidungen in Abschnitt 14 sind getroffen. Zahlen zum neuen Dienst sind Festlegungen oder Vorschläge, keine Messwerte.
+Stand 15.12.2026, Fassung 5. **Im Bau:** Paket 1 (Bibliothek `pruefung`) und Paket 2 (Dienst, Abschnitt 13) sind fertig und getestet; IP-Listen,
+Widget und Image sind noch nicht gebaut. Die Entscheidungen in Abschnitt 14 sind getroffen. Zahlen zum neuen Dienst sind Festlegungen oder Vorschläge, keine Messwerte.
 
 Öffentliches Repository: <https://github.com/MagicalWig34653/torwache>
 
@@ -71,7 +71,7 @@ Altes verdrängt. Aufgaben selbst werden nicht gespeichert (signiert, zustandslo
 
 - Je Einbindung (Website, Formular oder Mandant) ein Schlüsselpaar (öffentlicher `sitekey`, geheimes `secret`) und eine Liste erlaubter Hostnamen (geprüft am `Origin` der Aufgabe).
 - `action` trennt Formulare, damit ein Token des Kontaktformulars nicht für ein anderes Formular gilt.
-- Fehlergründe sind feste Kennungen (`expired`, `used`, `bad_signature`, `wrong_action`, `rate_limited`, `bad_secret`, `before_start` für den Fall ohne Verbrauchsdatei, `too_early` für zu früh gelöste Aufgaben bei `/v1/solve`); keine Details über Signale.
+- Fehlergründe sind feste Kennungen (`expired`, `used`, `bad_signature`, `wrong_action`, `rate_limited`, `bad_secret`, `before_start` für den Fall ohne Verbrauchsdatei, `too_early` für zu früh gelöste Aufgaben bei `/v1/solve`, dazu `bad_solution`, `bad_sitekey`, `bad_origin`, `bad_request`, `unavailable`); keine Details über Signale.
 - `GET /healthz`; Zähler je Ergebnis und Website, ohne IP.
 - Verwaltung in Version 1 nur über Konfigurationsdatei und Secrets, keine Oberfläche. Die Einstellungen je Einbindung stehen in Abschnitt 6.
 
@@ -409,7 +409,7 @@ Nicht angeboten: sichtbare Varianten, `cData`, Idempotenzschlüssel, reCAPTCHA-E
 
 ## 13. Pakete
 
-Bau freigegeben am 07.12.2026, je Stufe eine Abnahme. Fertig ist Paket 1.
+Bau freigegeben am 07.12.2026, je Stufe eine Abnahme. Fertig sind die Pakete 1 und 2.
 
 1. Bibliothek `pruefung` mit Testvektoren, darunter die Auflösung der Einstellungen (Abschnitt 6).
 2. Dienst mit API, Raten und Konfiguration je Einbindung (Datei, Prüfen, Neuladen, `zeige`).

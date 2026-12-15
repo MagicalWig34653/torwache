@@ -13,10 +13,12 @@ und `docs/entscheidungen.md` (zuerst lesen, neue Entscheidungen dort nachtragen)
 ## Aufbau
 - `crates/pruefung`: Bibliothek ohne Netzwerk: Aufgabe, Lösung, Token (`lib.rs`), Verbrauchsliste
   (`liste.rs`), Einstellungen je Einbindung (`einstellungen.rs`).
+- `crates/dienst`: Programm `torwache`: Kern mit gestellter Uhr (`lib.rs`), Rate (`rate.rs`), HTTP (`http.rs`),
+  `zeige.rs`, Start und Signale (`main.rs`). Bedienung in `README.md`.
+- `beispiel/torwache.toml`: Beispiel, das der Dienst jetzt lädt; der Fehlalarm-Test läuft mit jeder Beispieldatei.
 
-Noch offen für den Dienst (Paket 2): HTTP-API, `Origin` gegen `hosts` prüfen, Raten und
-`rate_limited`, Zuschlag-Bits und Ausnahmeliste anwenden, Zufall und Uhr liefern,
-Verbrauchsliste hinter eine Sperre legen, `pruefe` und `zeige`.
+Noch offen: IP-Listen (Paket 3, `GELADEN` in `crates/dienst/src/lib.rs` ist leer), Widget mit Browsertests
+(Paket 4), Image (Paket 5).
 
 ## Prüfen
 ```sh
