@@ -101,6 +101,8 @@ fn an_operator_manages_integrations_and_statistics_and_both_survive_a_restart() 
     for (patch, clue) in [
         (json!({"pow": {"bits": 99}}), "pow.bits"),
         (json!({"secret_file": "/does/not/exist"}), "not readable"),
+        // a device or pipe would never end
+        (json!({"secret_file": "/dev/null"}), "not a file"),
         (json!({"colour": "red"}), "colour"),
         (json!({"hosts": null}), "hosts is missing"),
         (json!({"sitekey": "sk_contact_0001"}), "used twice"),
@@ -300,6 +302,12 @@ fn an_agent_does_the_same_over_mcp() {
     )
     .unwrap_err();
     assert!(error.contains("pow.bits"), "{error}");
+    // no name must not reach the defaults
+    let nameless = json!({"name": "", "settings": {"pow": {"bits": 22}}});
+    let error = call(&p, "set_integration", nameless).unwrap_err();
+    assert!(error.contains("name"), "{error}");
+    let all = call(&p, "list_integrations", json!({})).unwrap();
+    assert_eq!(all["defaults"]["pow"]["bits"], 11);
     assert!(call(&p, "get_integration", json!({})).is_err());
     call(&p, "remove_integration", json!({"name": "shop"})).unwrap();
     assert!(call(&p, "get_integration", json!({"name": "shop"})).is_err());
