@@ -1,0 +1,108 @@
+//! The database: a token counts once, also across restarts, and numbers expire.
+
+mod common;
+
+use common::*;
+use service::db::{Db, Resolution};
+use verification::{Count, Reason, Store};
+
+const HOUR: u64 = 3_600_000;
+const DAY: u64 = 24 * HOUR;
+
+fn open(e: &Env, max_used: usize, now: u64) -> Db {
+    Db::open(&e.path("torwache.db"), max_used, now, || Ok(Vec::new())).unwrap()
+}
+
+fn take(db: &Db, id: &str, challenge: u64, now: u64) -> Result<(), Reason> {
+    db.consume(id, challenge, challenge + 600_000, now)
+}
+
+#[test]
+fn a_token_counts_exactly_once_also_after_a_restart() {
+    let e = Env::new(CONFIG);
+    let db = open(&e, 10, T);
+    assert_eq!(take(&db, "a", T + 1, T + 3000), Ok(()));
+    assert_eq!(take(&db, "a", T + 1, T + 3001), Err(Reason::Used));
+    drop(db);
+    let db = open(&e, 10, T + 4000);
+    assert_eq!(take(&db, "a", T + 1, T + 4000), Err(Reason::Used));
+    assert_eq!(take(&db, "b", T + 1, T + 4000), Ok(()));
+}
+
+#[test]
+fn a_new_database_knows_nothing_from_before() {
+    let e = Env::new(CONFIG);
+    let db = open(&e, 10, T);
+    assert_eq!(take(&db, "a", T - 1, T + 1), Err(Reason::BeforeStart));
+    drop(db);
+    // the limit stays where the database began
+    let db = open(&e, 10, T + 9000);
+    assert_eq!(take(&db, "a", T - 1, T + 9000), Err(Reason::BeforeStart));
+    assert_eq!(take(&db, "b", T + 1, T + 9000), Ok(()));
+}
+
+#[test]
+fn a_full_list_rejects_instead_of_pushing_out_old_entries() {
+    let e = Env::new(CONFIG);
+    let db = open(&e, 2, T);
+    assert_eq!(take(&db, "a", T, T + 1), Ok(()));
+    assert_eq!(take(&db, "b", T, T + 1), Ok(()));
+    assert_eq!(take(&db, "c", T, T + 1), Err(Reason::Unavailable));
+    assert_eq!(take(&db, "a", T, T + 1), Err(Reason::Used));
+    // once the old entries have expired there is room again
+    let later = T + 700_000;
+    assert_eq!(take(&db, "c", later, later), Ok(()));
+}
+
+#[test]
+fn not_writable_means_unavailable_and_nothing_is_consumed() {
+    let e = Env::new(CONFIG);
+    let db = open(&e, 10, T);
+    let other = rusqlite::Connection::open(e.path("torwache.db")).unwrap();
+    other.execute_batch("BEGIN EXCLUSIVE").unwrap();
+    assert_eq!(take(&db, "a", T + 1, T + 1), Err(Reason::Unavailable));
+    other.execute_batch("ROLLBACK").unwrap();
+    assert_eq!(take(&db, "a", T + 1, T + 1), Ok(()));
+}
+
+#[test]
+fn a_damaged_database_stops_the_start() {
+    let e = Env::new(CONFIG);
+    e.write("torwache.db", "this is not a database, but someone's notes");
+    let error = Db::open(&e.path("torwache.db"), 10, T, || Ok(Vec::new()))
+        .err()
+        .unwrap();
+    assert!(error.contains("torwache.db"), "{error}");
+}
+
+#[test]
+fn numbers_are_kept_14_days_by_hour_and_13_months_by_day() {
+    let e = Env::new(CONFIG);
+    let db = open(&e, 10, T);
+    let day = T - T % DAY;
+    let count = |hour_ms, count| Count {
+        integration: "contact".into(),
+        name: "ok",
+        hour_ms,
+        count,
+    };
+    db.add(&[count(day, 2)]).unwrap();
+    db.add(&[count(day, 1), count(day + HOUR, 4)]).unwrap();
+
+    let sums = |resolution, now: u64| {
+        db.prune(now);
+        db.numbers(0, u64::MAX / 2, resolution)
+            .unwrap()
+            .iter()
+            .map(|n| (n.time_ms, n.count))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        sums(Resolution::Hour, day + 2 * HOUR),
+        [(day, 3), (day + HOUR, 4)]
+    );
+    assert_eq!(sums(Resolution::Day, day + 2 * HOUR), [(day, 7)]);
+    assert_eq!(sums(Resolution::Hour, day + 15 * DAY), []);
+    assert_eq!(sums(Resolution::Day, day + 395 * DAY), [(day, 7)]);
+    assert_eq!(sums(Resolution::Day, day + 398 * DAY), []);
+}
