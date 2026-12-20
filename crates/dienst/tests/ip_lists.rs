@@ -17,7 +17,7 @@ pow = { bits = 10 }
 sitekey = "sk_kontakt_0001"
 secret_datei = "{dir}/kontakt_secret"
 hosts = ["www.example.org"]
-ip_listen = { tor = "erschweren", datacenter = "x" }
+ip_listen = { tor = "erschweren", extra = "x" }
 
 [einbindung.partner]
 sitekey = "sk_partner_0002"
@@ -27,7 +27,7 @@ ip_listen = { tor = "aus", rechenzentren = "aus" }
 "#;
 
 fn config() -> String {
-    CONFIG.replace(", datacenter = \"x\"", "")
+    CONFIG.replace(", extra = \"x\"", "")
 }
 
 fn load(
@@ -93,8 +93,8 @@ fn several_hits_do_not_add_up_and_nothing_is_ever_rejected() {
         .loese(&a.challenge, nonce, ip(TOR_EXIT), T + 2000)
         .unwrap();
     d.pruefe(SECRET_KONTAKT, &t, "kontakt", T + 3000).unwrap();
-    assert_eq!(count(&d, "kontakt", "datacenter_hit"), 1);
-    assert_eq!(count(&d, "kontakt", "datacenter_solve_hit"), 1);
+    assert_eq!(count(&d, "kontakt", "rechenzentren_hit"), 1);
+    assert_eq!(count(&d, "kontakt", "rechenzentren_solve_hit"), 1);
 }
 
 #[test]
@@ -183,7 +183,7 @@ fn a_list_that_is_not_loaded_cannot_be_switched_on() {
 
 #[test]
 fn no_integration_may_take_the_name_of_the_health_entry() {
-    let toml = config().replace("[einbindung.partner]", "[einbindung.ip_lists]");
+    let toml = config().replace("[einbindung.partner]", "[einbindung.ip_listen]");
     let error = einstellungen::lade(&toml, ALL_LISTS).unwrap_err();
-    assert!(error.to_string().contains("ip_lists"), "{error}");
+    assert!(error.to_string().contains("ip_listen"), "{error}");
 }

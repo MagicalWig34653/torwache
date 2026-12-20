@@ -81,6 +81,7 @@ fn rejects_private_and_reserved_ranges() {
         "fd00::/48",
         "ff02::1",
         "2001:db8::/48",
+        "2001:2::/48",
         "::ffff:10.0.0.1",
     ] {
         assert_eq!(

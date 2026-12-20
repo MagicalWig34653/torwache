@@ -243,7 +243,7 @@ async fn healthz(State(z): State<Zustand>) -> impl IntoResponse {
         })
         .collect();
     if !lists.is_empty() {
-        health["ip_lists"] = lists.into();
+        health["ip_listen"] = lists.into();
     }
     Json(health)
 }

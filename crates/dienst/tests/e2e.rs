@@ -16,7 +16,7 @@ const FRIST: Duration = Duration::from_secs(20);
 const LISTS_OFF: [(&str, &str); 3] = [
     ("TORWACHE_LIST_TOR", "off"),
     ("TORWACHE_LIST_SPAMHAUS_DROP", "off"),
-    ("TORWACHE_LIST_DATACENTER", "off"),
+    ("TORWACHE_LIST_RECHENZENTREN", "off"),
 ];
 
 struct Programm {
@@ -585,11 +585,11 @@ fn ip_lists_are_loaded_counted_and_raise_only_where_set() {
     let missing = format!("http://{server}/missing");
     let env = [
         ("TORWACHE_LIST_TOR", tor.as_str()),
-        ("TORWACHE_LIST_DATACENTER", missing.as_str()),
+        ("TORWACHE_LIST_RECHENZENTREN", missing.as_str()),
     ];
     let mut p = Programm::start_with(&u, "127.0.0.1", &env);
     p.warte_auf("IP list tor: 302 entries");
-    p.warte_auf("IP list datacenter: not updated");
+    p.warte_auf("IP list rechenzentren: not loaded yet");
 
     let ask = |p: &Programm, sitekey: &str, origin: &str, from: &str| {
         let body = json!({"sitekey": sitekey, "action": "kontakt"}).to_string();
@@ -628,11 +628,11 @@ fn ip_lists_are_loaded_counted_and_raise_only_where_set() {
     let health = anfrage(p.api, "GET", "/healthz", &[], "").json();
     assert_eq!(health["kontakt"], "ok");
     assert_eq!(
-        health["ip_lists"]["tor"],
+        health["ip_listen"]["tor"],
         json!({"state": "ok", "age_hours": 0, "entries": 302})
     );
     assert_eq!(
-        health["ip_lists"]["datacenter"],
+        health["ip_listen"]["rechenzentren"],
         json!({"state": "missing", "age_hours": null, "entries": 0})
     );
     drop(p);

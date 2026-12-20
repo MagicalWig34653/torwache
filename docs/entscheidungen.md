@@ -72,3 +72,7 @@ Grund: Zahlen lässt das Konzept offen (Stand heute: 1 351, 1 854, 54 761). Ohne
 ## 2026-12-20: IP-Listen: Zahlen und `healthz`
 Entscheidung: Zähler je Einbindung `<liste>_hit`, `<liste>_raised`, `<liste>_solve_hit` (`tor`, `spamhaus_drop`, `datacenter`); Stand, Alter und Einträge je Liste in `healthz` unter `ip_lists`, dieser Einbindungsname ist darum gesperrt.
 Grund: Abschnitt 5 verlangt Aufgaben und Lösungen je Liste und das Alter; neue Namen sind englisch.
+
+## 2026-12-20: Ein Name je Liste, Zähler einheitlich
+Entscheidung: Die Listen heißen überall wie in der Konfigurationsdatei (`tor`, `spamhaus_drop`, `rechenzentren`): Zähler, `healthz` (unter `ip_listen`), `TORWACHE_LIST_*`, Log, Ablage. Alle Zählernamen enden auf `_hit`, `_raised`, `_solve_hit`; `automation_treffer`, `automation_erschwert`, `rate_erschwert` heißen jetzt `automation_hit`, `automation_raised`, `rate_raised`. Ersetzt die Namen aus dem Eintrag „IP-Listen: Zahlen und `healthz`“.
+Grund: Befund der Abnahme; noch liest niemand die alten Namen (kein Image, kein Deploy).

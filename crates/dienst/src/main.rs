@@ -24,7 +24,7 @@ torwache zeige <einbindung> [datei]    Werte einer Einbindung mit Herkunft
 SIGHUP lädt die Konfigurationsdatei neu, SIGTERM beendet den Dienst.
 Umgebung: TORWACHE_ADRESSE, TORWACHE_ZAEHLER_ADRESSE, TORWACHE_KONFIG,
 TORWACHE_SCHLUESSEL_DATEI, TORWACHE_VERBRAUCH_DATEI, TORWACHE_PROXYS,
-TORWACHE_LIST_DIR, TORWACHE_LIST_TOR, TORWACHE_LIST_SPAMHAUS_DROP, TORWACHE_LIST_DATACENTER";
+TORWACHE_LIST_DIR, TORWACHE_LIST_TOR, TORWACHE_LIST_SPAMHAUS_DROP, TORWACHE_LIST_RECHENZENTREN";
 
 fn umgebung(name: &str, sonst: &str) -> String {
     std::env::var(name).unwrap_or_else(|_| sonst.into())
@@ -43,7 +43,7 @@ fn loaded_lists() -> Result<Vec<IpListe>, String> {
     Ok(list_sources()?.iter().map(|s| s.list).collect())
 }
 
-fn zeige_einbindung(datei: &Path, name: &str) -> Result<(), String> {
+fn show_integration(datei: &Path, name: &str) -> Result<(), String> {
     zeige(datei, name, &loaded_lists()?).map(|t| print!("{t}"))
 }
 
@@ -55,8 +55,8 @@ fn main() -> ExitCode {
         ["pruefe", datei] => loaded_lists()
             .and_then(|lists| pruefe_datei(Path::new(datei), &lists))
             .map(|namen| println!("{datei} ist in Ordnung: {}", namen.join(", "))),
-        ["zeige", name] => zeige_einbindung(&konfig_pfad(), name),
-        ["zeige", name, datei] => zeige_einbindung(Path::new(datei), name),
+        ["zeige", name] => show_integration(&konfig_pfad(), name),
+        ["zeige", name, datei] => show_integration(Path::new(datei), name),
         _ => Err(HILFE.into()),
     };
     match ergebnis {

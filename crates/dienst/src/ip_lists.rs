@@ -49,8 +49,8 @@ const KINDS: [Kind; 3] = [
     },
     Kind {
         list: IpListe::Rechenzentren,
-        name: "datacenter",
-        env: "TORWACHE_LIST_DATACENTER",
+        name: "rechenzentren",
+        env: "TORWACHE_LIST_RECHENZENTREN",
         urls: "https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/datacenter/ipv4.txt,\
                https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/datacenter/ipv6.txt",
         refresh_ms: 24 * HOUR_MS,
@@ -220,7 +220,12 @@ pub fn keep_fresh(dienst: Arc<Dienst>, sources: Vec<Source>) {
                         kind(source.list).refresh_ms
                     }
                     Err(e) => {
-                        eprintln!("IP list {list}: not updated, the last good one stays: {e}");
+                        let state = if dienst.fetched_ms(source.list).is_some() {
+                            "not updated, the last good one stays"
+                        } else {
+                            "not loaded yet"
+                        };
+                        eprintln!("IP list {list}: {state}: {e}");
                         HOUR_MS
                     }
                 };

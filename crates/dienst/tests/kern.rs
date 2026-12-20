@@ -93,6 +93,7 @@ fn rate_erschwert_ab_40_und_lehnt_ab_128_ab_je_einbindung_und_ip() {
         assert_eq!(partner(&d, "198.51.100.7", T + 200).unwrap().bits, 10);
     }
     assert_eq!(partner(&d, "198.51.100.7", T + 200).unwrap().bits, 12);
+    assert_eq!(d.zaehler()["partner"]["rate_raised"], 1);
     // neues Fenster, abgelehnte Anfragen haben es nicht verlängert
     assert_eq!(
         kontakt(&d, "198.51.100.7", false, T + 300_001)
@@ -147,8 +148,8 @@ fn automation_zuschlag_je_modus_und_zusammen_hoechstens_6_bit() {
     let u = Umgebung::neu(KONFIG);
     let d = u.dienst();
     assert_eq!(kontakt(&d, "198.51.100.1", true, T).unwrap().bits, 12);
-    assert_eq!(d.zaehler()["kontakt"]["automation_treffer"], 1);
-    assert_eq!(d.zaehler()["kontakt"]["automation_erschwert"], 1);
+    assert_eq!(d.zaehler()["kontakt"]["automation_hit"], 1);
+    assert_eq!(d.zaehler()["kontakt"]["automation_raised"], 1);
     let anfrage = Anfrage {
         sitekey: "sk_partner_0002",
         action: "kontakt",
@@ -157,8 +158,8 @@ fn automation_zuschlag_je_modus_und_zusammen_hoechstens_6_bit() {
     // Standard ist nur zählen
     let a = d.aufgabe(&anfrage, Some(ORIGIN_PARTNER), ip("198.51.100.1"), T);
     assert_eq!(a.unwrap().bits, 10);
-    assert_eq!(d.zaehler()["partner"]["automation_treffer"], 1);
-    assert_eq!(d.zaehler()["partner"].get("automation_erschwert"), None);
+    assert_eq!(d.zaehler()["partner"]["automation_hit"], 1);
+    assert_eq!(d.zaehler()["partner"].get("automation_raised"), None);
 
     u.schreibe_konfig(&KONFIG.replace(
         "automation = { modus = \"erschweren\" }",
