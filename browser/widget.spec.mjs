@@ -111,10 +111,17 @@ test("early native submit explains the next step and sends only on confirmation"
   await shot(page, "native-success");
 });
 
+// Simulate elapsed time on return without replacing browser timers. The real
+// service measures the minimum solve time independently of the page's clock.
+async function restoreAfter(page, elapsed) {
+  await page.evaluate(ms => {
+    const now = Date.now;
+    Date.now = () => now() + ms;
+    window.dispatchEvent(new Event("pageshow"));
+  }, elapsed);
+}
+
 test("a hidden form starts on opening and renews only after use", async ({page}) => {
-  // Only move the wall clock. The real server measures the minimum solve time.
-  const opened = Date.now();
-  await page.clock.setFixedTime(new Date(opened));
   await page.goto(host.url + "/explicit");
   await page.evaluate(sitekey => {
     document.querySelector("form").hidden = true;
@@ -125,14 +132,12 @@ test("a hidden form starts on opening and renews only after use", async ({page})
   await expect(token).toHaveValue(/.+/);
   const challenges = [];
   page.on("request", r => { if (r.url().endsWith("/challenge")) challenges.push(r); });
-  await page.clock.setFixedTime(new Date(opened + 241000));
-  await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
+  await restoreAfter(page, 241000);
   await expect(token).toHaveValue("");
   expect(challenges).toHaveLength(0);
   await fill(page);
   await expect(token).toHaveValue(/.+/);
-  await page.clock.setFixedTime(new Date(opened + 482000));
-  await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
+  await restoreAfter(page, 241000);
   await expect(token).toHaveValue("");
   await expect(token).toHaveValue(/.+/);
   expect(challenges).toHaveLength(2);
@@ -151,8 +156,6 @@ test("English status follows the language of the enclosing form", async ({page})
 });
 
 test("explicit execution, reset, callbacks and time after sleep", async ({page}) => {
-  const opened = Date.now();
-  await page.clock.setFixedTime(new Date(opened));
   await page.goto(host.url + "/explicit");
   await expect(page.locator(field)).toHaveCount(0);
   const challenges = [];
@@ -177,14 +180,12 @@ test("explicit execution, reset, callbacks and time after sleep", async ({page})
   const first = await token.inputValue();
   expect(await page.evaluate(() => calls)).toEqual([first]);
   expect(challenges).toHaveLength(1);
-  await page.clock.setFixedTime(new Date(opened + 241000));
-  await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
+  await restoreAfter(page, 241000);
   await expect(token).toHaveValue("");
   await expect(token).toHaveValue(/.+/);
   const second = await token.inputValue();
   expect(second).not.toEqual(first);
-  await page.clock.setFixedTime(new Date(opened + 700000));
-  await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
+  await restoreAfter(page, 459000);
   await expect(token).toHaveValue("");
   await expect(token).toHaveValue(/.+/);
   expect(await page.evaluate(() => calls)).toEqual([first,"expired",second,"expired",await token.inputValue()]);
