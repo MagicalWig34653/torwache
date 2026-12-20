@@ -289,7 +289,8 @@ impl Service {
     ) -> Result<Value, Failure> {
         let edit = |own: Option<Value>| {
             let new = own.is_none();
-            if new {
+            // the empty name stands for the defaults, which have their own operation
+            if new || name.is_empty() {
                 check_name(name)?;
             }
             let mut body = patched(own, patch)?;
