@@ -132,9 +132,18 @@ wo der Dienst läuft.
 
 Bei `failed to update config guard_settings` oder `only updates to Labels are allowed`
 hat Swarm eine Änderung der Startdatei abgelehnt. Sichere deine Änderungen außerhalb des
-Checkouts, stelle den Inhalt von `torwache.toml` vom ersten Start wieder her (beim unveränderten
-Beispiel mit `git restore -- torwache.toml`) und wiederhole den Stack-Start. Ändere danach
-den Host mit dem obigen Befehl. Lösche dafür weder Stack noch Volume.
+Betriebsverzeichnisses. Wenn du das unveränderte Beispiel aus dem Branch `deploy` gestartet
+hast, führe im selben Checkout auf dem Manager diese Befehle aus:
+
+```sh
+git restore -- torwache.toml
+docker stack deploy --resolve-image never -c stack.yml guard
+docker stack services guard
+```
+
+Bei einer Einrichtung ohne Git oder mit eigener Startdatei kopiere statt des ersten Befehls
+die Originaldatei vom ersten Start zurück. Sobald der Dienst wieder `1/1` meldet, ändere
+den Host mit `set-host.sh` wie oben beschrieben. Stack und Volume bleiben erhalten.
 
 ## Verwalten
 
@@ -146,12 +155,21 @@ docker compose -f stack.yml exec torwache sh -c \
   'wget -qO- --header="Authorization: Bearer $(cat /run/secrets/admin_token)" http://127.0.0.1:8081/admin/v1/integrations'
 ```
 
-Zum Ändern braucht es `PATCH` oder MCP. Setze dafür vor dem Start `export TORWACHE_ADMIN_ADDRESS=0.0.0.0:8081`
-und verbinde nur einen Zugang, dem du vertraust (etwa einen Proxy mit TLS und Zugriffsschutz), mit dem Netz
-des Stacks. Der Port wird auch dann nicht veröffentlicht.
-
 Für eine weitere Website das Secret erzeugen, im Stack unter `secrets` eintragen (Datei und Dienst), neu starten
 und die Einbindung mit `secret_file: /run/secrets/<name>` anlegen.
+
+### Für Fortgeschrittene – Verwaltung aus einem anderen Container
+
+Für den Hostwechsel mit `set-host.sh` und die Abfrage oben reicht die Standardeinstellung.
+Lass sie bestehen, wenn du keinen externen Verwaltungszugang brauchst.
+
+Ein Beispiel für einen getrennten Zugang ist ein interner Reverse-Proxy, den nur dein
+Administrationsteam über ein VPN erreicht. Sichere ihn mit TLS und einer Anmeldung ab.
+Erst dann setze vor dem Stack-Start `export TORWACHE_ADMIN_ADDRESS=0.0.0.0:8081`.
+Damit können alle Container im selben Netz den Verwaltungsport erreichen. Verbinde daher
+nur vertrauenswürdige Dienste mit diesem Netz. Leite den Verwaltungszugang am internen Proxy
+an `http://torwache:8081` weiter. Das Admin-Token bleibt erforderlich. Veröffentliche
+Port 8081 weder am Host noch über den öffentlichen Website-Proxy.
 
 ## Updates und Netzwerk
 
