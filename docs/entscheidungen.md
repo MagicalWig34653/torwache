@@ -128,3 +128,7 @@ Grund: Beide Betriebsarten prüfen denselben Dienst. Die Verbrauchsliste darf be
 ## 2026-12-20: Lokaler Start ohne externe Abfragen
 Entscheidung: Das Startbeispiel nutzt ein lokal gebautes Image und schaltet die drei Listenquellen ausdrücklich aus. Der Dienst selbst behält seine Standardquellen.
 Grund: Der erste Start braucht weder ein veröffentlichtes Paket noch ausgehende Verbindungen zu Listendiensten.
+
+## 2026-12-20: Verwaltungs-PWA, Entwurf 1 (zur Entscheidung)
+Entscheidung (Vorschlag, Review an Lino): Vier Bereiche (Übersicht mit Eingangswegen, Standardwerte, IP-Listen, Zugänge), Eingangsweg als Unterseite. SvelteKit mit shadcn-svelte, vom Dienst ausgeliefert. Jede Funktion genau einmal in der PWA und genau ein MCP-Werkzeug; Zugänge nur in der PWA (Frage 4). Vier Ja/Nein-Fragen in `docs/admin-pwa/concept.pdf`.
+Grund: Abschnitt 15 verlangt das Review der Oberfläche vor dem Bau; der Schalter „Aktiv“ und die Liste der Eingangswege stehen je nur an einer Stelle, damit nichts doppelt ist.

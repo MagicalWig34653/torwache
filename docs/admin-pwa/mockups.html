@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Torwache Verwaltung: Mockups</title>
+<!-- Static mockup of the planned admin PWA (no build). Open with ?screen=login|overview|integration|access&theme=light|dark -->
+<style>
+:root {
+  --bg: #ffffff; --muted-bg: #f4f4f5; --card: #ffffff; --fg: #09090b; --muted: #71717a;
+  --border: #e4e4e7; --primary: #18181b; --primary-fg: #fafafa; --accent: #2563eb;
+  --ok: #15803d; --ok-bg: #dcfce7; --warn: #a16207; --warn-bg: #fef9c3; --bad: #b91c1c;
+  --bar-pass: #2563eb; --bar-reject: #f59e0b; --sel: #eff6ff;
+}
+.dark {
+  --bg: #09090b; --muted-bg: #18181b; --card: #0f0f12; --fg: #fafafa; --muted: #a1a1aa;
+  --border: #27272a; --primary: #fafafa; --primary-fg: #18181b; --accent: #60a5fa;
+  --ok: #4ade80; --ok-bg: #14532d; --warn: #facc15; --warn-bg: #422006; --bad: #f87171;
+  --bar-pass: #60a5fa; --bar-reject: #fbbf24; --sel: #172554;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--fg); }
+body { font: 14px/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+h1 { font-size: 22px; margin: 0; font-weight: 600; letter-spacing: -0.01em; }
+h2 { font-size: 15px; margin: 0 0 10px; font-weight: 600; }
+p { margin: 0; }
+.muted { color: var(--muted); }
+.small { font-size: 12.5px; }
+.app { display: flex; min-height: 100vh; }
+.side { width: 232px; border-right: 1px solid var(--border); background: var(--muted-bg); padding: 18px 12px; flex-shrink: 0; }
+.brand { display: flex; align-items: center; gap: 9px; font-weight: 600; padding: 4px 8px 18px; }
+.logo { width: 26px; height: 26px; border-radius: 7px; background: var(--primary); color: var(--primary-fg); display: grid; place-items: center; font-size: 14px; }
+.nav a { display: block; padding: 8px 10px; border-radius: 7px; color: var(--fg); text-decoration: none; margin-bottom: 2px; }
+.nav a.on { background: var(--card); border: 1px solid var(--border); font-weight: 600; }
+.user { position: absolute; bottom: 18px; left: 12px; width: 208px; padding: 8px 10px; font-size: 12.5px; }
+.main { flex: 1; padding: 26px 32px 40px; min-width: 0; }
+.head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; padding: 2px; background: var(--muted-bg); }
+.seg span { padding: 5px 11px; border-radius: 6px; font-size: 13px; color: var(--muted); }
+.seg span.on { background: var(--card); color: var(--fg); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.08); }
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+.kpi .v { font-size: 26px; font-weight: 600; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.kpi .d { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+.grid2 { display: grid; grid-template-columns: 1.4fr 1fr; gap: 12px; margin-bottom: 16px; }
+.chart { display: flex; align-items: flex-end; gap: 6px; height: 150px; padding-top: 6px; border-bottom: 1px solid var(--border); }
+.col { flex: 1; display: flex; flex-direction: column-reverse; gap: 1px; }
+.col i { display: block; border-radius: 2px; }
+.axis { display: flex; gap: 6px; font-size: 11px; color: var(--muted); margin-top: 4px; }
+.axis span { flex: 1; text-align: center; }
+.legend { display: flex; gap: 14px; font-size: 12.5px; color: var(--muted); margin-top: 8px; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-weight: 500; color: var(--muted); font-size: 12.5px; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+td { padding: 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+tr:last-child td { border-bottom: 0; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.badge { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; font-weight: 500; }
+.b-ok { background: var(--ok-bg); color: var(--ok); }
+.b-warn { background: var(--warn-bg); color: var(--warn); }
+.b-off { background: var(--muted-bg); color: var(--muted); border: 1px solid var(--border); }
+.sw { display: inline-block; width: 36px; height: 20px; border-radius: 999px; background: var(--border); position: relative; vertical-align: middle; }
+.sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+.sw.on { background: var(--accent); }
+.sw.on::after { left: 18px; }
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--card); color: var(--fg); font: inherit; font-weight: 500; }
+.btn.primary { background: var(--primary); color: var(--primary-fg); border-color: var(--primary); }
+.btn.danger { color: var(--bad); }
+.select { display: inline-flex; justify-content: space-between; min-width: 118px; gap: 8px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--card); }
+.select::after { content: "▾"; color: var(--muted); }
+.select.changed { border-color: var(--accent); background: var(--sel); }
+.origin { font-size: 12px; color: var(--muted); }
+.origin.own { color: var(--accent); font-weight: 600; }
+.preview { position: sticky; bottom: 0; margin-top: 16px; border: 1px solid var(--accent); background: var(--sel); border-radius: 10px; padding: 14px 16px; display: flex; gap: 16px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.row { display: flex; gap: 10px; align-items: center; }
+.crumb { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+.reasons div { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.m-origin { display: none; font-size: 12px; color: var(--muted); margin-top: 2px; }
+.m-origin.own { color: var(--accent); font-weight: 600; }
+.reasons div:last-child { border-bottom: 0; }
+.tabbar { display: none; }
+.login { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: var(--muted-bg); }
+.login .card { width: 100%; max-width: 380px; padding: 28px; }
+.sep { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12.5px; margin: 18px 0; }
+.sep::before, .sep::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+.field { margin-bottom: 12px; }
+.field label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 5px; }
+.input { border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px; color: var(--muted); background: var(--card); }
+.mono { font-family: "SF Mono", Menlo, monospace; font-size: 12.5px; }
+.hint { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+/* Phone layout: navigation moves to a bottom tab bar, tables become lists */
+@media (max-width: 640px) {
+  .side { display: none; }
+  .main { padding: 18px 16px 96px; }
+  h1 { font-size: 20px; }
+  .kpis { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .kpi .v { font-size: 22px; }
+  .grid2 { grid-template-columns: 1fr; }
+  .hide-m { display: none; }
+  td, th { padding: 9px 6px; }
+  .tabbar { display: flex; position: fixed; left: 0; right: 0; bottom: 0; background: var(--card); border-top: 1px solid var(--border); padding: 8px 4px 22px; }
+  .tabbar a { flex: 1; text-align: center; font-size: 11px; color: var(--muted); text-decoration: none; }
+  .tabbar a b { display: block; font-size: 18px; line-height: 1.2; font-weight: 400; }
+  .tabbar a.on { color: var(--accent); font-weight: 600; }
+  .preview { position: fixed; left: 10px; right: 10px; bottom: 74px; margin: 0; }
+  .settings td:nth-child(3), .settings th:nth-child(3) { display: none; }
+  .m-origin { display: block !important; }
+  .select { min-width: 0; }
+}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+// Renders one mockup screen; the query string picks the screen and the colour scheme.
+const params = new URLSearchParams(location.search);
+const screen = params.get("screen") || "overview";
+if (params.get("theme") === "dark") document.documentElement.classList.add("dark");
+
+const nav = [["Übersicht", "▦"], ["Standardwerte", "≡"], ["IP-Listen", "◎"], ["Zugänge", "⚿"]];
+const active = { overview: "Übersicht", integration: "Übersicht", access: "Zugänge" }[screen];
+const side = `<aside class="side" style="position:relative">
+  <div class="brand"><div class="logo">T</div>Torwache</div>
+  <nav class="nav">${nav.map(([n]) => `<a class="${n === active ? "on" : ""}">${n}</a>`).join("")}</nav>
+  <div class="user muted">Angemeldet als <b style="color:var(--fg)">Lino</b><br>Abmelden</div>
+</aside>`;
+const tabbar = `<nav class="tabbar">${nav.map(([n, i]) => `<a class="${n === active ? "on" : ""}"><b>${i}</b>${n === "Standardwerte" ? "Standard" : n}</a>`).join("")}</nav>`;
+
+const days = [["Mo", 412, 18], ["Di", 455, 22], ["Mi", 398, 141], ["Do", 470, 25], ["Fr", 521, 19], ["Sa", 233, 11], ["So", 268, 14]];
+const max = 560;
+const chart = `<div class="chart">${days.map(([, p, r]) => `<div class="col"><i style="height:${p / max * 140}px;background:var(--bar-pass)"></i><i style="height:${r / max * 140}px;background:var(--bar-reject)"></i></div>`).join("")}</div>
+<div class="axis">${days.map(([d]) => `<span>${d}</span>`).join("")}</div>
+<div class="legend"><span><i class="dot" style="background:var(--bar-pass)"></i>Bestanden</span><span><i class="dot" style="background:var(--bar-reject)"></i>Abgewiesen</span></div>`;
+
+const routes = [
+  ["Newsletter-Anmeldung", "www.example.org", "on", "ok", 1840, 61],
+  ["Newsletter direkt", "newsletter.example.org", "on", "ok", 655, 12],
+  ["Kontaktformular", "www.example.org", "on", "warn", 412, 176],
+  ["SDK im Browser", "shop.example.net", "off", "off", 0, 0],
+];
+const statusBadge = (s) => s === "ok" ? `<span class="badge b-ok">Geschützt</span>` : s === "warn" ? `<span class="badge b-warn">Schutz abgeschwächt</span>` : `<span class="badge b-off">Ausgeschaltet</span>`;
+
+const screens = {
+  login: () => `<div class="login"><div class="card">
+    <div class="brand" style="padding:0 0 14px"><div class="logo">T</div>Torwache</div>
+    <h1 style="margin-bottom:6px">Anmelden</h1>
+    <p class="muted" style="margin-bottom:20px">Verwaltung der Formular-Prüfung für example.org</p>
+    <button class="btn primary" style="width:100%;justify-content:center;padding:11px">Mit Passkey anmelden</button>
+    <p class="hint">Face ID, Touch ID oder ein Sicherheitsschlüssel. Kein Passwort nötig.</p>
+    <div class="sep">oder</div>
+    <div class="field"><label>Benutzername</label><div class="input">lino</div></div>
+    <div class="field"><label>Passwort</label><div class="input">••••••••••••</div></div>
+    <button class="btn" style="width:100%;justify-content:center">Mit Passwort anmelden</button>
+    <p class="hint">Dieser Weg erscheint nur, wenn er unter „Zugänge“ eingeschaltet ist.</p>
+  </div></div>`,
+
+  overview: () => `<div class="app">${side}<main class="main">
+    <div class="head"><div><h1>Übersicht</h1><p class="muted">Alle Eingangswege, letzte 7 Tage. Ein Eingangsweg ist eine Stelle, an der Besucher etwas abschicken.</p></div>
+      <div class="seg"><span>24 Std.</span><span class="on">7 Tage</span><span>30 Tage</span><span>12 Monate</span></div></div>
+    <div class="kpis">
+      <div class="card kpi"><p class="muted small">Prüfungen bestanden</p><div class="v">2.907</div><div class="d">+6 % zur Vorwoche</div></div>
+      <div class="card kpi"><p class="muted small">Abgewiesen</p><div class="v">249</div><div class="d">Meist „zu schnell“ (Mittwoch)</div></div>
+      <div class="card kpi"><p class="muted small">Erschwert</p><div class="v">318</div><div class="d">Davon Tor-Netz 204</div></div>
+      <div class="card kpi"><p class="muted small">Lösezeit (Median)</p><div class="v">1,9 s</div><div class="d">Ziel unter 3 s</div></div>
+    </div>
+    <div class="grid2">
+      <div class="card"><h2>Verlauf</h2>${chart}</div>
+      <div class="card"><h2>Gründe für Abweisungen</h2><div class="reasons">
+        <div><span>Zu schnell abgeschickt</span><b>162</b></div>
+        <div><span>Zu viele Versuche von einer Adresse</span><b>58</b></div>
+        <div><span>Schon benutzt</span><b>21</b></div>
+        <div><span>Abgelaufen</span><b>8</b></div></div>
+        <p class="hint">Ohne IP-Adressen und ohne Formularinhalte gespeichert.</p></div>
+    </div>
+    <div class="card" style="padding:6px 6px 2px"><div class="row" style="justify-content:space-between;padding:10px 10px 4px"><h2 style="margin:0">Eingangswege</h2><button class="btn">Eingangsweg anlegen</button></div>
+      <table><tr><th>Name</th><th class="hide-m">Website</th><th>Zustand</th><th class="num">Bestanden</th><th class="num hide-m">Abgewiesen</th><th></th></tr>
+      ${routes.map(([n, h, a, s, p, r]) => `<tr><td><b>${n}</b><div class="small muted" style="display:none">${h}</div></td><td class="hide-m muted">${h}</td><td>${statusBadge(s)}</td><td class="num">${p.toLocaleString("de-DE")}</td><td class="num hide-m">${r}</td><td class="num muted">›</td></tr>`).join("")}</table></div>
+  </main>${tabbar}</div>`,
+
+  integration: () => `<div class="app">${side}<main class="main">
+    <div class="crumb">Übersicht › Kontaktformular</div>
+    <div class="head"><div><h1>Kontaktformular</h1><p class="muted">www.example.org · Schlüssel für die Seite <span class="mono">sk_contact_0001</span></p></div>
+      <div class="row"><span class="muted">Aktiv</span><span class="sw on"></span></div></div>
+    <div class="card" style="margin-bottom:14px;border-color:var(--warn)"><b style="color:var(--warn)">Schutz abgeschwächt.</b> Mindestzeit ist hier ausgeschaltet; Abschicken in unter 1,5 s wird nicht abgewiesen. Unten bei „Mindestzeit“ wieder einschalten.</div>
+    <div class="card" style="padding:6px 6px 2px"><div class="row" style="justify-content:space-between;padding:10px 10px 4px"><h2 style="margin:0">Einstellungen</h2><span class="small muted hide-m">Ohne eigenen Wert gilt der Standardwert</span></div>
+    <table class="settings"><tr><th>Prüfung</th><th>Wert</th><th>Herkunft</th></tr>
+      <tr><td>Mindestzeit bis zum Abschicken<span class="m-origin own">Eigener Wert</span></td><td><span class="select">Aus</span></td><td><span class="origin own">Eigener Wert</span> · <a style="color:var(--accent)" class="small">Zurücksetzen</a></td></tr>
+      <tr><td>Rechenaufwand<span class="m-origin">Standardwert</span></td><td><span class="select">16 Bit</span></td><td class="origin">Standardwert</td></tr>
+      <tr><td>Versuche je Adresse<span class="m-origin">Standardwert</span></td><td><span class="select">40 / 128 in 5 Min.</span></td><td class="origin">Standardwert</td></tr>
+      <tr><td>Automatisierter Browser<span class="m-origin">Standardwert</span></td><td><span class="select">Zählen</span></td><td class="origin">Standardwert</td></tr>
+      <tr><td>Tor-Netz<span class="m-origin own">Geändert, nicht gespeichert</span></td><td><span class="select changed">Erschweren</span></td><td><span class="origin own">Geändert, nicht gespeichert</span></td></tr>
+      <tr><td>Spamhaus-Sperrliste<span class="m-origin">Standardwert</span></td><td><span class="select">Zählen</span></td><td class="origin">Standardwert</td></tr>
+      <tr><td>Rechenzentren<span class="m-origin">Standardwert</span></td><td><span class="select">Zählen</span></td><td class="origin">Standardwert</td></tr>
+      <tr><td>Ausnahmen (eigene Netze)<span class="m-origin">Standardwert</span></td><td><span class="select">Keine</span></td><td class="origin">Standardwert</td></tr>
+    </table></div>
+    <div class="preview"><div><b>1 Änderung: Tor-Netz von „Zählen“ auf „Erschweren“.</b><p class="small" style="margin-top:2px">Letzte 7 Tage wären 204 Aufgaben etwas schwerer gewesen, keine abgewiesen. Gilt nur für neue Besucher.</p></div>
+      <div class="row"><button class="btn">Verwerfen</button><button class="btn primary">Speichern</button></div></div>
+  </main>${tabbar}</div>`,
+
+  access: () => `<div class="app">${side}<main class="main">
+    <div class="head"><div><h1>Zugänge</h1><p class="muted">Wer die Verwaltung öffnen darf: Personen und KI-Assistenten</p></div></div>
+    <div class="card" style="padding:6px 6px 2px;margin-bottom:14px"><div class="row" style="justify-content:space-between;padding:10px 10px 4px"><h2 style="margin:0">Personen</h2><button class="btn">Person einladen</button></div>
+      <table><tr><th>Name</th><th>Anmeldung</th><th class="hide-m">Zuletzt</th><th></th></tr>
+      <tr><td><b>Lino</b> <span class="small muted">(du)</span></td><td>2 Passkeys</td><td class="hide-m muted">heute, 19:40</td><td class="num"><button class="btn">Passkey hinzufügen</button></td></tr>
+      <tr><td><b>Alex Beispiel</b></td><td>1 Passkey</td><td class="hide-m muted">vor 3 Tagen</td><td class="num"><button class="btn danger">Entfernen</button></td></tr></table></div>
+    <div class="card" style="margin-bottom:14px"><div class="row" style="justify-content:space-between"><div><h2 style="margin:0 0 4px">Anmeldung mit Benutzername und Passwort</h2><p class="small muted">Zusätzlich zu Passkeys, z. B. für ein Gerät ohne Passkey. Standard: aus.</p></div><span class="sw"></span></div></div>
+    <div class="card" style="padding:6px 6px 2px"><div class="row" style="justify-content:space-between;padding:10px 10px 4px"><h2 style="margin:0">KI-Assistenten</h2><button class="btn">Assistent verbinden</button></div>
+      <table><tr><th>Name</th><th>Darf</th><th class="hide-m">Zuletzt</th><th></th></tr>
+      <tr><td><b>Claude</b></td><td>Lesen und ändern</td><td class="hide-m muted">vor 2 Std.</td><td class="num"><button class="btn danger">Widerrufen</button></td></tr>
+      <tr><td><b>Statistik-Bericht</b></td><td>Nur lesen</td><td class="hide-m muted">gestern</td><td class="num"><button class="btn danger">Widerrufen</button></td></tr></table>
+      <p class="hint" style="padding:0 10px 12px">Der Schlüssel wird beim Anlegen einmal angezeigt. Assistenten verbinden sich über die MCP-Adresse und sehen dieselben Funktionen wie hier, nicht mehr.</p></div>
+  </main>${tabbar}</div>`,
+};
+document.getElementById("root").innerHTML = screens[screen]();
+</script>
+</body>
+</html>
