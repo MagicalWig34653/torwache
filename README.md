@@ -55,7 +55,8 @@ Eigene Adressen (z. B. das Büro) stehen in `ausnahme_ips`; für sie zählt kein
 mit `off` nicht geladen, darf die Datei sie nicht einschalten.
 
 Die Zahlen stehen unter `GET /zaehler`, je Einbindung: `tor_hit` (Aufgaben von der Liste), `tor_raised` (davon
-erschwert), `tor_solve_hit` (Lösungen von der Liste), ebenso für `spamhaus_drop` und `datacenter`. Sie enthalten keine
+erschwert), `tor_solve_hit` (Lösungen von der Liste), ebenso für `spamhaus_drop` und `datacenter` (so heißt in den
+Zahlen und in `healthz` die Liste, die in der Konfigurationsdatei `rechenzentren` heißt). Sie enthalten keine
 IP-Adressen und beginnen nach einem Neustart bei null. Quellen und Bedingungen: [NOTICE](NOTICE).
 
 - [Konzept](KONZEPT.md)
