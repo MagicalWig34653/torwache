@@ -118,7 +118,7 @@ const screen = params.get("screen") || "overview";
 if (params.get("theme") === "dark") document.documentElement.classList.add("dark");
 
 const nav = [["Übersicht", "▦"], ["Standardwerte", "≡"], ["IP-Listen", "◎"], ["Zugänge", "⚿"]];
-const active = { overview: "Übersicht", integration: "Übersicht", access: "Zugänge" }[screen];
+const active = { overview: "Übersicht", empty: "Übersicht", integration: "Übersicht", access: "Zugänge" }[screen];
 const side = `<aside class="side" style="position:relative">
   <div class="brand"><div class="logo">T</div>Torwache</div>
   <nav class="nav">${nav.map(([n]) => `<a class="${n === active ? "on" : ""}">${n}</a>`).join("")}</nav>
@@ -175,6 +175,17 @@ const screens = {
     <div class="card" style="padding:6px 6px 2px"><div class="row" style="justify-content:space-between;padding:10px 10px 4px"><h2 style="margin:0">Eingangswege</h2><button class="btn">Eingangsweg anlegen</button></div>
       <table><tr><th>Name</th><th class="hide-m">Website</th><th>Zustand</th><th class="num">Bestanden</th><th class="num hide-m">Abgewiesen</th><th></th></tr>
       ${routes.map(([n, h, a, s, p, r]) => `<tr><td><b>${n}</b><div class="small muted" style="display:none">${h}</div></td><td class="hide-m muted">${h}</td><td>${statusBadge(s)}</td><td class="num">${p.toLocaleString("de-DE")}</td><td class="num hide-m">${r}</td><td class="num muted">›</td></tr>`).join("")}</table></div>
+  </main>${tabbar}</div>`,
+
+  empty: () => `<div class="app">${side}<main class="main">
+    <div class="head"><div><h1>Übersicht</h1><p class="muted">Noch nichts eingerichtet</p></div></div>
+    <div class="card" style="text-align:center;padding:36px 20px">
+      <div class="logo" style="margin:0 auto 14px;width:44px;height:44px;font-size:22px">T</div>
+      <h2 style="font-size:17px">Noch kein Eingangsweg</h2>
+      <p class="muted" style="max-width:420px;margin:0 auto 18px">Ein Eingangsweg ist eine Stelle, an der Besucher etwas abschicken, z. B. dein Kontaktformular. Lege den ersten an; danach erscheinen hier die Zahlen.</p>
+      <button class="btn primary">Eingangsweg anlegen</button>
+    </div>
+    <div class="card" style="margin-top:14px;border-color:var(--bad)"><b style="color:var(--bad)">Die IP-Listen konnten nicht geladen werden.</b> <span class="muted">Der Schutz läuft weiter, nur ohne diese Listen. Nächster Versuch in 52 Minuten.</span><div style="margin-top:8px"><a style="color:var(--accent)">Zu den IP-Listen</a></div></div>
   </main>${tabbar}</div>`,
 
   integration: () => `<div class="app">${side}<main class="main">
