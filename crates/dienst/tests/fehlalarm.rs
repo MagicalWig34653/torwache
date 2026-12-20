@@ -8,9 +8,10 @@ use std::path::Path;
 
 use dienst::{Anfrage, Dienst, Pfade};
 use gemeinsam::*;
-use pruefung::einstellungen::{self, IpListe};
+use pruefung::einstellungen;
 
-const ALLE_LISTEN: &[IpListe] = &[IpListe::Tor, IpListe::SpamhausDrop, IpListe::Rechenzentren];
+/// The visitor is on every list: a list must never reject.
+const VISITOR: &str = "9.9.9.20";
 
 const STANDARDWERTE: &str = r#"
 [einbindung.kontakt]
@@ -34,7 +35,7 @@ fn besucher_hinter_einer_ip(wo: &str, toml: &str, neustarts: bool) {
     let pfad = |n: &str| dir.path().join(n);
     std::fs::write(pfad("torwache.toml"), &toml).unwrap();
     std::fs::write(pfad("schluessel"), [7u8; 32]).unwrap();
-    let einbindungen = einstellungen::lade(&toml, ALLE_LISTEN).unwrap();
+    let einbindungen = einstellungen::lade(&toml, ALL_LISTS).unwrap();
     for e in einbindungen.values() {
         std::fs::write(&e.secret_datei, SECRET_KONTAKT).unwrap();
     }
@@ -43,8 +44,9 @@ fn besucher_hinter_einer_ip(wo: &str, toml: &str, neustarts: bool) {
             konfig: pfad("torwache.toml"),
             schluessel: pfad("schluessel"),
             verbrauch: pfad("verbrauch"),
+            lists: pfad("lists"),
         };
-        Dienst::start(pfade, ALLE_LISTEN, jetzt).unwrap()
+        Dienst::start(pfade, ALL_LISTS, jetzt).unwrap()
     };
 
     for e in einbindungen.values() {
@@ -56,6 +58,10 @@ fn besucher_hinter_einer_ip(wo: &str, toml: &str, neustarts: bool) {
             .collect();
         plan.sort_unstable();
         let mut d = start(T);
+        for list in ALL_LISTS {
+            d.update_list(*list, &[list_of(20_000, &[VISITOR])], T)
+                .unwrap();
+        }
         for (nummer, (jetzt, besucher)) in plan.into_iter().enumerate() {
             let anfrage = Anfrage {
                 sitekey: &e.sitekey,
@@ -63,10 +69,15 @@ fn besucher_hinter_einer_ip(wo: &str, toml: &str, neustarts: bool) {
                 automation: false,
             };
             let a = d
-                .aufgabe(&anfrage, Some(&origin), ip("198.51.100.20"), jetzt)
+                .aufgabe(&anfrage, Some(&origin), ip(VISITOR), jetzt)
                 .unwrap_or_else(|f| panic!("{wo}: Aufgabe {nummer} abgelehnt: {f:?}"));
             let token = d
-                .loese(&a.challenge, rechne(&a.challenge, a.bits), jetzt + 5000)
+                .loese(
+                    &a.challenge,
+                    rechne(&a.challenge, a.bits),
+                    ip(VISITOR),
+                    jetzt + 5000,
+                )
                 .unwrap_or_else(|f| panic!("{wo}: Lösung {nummer} abgelehnt: {f:?}"));
             if neustarts && nummer % 17 == 5 {
                 d = start(jetzt + 6000);

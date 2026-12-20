@@ -175,9 +175,9 @@ fn mindestalter_gilt_und_laesst_sich_abschalten() {
     let d = u.dienst();
     let a = kontakt(&d, "198.51.100.1", false, T).unwrap();
     let nonce = rechne(&a.challenge, a.bits);
-    assert_eq!(d.loese(&a.challenge, nonce, T + 1499), Err(Grund::ZuFrueh));
+    assert_eq!(d.loese(&a.challenge, nonce, ip("198.51.100.1"), T + 1499), Err(Grund::ZuFrueh));
     assert_eq!(d.zaehler()["kontakt"]["too_early"], 1);
-    assert!(d.loese(&a.challenge, nonce, T + 1500).is_ok());
+    assert!(d.loese(&a.challenge, nonce, ip("198.51.100.1"), T + 1500).is_ok());
     assert_eq!(d.gesund()["kontakt"], "ok");
 
     u.schreibe_konfig(&KONFIG.replace(
@@ -189,7 +189,12 @@ fn mindestalter_gilt_und_laesst_sich_abschalten() {
     assert_eq!(d.gesund()["partner"], "ok");
     let a = kontakt(&d, "198.51.100.1", false, T).unwrap();
     assert!(
-        d.loese(&a.challenge, rechne(&a.challenge, a.bits), T)
+        d.loese(
+            &a.challenge,
+            rechne(&a.challenge, a.bits),
+            ip("198.51.100.1"),
+            T
+        )
             .is_ok()
     );
 }
@@ -228,7 +233,7 @@ fn neue_werte_gelten_nur_fuer_neue_aufgaben() {
     ));
     d.lade_neu().unwrap();
     let nonce = rechne(&alt.challenge, alt.bits);
-    let t = d.loese(&alt.challenge, nonce, T + 2000).unwrap();
+    let t = d.loese(&alt.challenge, nonce, ip("198.51.100.1"), T + 2000).unwrap();
     assert_eq!(annahme(&d, &t, T + 3000), Ok(()));
 }
 
@@ -271,7 +276,7 @@ fn ablauf_und_fremde_einbindung() {
     let a = kontakt(&d, "198.51.100.1", false, T).unwrap();
     let nonce = rechne(&a.challenge, a.bits);
     assert_eq!(
-        d.loese(&a.challenge, nonce, T + 300_000),
+        d.loese(&a.challenge, nonce, ip("198.51.100.1"), T + 300_000),
         Err(Grund::Abgelaufen)
     );
     let t = token(&d, T);
@@ -311,5 +316,5 @@ fn start_scheitert_mit_klarer_meldung() {
 #[test]
 fn die_beispieldatei_passt_zum_jetzigen_dienst() {
     let toml = include_str!("../../../beispiel/torwache.toml");
-    pruefung::einstellungen::lade(toml, dienst::GELADEN).unwrap();
+    pruefung::einstellungen::lade(toml, ALL_LISTS).unwrap();
 }
