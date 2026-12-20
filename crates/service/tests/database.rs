@@ -111,7 +111,9 @@ fn numbers_are_kept_14_days_by_hour_and_13_months_by_day() {
 fn the_database_is_readable_only_by_its_owner() {
     use std::os::unix::fs::PermissionsExt;
     let e = Env::new(CONFIG);
-    drop(open(&e, 10, T));
+    // open, so that the WAL files exist
+    let db = open(&e, 10, T);
+    assert_eq!(take(&db, "a", T + 1, T + 3000), Ok(()));
     for name in ["torwache.db", "torwache.db-wal"] {
         let mode = std::fs::metadata(e.path(name))
             .unwrap()

@@ -16,7 +16,7 @@ torwache                                 # starten
 
 Einbindungen, Vorgaben und Zahlen liegen in einer eigenen Datenbank (SQLite, eine Datei, eine Instanz). Verwaltet wird
 über die [Verwaltungs-API oder MCP](#verwaltung). Eine neue Datenbank übernimmt einmal die Konfigurationsdatei
-([example/torwache.toml](example/torwache.toml)); danach wird die Datei nicht mehr gelesen. `SIGTERM` beendet sauber.
+([example/torwache.toml](example/torwache.toml)); danach wird die Datei nicht mehr gelesen; liegt sie noch da, warnt der Dienst bei jedem Start. `SIGTERM` beendet sauber.
 
 | Umgebung | Standard | Inhalt |
 |---|---|---|
@@ -56,7 +56,7 @@ Oberfläche (PWA) folgt später und nutzt dieselbe API.
 `PATCH` nimmt nur die zu ändernden Felder (JSON Merge Patch): `hosts`, `secret_file`, `sitekey`, `active`, `min_age`,
 `pow`, `rate`, `automation`, `ip_lists`, `exempt_ips`, wie in der Beispieldatei. `null` nimmt einen Wert zurück, dann
 gilt wieder der geerbte. `?dry_run=true` zeigt das Ergebnis, ohne zu speichern. Ist etwas falsch, ändert sich nichts und
-`error` nennt den Grund. Eine neue Einbindung braucht `hosts` und `secret_file`; ohne `sitekey` bekommt sie einen.
+`error` nennt den Grund. Eine neue Einbindung braucht `hosts` und `secret_file`; ohne `sitekey` bekommt sie einen aus ihrem Namen (`sk_<name>_<8 Zeichen>`); die Vorschau zeigt schon denselben.
 
 ```sh
 curl -X PATCH http://127.0.0.1:8081/admin/v1/integrations/newsletter \
