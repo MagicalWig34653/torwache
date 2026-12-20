@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use sha2::{Digest, Sha256};
 
 pub mod einstellungen;
+pub mod ip_list;
 mod liste;
 
 pub use liste::Verbrauchsliste;

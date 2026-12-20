@@ -1,0 +1,12 @@
+torwache
+========
+
+The service downloads the following lists at run time, on the operator's machine. None of them is
+part of this repository or of an image.
+
+- Spamhaus DROP and DROPv6, (c) The Spamhaus Project SLU. Terms:
+  https://www.spamhaus.org/drop/terms/  The copyright and date lines of each file are kept with
+  the stored data.
+- Tor exit list, The Tor Project: https://check.torproject.org/torbulkexitlist
+- Data center networks, X4BNet lists_vpn (MIT according to its README):
+  https://github.com/X4BNet/lists_vpn

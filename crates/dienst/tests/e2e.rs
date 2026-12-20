@@ -13,6 +13,12 @@ use serde_json::{Value, json};
 
 const FRIST: Duration = Duration::from_secs(20);
 
+const LISTS_OFF: [(&str, &str); 3] = [
+    ("TORWACHE_LIST_TOR", "off"),
+    ("TORWACHE_LIST_SPAMHAUS_DROP", "off"),
+    ("TORWACHE_LIST_DATACENTER", "off"),
+];
+
 struct Programm {
     kind: Child,
     api: SocketAddr,
@@ -29,6 +35,11 @@ impl Drop for Programm {
 
 impl Programm {
     fn start(u: &Umgebung, proxys: &str) -> Self {
+        Self::start_with(u, proxys, &[])
+    }
+
+    /// The IP lists are off unless `env` names a source: tests never reach the internet.
+    fn start_with(u: &Umgebung, proxys: &str, env: &[(&str, &str)]) -> Self {
         let mut kind = Command::new(env!("CARGO_BIN_EXE_torwache"))
             .env("TORWACHE_ADRESSE", "127.0.0.1:0")
             .env("TORWACHE_ZAEHLER_ADRESSE", "127.0.0.1:0")
@@ -36,6 +47,9 @@ impl Programm {
             .env("TORWACHE_SCHLUESSEL_DATEI", u.pfad("schluessel"))
             .env("TORWACHE_VERBRAUCH_DATEI", u.pfad("verbrauch"))
             .env("TORWACHE_PROXYS", proxys)
+            .envs(LISTS_OFF)
+            .env("TORWACHE_LIST_DIR", u.pfad("lists"))
+            .envs(env.iter().copied())
             .stderr(Stdio::piped())
             .spawn()
             .unwrap();
@@ -384,6 +398,7 @@ fn befehl(u: &Umgebung, args: &[&str]) -> (bool, String, String) {
     let aus = Command::new(env!("CARGO_BIN_EXE_torwache"))
         .args(args)
         .env("TORWACHE_KONFIG", u.pfad("torwache.toml"))
+        .envs(LISTS_OFF)
         .output()
         .unwrap();
     (
@@ -513,6 +528,8 @@ fn startfehler_sind_deutsch() {
             .env("TORWACHE_KONFIG", u.pfad("torwache.toml"))
             .env("TORWACHE_SCHLUESSEL_DATEI", u.pfad("schluessel"))
             .env("TORWACHE_VERBRAUCH_DATEI", u.pfad("verbrauch"))
+            .envs(LISTS_OFF)
+            .env("TORWACHE_LIST_DIR", u.pfad("lists"))
             .output()
             .unwrap();
         assert!(!aus.status.success());
@@ -526,4 +543,120 @@ fn startfehler_sind_deutsch() {
     std::fs::remove_file(u.pfad("schluessel")).unwrap();
     let f = starte("127.0.0.1:0");
     assert!(f.contains("nicht lesbar: gibt es nicht"), "{f}");
+}
+
+/// Serves fixed files over HTTP on loopback; an unknown path answers 404.
+fn list_server(files: Vec<(&'static str, String)>) -> SocketAddr {
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = server.local_addr().unwrap();
+    std::thread::spawn(move || {
+        for mut stream in server.incoming().map_while(Result::ok) {
+            let mut lines = BufReader::new(stream.try_clone().unwrap()).lines();
+            let request = lines.next().and_then(Result::ok).unwrap_or_default();
+            for line in lines.map_while(Result::ok) {
+                if line.is_empty() {
+                    break;
+                }
+            }
+            let path = request.split(' ').nth(1).unwrap_or_default();
+            let (status, body) = match files.iter().find(|(p, _)| *p == path) {
+                Some((_, body)) => ("200 OK", body.as_str()),
+                None => ("404 Not Found", ""),
+            };
+            let _ = write!(
+                stream,
+                "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    address
+}
+
+#[test]
+fn ip_lists_are_loaded_counted_and_raise_only_where_set() {
+    let u = Umgebung::neu(&konfig().replace(
+        "automation = { modus = \"erschweren\" }",
+        "ip_listen = { tor = \"erschweren\" }\nausnahme_ips = [\"9.9.9.0/24\"]",
+    ));
+    u.schreibe("verbrauch", "torwache-verbrauch 1 0\n");
+    let server = list_server(vec![("/tor", list_of(300, &["8.8.8.8", "9.9.9.9"]))]);
+    let tor = format!("http://{server}/tor");
+    let missing = format!("http://{server}/missing");
+    let env = [
+        ("TORWACHE_LIST_TOR", tor.as_str()),
+        ("TORWACHE_LIST_DATACENTER", missing.as_str()),
+    ];
+    let mut p = Programm::start_with(&u, "127.0.0.1", &env);
+    p.warte_auf("IP list tor: 302 entries");
+    p.warte_auf("IP list datacenter: not updated");
+
+    let ask = |p: &Programm, sitekey: &str, origin: &str, from: &str| {
+        let body = json!({"sitekey": sitekey, "action": "kontakt"}).to_string();
+        let headers = [("Origin", origin), ("X-Forwarded-For", from)];
+        anfrage(p.api, "POST", "/v1/challenge", &headers, &body)
+    };
+    let contact = ask(&p, "sk_kontakt_0001", ORIGIN_KONTAKT, "8.8.8.8");
+    assert_eq!(
+        (contact.status, contact.json()["bits"].clone()),
+        (200, json!(12))
+    );
+    let partner = ask(&p, "sk_partner_0002", ORIGIN_PARTNER, "8.8.8.8");
+    assert_eq!(partner.json()["bits"], 10);
+    let exempt = ask(&p, "sk_kontakt_0001", ORIGIN_KONTAKT, "9.9.9.9");
+    assert_eq!(exempt.json()["bits"], 10);
+
+    let challenge = contact.json()["challenge"].as_str().unwrap().to_string();
+    let nonce = rechne(&challenge, 12);
+    std::thread::sleep(Duration::from_millis(550));
+    let body = json!({"challenge": challenge, "nonce": nonce}).to_string();
+    let headers = [("Origin", ORIGIN_KONTAKT), ("X-Forwarded-For", "8.8.8.8")];
+    let solved = anfrage(p.api, "POST", "/v1/solve", &headers, &body);
+    assert_eq!(solved.status, 200, "{}", solved.text);
+    let token = solved.json()["token"].as_str().unwrap().to_string();
+    assert_eq!(p.verify(&token).json()["success"], true);
+
+    let counters = anfrage(p.zaehler, "GET", "/zaehler", &[], "");
+    let j = counters.json();
+    assert_eq!(j["kontakt"]["tor_hit"], 1);
+    assert_eq!(j["kontakt"]["tor_raised"], 1);
+    assert_eq!(j["kontakt"]["tor_solve_hit"], 1);
+    assert_eq!(j["partner"]["tor_hit"], 1);
+    assert_eq!(j["partner"].get("tor_raised"), None);
+    assert!(!counters.text.contains("8.8.8.8"), "{}", counters.text);
+
+    let health = anfrage(p.api, "GET", "/healthz", &[], "").json();
+    assert_eq!(health["kontakt"], "ok");
+    assert_eq!(
+        health["ip_lists"]["tor"],
+        json!({"state": "ok", "age_hours": 0, "entries": 302})
+    );
+    assert_eq!(
+        health["ip_lists"]["datacenter"],
+        json!({"state": "missing", "age_hours": null, "entries": 0})
+    );
+    drop(p);
+
+    // after a restart the stored list counts again, even though the source is gone
+    let gone = [("TORWACHE_LIST_TOR", missing.as_str())];
+    let p = Programm::start_with(&u, "127.0.0.1", &gone);
+    let again = ask(&p, "sk_kontakt_0001", ORIGIN_KONTAKT, "8.8.8.8");
+    assert_eq!(again.json()["bits"], 12);
+}
+
+#[test]
+fn list_sources_must_be_https() {
+    let u = Umgebung::neu(&konfig());
+    let file = u.pfad("torwache.toml");
+    let out = Command::new(env!("CARGO_BIN_EXE_torwache"))
+        .args(["pruefe", file.to_str().unwrap()])
+        .env("TORWACHE_LIST_TOR", "http://example.org/tor")
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    let error = String::from_utf8(out.stderr).unwrap();
+    assert!(
+        error.contains("TORWACHE_LIST_TOR") && error.contains("https"),
+        "{error}"
+    );
 }

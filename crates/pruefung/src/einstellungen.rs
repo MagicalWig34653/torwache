@@ -218,6 +218,11 @@ pub fn lade(toml: &str, geladen: &[IpListe]) -> Result<BTreeMap<String, Einbindu
     let mut ergebnis = BTreeMap::new();
     for (name, eigen) in &datei.einbindung {
         let wo = format!("[einbindung.{name}]");
+        if name == "ip_lists" {
+            return Err(Konfigfehler(format!(
+                "{wo}: der Name „ip_lists“ ist für die IP-Listen in healthz vergeben"
+            )));
+        }
         pruefe_ebene(eigen, &wo, geladen)?;
         let einbindung = loese_auf(&wo, dienst, eigen, geladen)?;
         if !sitekeys.insert(einbindung.sitekey.clone()) {

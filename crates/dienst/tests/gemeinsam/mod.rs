@@ -6,7 +6,19 @@ use std::net::IpAddr;
 use std::path::PathBuf;
 
 use dienst::{Ablehnung, Anfrage, Ausgabe, Dienst, Pfade};
+use pruefung::einstellungen::IpListe;
 use pruefung::nullbits;
+
+pub const ALL_LISTS: &[IpListe] = &[IpListe::Tor, IpListe::SpamhausDrop, IpListe::Rechenzentren];
+
+/// A list that passes every check: `count` public addresses from 5.0.0.0 upwards plus `extra`.
+pub fn list_of(count: u32, extra: &[&str]) -> String {
+    let filler =
+        (0..count).map(|i| format!("5.{}.{}.{}\n", i / 32_768, (i / 128) % 256, (i % 128) * 2));
+    filler
+        .chain(extra.iter().map(|e| format!("{e}\n")))
+        .collect()
+}
 
 pub const T: u64 = 1_800_000_000_000;
 pub const SECRET_KONTAKT: &str = "secret-kontakt-0123456789";
@@ -66,6 +78,7 @@ impl Umgebung {
             konfig: self.pfad("torwache.toml"),
             schluessel: self.pfad("schluessel"),
             verbrauch: self.pfad("verbrauch"),
+            lists: self.pfad("lists"),
         }
     }
 
@@ -75,6 +88,14 @@ impl Umgebung {
             self.schreibe("verbrauch", "torwache-verbrauch 1 0\n");
         }
         Dienst::start(self.pfade(), &[], T).unwrap()
+    }
+
+    /// A service that loads all three IP lists; none has content until it is updated.
+    pub fn service_with_lists(&self, now: u64) -> Dienst {
+        if !self.pfad("verbrauch").exists() {
+            self.schreibe("verbrauch", "torwache-verbrauch 1 0\n");
+        }
+        Dienst::start(self.pfade(), ALL_LISTS, now).unwrap()
     }
 }
 
@@ -109,6 +130,11 @@ pub fn partner(d: &Dienst, von: &str, jetzt: u64) -> Result<Ausgabe, Ablehnung> 
 /// Aufgabe holen und 2 s später lösen.
 pub fn token(d: &Dienst, jetzt: u64) -> String {
     let a = kontakt(d, "198.51.100.1", false, jetzt).unwrap();
-    d.loese(&a.challenge, rechne(&a.challenge, a.bits), jetzt + 2000)
-        .unwrap()
+    d.loese(
+        &a.challenge,
+        rechne(&a.challenge, a.bits),
+        ip("198.51.100.1"),
+        jetzt + 2000,
+    )
+    .unwrap()
 }
