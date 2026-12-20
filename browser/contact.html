@@ -32,6 +32,7 @@
     <input id="email" name="email" type="email" autocomplete="email" required>
     <label for="message">Ihre Nachricht</label>
     <textarea id="message" name="message" rows="3" required></textarea>
+    <b id="rejected" role="status"></b>
     <div class="cf-turnstile" data-sitekey="1x00000000000000000000AA" data-action="contact"
          data-callback="ready" data-expired-callback="expired"></div>
     <button disabled>Nachricht senden</button>
@@ -47,12 +48,28 @@
   const form = document.querySelector("form");
   const button = form.querySelector("button");
   const result = document.querySelector("#result");
-  function ready() { button.disabled = false; }
-  function expired() { button.disabled = true; }
+  const rejected = document.querySelector("#rejected");
+  let retry = false;
+  function ready() {
+    button.disabled = false;
+    button.textContent = "Nachricht senden";
+    rejected.textContent = "";
+    if (retry) result.textContent = "Bitte senden Sie noch einmal.";
+  }
+  function expired() {
+    button.disabled = true;
+    if (retry) {
+      rejected.textContent = "Ihre Nachricht wurde nicht angenommen.";
+      button.textContent = "Senden nach der Prüfung möglich";
+      result.textContent = "";
+    }
+  }
   form.onsubmit = async event => {
     event.preventDefault();
     if (button.disabled) return;
     button.disabled = true;
+    retry = false;
+    result.textContent = "";
     try {
       const response = await fetch(form.action, {method: "POST", body: new URLSearchParams(new FormData(form))});
       if (response.ok) {
@@ -60,7 +77,8 @@
         result.textContent = "Vielen Dank! Ihre Nachricht ist angekommen.";
         return;
       }
-      result.textContent = "Ihre Nachricht wurde nicht angenommen. Ihre Eingaben bleiben erhalten. Bitte senden Sie noch einmal.";
+      retry = true;
+      expired();
     } catch {
       result.textContent = "Wir konnten den Eingang nicht bestätigen. Bitte fragen Sie telefonisch nach.";
     }

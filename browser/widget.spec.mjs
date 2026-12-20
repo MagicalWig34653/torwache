@@ -134,14 +134,23 @@ test("service outage, retry, recovery on input and failed submission", async ({p
   await shot(page, "recovered");
   await host.stop();
   await page.getByRole("button").click();
-  await expect(page.locator("#result")).toContainText("nicht angenommen");
+  await expect(page.locator("#rejected")).toBeVisible();
   await expect(page.locator("#message")).toHaveValue(message + " ");
   await expect(status).toHaveText(retry);
+  await expect(page.getByRole("button")).toBeDisabled();
+  await expect(page.locator("main")).not.toContainText("Bitte senden");
+  await expect(page.getByRole("button")).toHaveText("Senden nach der Prüfung möglich");
   await shot(page, "submit-failure");
   await host.start();
   await page.locator("#message").focus();
+  await expect(page.getByRole("button")).toBeEnabled();
+  await expect(page.locator("#result")).toContainText("Bitte senden Sie noch einmal.");
+  await expect(page.locator("#rejected")).toBeHidden();
+  await expect(status).toHaveText(done);
+  await shot(page, "submit-ready");
   await submit(page);
   await expect(status).toBeHidden();
+  await expect(page.locator("#result")).toHaveText("Vielen Dank! Ihre Nachricht ist angekommen.");
   await shot(page, "resubmitted");
 });
 
