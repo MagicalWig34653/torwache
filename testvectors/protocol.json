@@ -1,0 +1,135 @@
+{
+  "note": "Public test values, never use them in operation. Times in milliseconds. PoW: SHA-256 over '<challenge>:<nonce decimal>', leading zero bits >= bits.",
+  "key": "torwache-test-key-only-for-tests!!",
+  "spec": {
+    "sitekey": "sk_test_0001",
+    "action": "contact",
+    "host": "www.example.org",
+    "bits": 12,
+    "min_age_ms": 1500
+  },
+  "random_hex": "000102030405060708090a0b0c0d0e0f",
+  "issued_ms": 1800000000000,
+  "challenge": "eyJyIjoiMDAwMTAyMDMwNDA1MDYwNzA4MDkwYTBiMGMwZDBlMGYiLCJzIjoic2tfdGVzdF8wMDAxIiwiYSI6ImNvbnRhY3QiLCJoIjoid3d3LmV4YW1wbGUub3JnIiwiYiI6MTIsIm0iOjE1MDAsInQiOjE4MDAwMDAwMDAwMDAsImUiOjE4MDAwMDAzMDAwMDB9.itlG84JPGCP3Flyfp9Hf3At6CR781GJ5cmm-HrCtPq8",
+  "nonce": 5169,
+  "nonce_zero_bits": 12,
+  "solved_ms": 1800000002000,
+  "token": "eyJyIjoiMDAwMTAyMDMwNDA1MDYwNzA4MDkwYTBiMGMwZDBlMGYiLCJzIjoic2tfdGVzdF8wMDAxIiwiYSI6ImNvbnRhY3QiLCJoIjoid3d3LmV4YW1wbGUub3JnIiwidCI6MTgwMDAwMDAwMDAwMCwiaSI6MTgwMDAwMDAwMjAwMCwiZSI6MTgwMDAwMDMwMjAwMCwibCI6MTgwMDAwMDYwMDAwMH0.pDyHpyAPMnIk4lYVUUKEvFQT-4GO1iouJPV0eMTbsmw",
+  "secret": "secret-contact",
+  "solve": [
+    {
+      "name": "correct",
+      "challenge": "eyJyIjoiMDAwMTAyMDMwNDA1MDYwNzA4MDkwYTBiMGMwZDBlMGYiLCJzIjoic2tfdGVzdF8wMDAxIiwiYSI6ImNvbnRhY3QiLCJoIjoid3d3LmV4YW1wbGUub3JnIiwiYiI6MTIsIm0iOjE1MDAsInQiOjE4MDAwMDAwMDAwMDAsImUiOjE4MDAwMDAzMDAwMDB9.itlG84JPGCP3Flyfp9Hf3At6CR781GJ5cmm-HrCtPq8",
+      "nonce": 5169,
+      "now_ms": 1800000002000,
+      "reason": null
+    },
+    {
+      "name": "exactly the minimum age",
+      "challenge": "eyJyIjoiMDAwMTAyMDMwNDA1MDYwNzA4MDkwYTBiMGMwZDBlMGYiLCJzIjoic2tfdGVzdF8wMDAxIiwiYSI6ImNvbnRhY3QiLCJoIjoid3d3LmV4YW1wbGUub3JnIiwiYiI6MTIsIm0iOjE1MDAsInQiOjE4MDAwMDAwMDAwMDAsImUiOjE4MDAwMDAzMDAwMDB9.itlG84JPGCP3Flyfp9Hf3At6CR781GJ5cmm-HrCtPq8",
+      "nonce": 5169,
+      "now_ms": 1800000001500,
+      "reason": null
+    },
+    {
+      "name": "too early",
+      "challenge": "eyJyIjoiMDAwMTAyMDMwNDA1MDYwNzA4MDkwYTBiMGMwZDBlMGYiLCJzIjoic2tfdGVzdF8wMDAxIiwiYSI6ImNvbnRhY3QiLCJoIjoid3d3LmV4YW1wbGUub3JnIiwiYiI6MTIsIm0iOjE1MDAsInQiOjE4MDAwMDAwMDAwMDAsImUiOjE4MDAwMDAzMDAwMDB9.itlG84JPGCP3Flyfp9Hf3At6CR781GJ5cmm-HrCtPq8",
+      "nonce": 5169,
+      "now_ms": 1800000001499,
+      "reason": "too_early"
+    },
+    {
+      "name": "wrong number",
+      "challenge": "eyJyIjoiMDAwMTAyMDMwNDA1MDYwNzA4MDkwYTBiMGMwZDBlMGYiLCJzIjoic2tfdGVzdF8wMDAxIiwiYSI6ImNvbnRhY3QiLCJoIjoid3d3LmV4YW1wbGUub3JnIiwiYiI6MTIsIm0iOjE1MDAsInQiOjE4MDAwMDAwMDAwMDAsImUiOjE4MDAwMDAzMDAwMDB9.itlG84JPGCP3Flyfp9Hf3At6CR781GJ5cmm-HrCtPq8",
+      "nonce": 0,
+      "now_ms": 1800000002000,
+      "reason": "bad_solution"
+    },
+    {
+      "name": "expired",
+      "challenge": "eyJyIjoiMDAwMTAyMDMwNDA1MDYwNzA4MDkwYTBiMGMwZDBlMGYiLCJzIjoic2tfdGVzdF8wMDAxIiwiYSI6ImNvbnRhY3QiLCJoIjoid3d3LmV4YW1wbGUub3JnIiwiYiI6MTIsIm0iOjE1MDAsInQiOjE4MDAwMDAwMDAwMDAsImUiOjE4MDAwMDAzMDAwMDB9.itlG84JPGCP3Flyfp9Hf3At6CR781GJ5cmm-HrCtPq8",
+      "nonce": 5169,
+      "now_ms": 1800000300000,
+      "reason": "expired"
+    },
+    {
+      "name": "bad signature",
+      "challenge": "eyJyIjoiMDAwMTAyMDMwNDA1MDYwNzA4MDkwYTBiMGMwZDBlMGYiLCJzIjoic2tfdGVzdF8wMDAxIiwiYSI6ImNvbnRhY3QiLCJoIjoid3d3LmV4YW1wbGUub3JnIiwiYiI6MTIsIm0iOjE1MDAsInQiOjE4MDAwMDAwMDAwMDAsImUiOjE4MDAwMDAzMDAwMDB9.VaU4Cdg_QqRhApUrDVnGgxsXk2xEarQhtR_rvsGZT9w",
+      "nonce": 5169,
+      "now_ms": 1800000002000,
+      "reason": "bad_signature"
+    },
+    {
+      "name": "token instead of challenge",
+      "challenge": "eyJyIjoiMDAwMTAyMDMwNDA1MDYwNzA4MDkwYTBiMGMwZDBlMGYiLCJzIjoic2tfdGVzdF8wMDAxIiwiYSI6ImNvbnRhY3QiLCJoIjoid3d3LmV4YW1wbGUub3JnIiwidCI6MTgwMDAwMDAwMDAwMCwiaSI6MTgwMDAwMDAwMjAwMCwiZSI6MTgwMDAwMDMwMjAwMCwibCI6MTgwMDAwMDYwMDAwMH0.pDyHpyAPMnIk4lYVUUKEvFQT-4GO1iouJPV0eMTbsmw",
+      "nonce": 5169,
+      "now_ms": 1800000002000,
+      "reason": "bad_signature"
+    },
+    {
+      "name": "nonsense",
+      "challenge": "no-dot",
+      "nonce": 5169,
+      "now_ms": 1800000002000,
+      "reason": "bad_signature"
+    }
+  ],
+  "redeem": [
+    {
+      "name": "correct",
+      "token": "eyJyIjoiMDAwMTAyMDMwNDA1MDYwNzA4MDkwYTBiMGMwZDBlMGYiLCJzIjoic2tfdGVzdF8wMDAxIiwiYSI6ImNvbnRhY3QiLCJoIjoid3d3LmV4YW1wbGUub3JnIiwidCI6MTgwMDAwMDAwMDAwMCwiaSI6MTgwMDAwMDAwMjAwMCwiZSI6MTgwMDAwMDMwMjAwMCwibCI6MTgwMDAwMDYwMDAwMH0.pDyHpyAPMnIk4lYVUUKEvFQT-4GO1iouJPV0eMTbsmw",
+      "action": "contact",
+      "secret": "secret-contact",
+      "now_ms": 1800000003000,
+      "reason": null
+    },
+    {
+      "name": "bad signature",
+      "token": "eyJyIjoiMDAwMTAyMDMwNDA1MDYwNzA4MDkwYTBiMGMwZDBlMGYiLCJzIjoic2tfdGVzdF8wMDAxIiwiYSI6ImNvbnRhY3QiLCJoIjoid3d3LmV4YW1wbGUub3JnIiwidCI6MTgwMDAwMDAwMDAwMCwiaSI6MTgwMDAwMDAwMjAwMCwiZSI6MTgwMDAwMDMwMjAwMCwibCI6MTgwMDAwMDYwMDAwMH0.j5Fzc-awdvdannaPW1GgHMQaEgtG4mmGjz84FiVdO8g",
+      "action": "contact",
+      "secret": "secret-contact",
+      "now_ms": 1800000003000,
+      "reason": "bad_signature"
+    },
+    {
+      "name": "content changed",
+      "token": "eyJyIjoiMDAwMTAyMDMwNDA1MDYwNzA4MDkwYTBiMGMwZDBlMGYiLCJzIjoic2tfdGVzdF8wMDAxIiwiYSI6Im90aGVyIiwiaCI6Ind3dy5leGFtcGxlLm9yZyIsInQiOjE4MDAwMDAwMDAwMDAsImkiOjE4MDAwMDAwMDIwMDAsImUiOjE4MDAwMDAzMDIwMDAsImwiOjE4MDAwMDA2MDAwMDB9.pDyHpyAPMnIk4lYVUUKEvFQT-4GO1iouJPV0eMTbsmw",
+      "action": "other",
+      "secret": "secret-contact",
+      "now_ms": 1800000003000,
+      "reason": "bad_signature"
+    },
+    {
+      "name": "challenge instead of token",
+      "token": "eyJyIjoiMDAwMTAyMDMwNDA1MDYwNzA4MDkwYTBiMGMwZDBlMGYiLCJzIjoic2tfdGVzdF8wMDAxIiwiYSI6ImNvbnRhY3QiLCJoIjoid3d3LmV4YW1wbGUub3JnIiwiYiI6MTIsIm0iOjE1MDAsInQiOjE4MDAwMDAwMDAwMDAsImUiOjE4MDAwMDAzMDAwMDB9.itlG84JPGCP3Flyfp9Hf3At6CR781GJ5cmm-HrCtPq8",
+      "action": "contact",
+      "secret": "secret-contact",
+      "now_ms": 1800000003000,
+      "reason": "bad_signature"
+    },
+    {
+      "name": "expired",
+      "token": "eyJyIjoiMDAwMTAyMDMwNDA1MDYwNzA4MDkwYTBiMGMwZDBlMGYiLCJzIjoic2tfdGVzdF8wMDAxIiwiYSI6ImNvbnRhY3QiLCJoIjoid3d3LmV4YW1wbGUub3JnIiwidCI6MTgwMDAwMDAwMDAwMCwiaSI6MTgwMDAwMDAwMjAwMCwiZSI6MTgwMDAwMDMwMjAwMCwibCI6MTgwMDAwMDYwMDAwMH0.pDyHpyAPMnIk4lYVUUKEvFQT-4GO1iouJPV0eMTbsmw",
+      "action": "contact",
+      "secret": "secret-contact",
+      "now_ms": 1800000302000,
+      "reason": "expired"
+    },
+    {
+      "name": "wrong action",
+      "token": "eyJyIjoiMDAwMTAyMDMwNDA1MDYwNzA4MDkwYTBiMGMwZDBlMGYiLCJzIjoic2tfdGVzdF8wMDAxIiwiYSI6ImNvbnRhY3QiLCJoIjoid3d3LmV4YW1wbGUub3JnIiwidCI6MTgwMDAwMDAwMDAwMCwiaSI6MTgwMDAwMDAwMjAwMCwiZSI6MTgwMDAwMDMwMjAwMCwibCI6MTgwMDAwMDYwMDAwMH0.pDyHpyAPMnIk4lYVUUKEvFQT-4GO1iouJPV0eMTbsmw",
+      "action": "newsletter",
+      "secret": "secret-contact",
+      "now_ms": 1800000003000,
+      "reason": "wrong_action"
+    },
+    {
+      "name": "wrong secret",
+      "token": "eyJyIjoiMDAwMTAyMDMwNDA1MDYwNzA4MDkwYTBiMGMwZDBlMGYiLCJzIjoic2tfdGVzdF8wMDAxIiwiYSI6ImNvbnRhY3QiLCJoIjoid3d3LmV4YW1wbGUub3JnIiwidCI6MTgwMDAwMDAwMDAwMCwiaSI6MTgwMDAwMDAwMjAwMCwiZSI6MTgwMDAwMDMwMjAwMCwibCI6MTgwMDAwMDYwMDAwMH0.pDyHpyAPMnIk4lYVUUKEvFQT-4GO1iouJPV0eMTbsmw",
+      "action": "contact",
+      "secret": "secret-partner",
+      "now_ms": 1800000003000,
+      "reason": "bad_secret"
+    }
+  ]
+}

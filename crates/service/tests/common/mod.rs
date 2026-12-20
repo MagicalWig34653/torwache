@@ -1,0 +1,140 @@
+//! Test environment: configuration, secrets and key in an empty folder. Invented values only.
+
+#![allow(dead_code)] // every test file uses only a part
+
+use std::net::IpAddr;
+use std::path::PathBuf;
+
+use service::{Issued, Paths, Rejection, Request, Service};
+use verification::leading_zero_bits;
+use verification::settings::IpList;
+
+pub const ALL_LISTS: &[IpList] = &[IpList::Tor, IpList::SpamhausDrop, IpList::Datacenter];
+
+/// A list that passes every check: `count` public addresses from 5.0.0.0 upwards plus `extra`.
+pub fn list_of(count: u32, extra: &[&str]) -> String {
+    let filler =
+        (0..count).map(|i| format!("5.{}.{}.{}\n", i / 32_768, (i / 128) % 256, (i % 128) * 2));
+    filler
+        .chain(extra.iter().map(|e| format!("{e}\n")))
+        .collect()
+}
+
+pub const T: u64 = 1_800_000_000_000;
+pub const SECRET_CONTACT: &str = "secret-contact-0123456789";
+pub const SECRET_PARTNER: &str = "secret-partner-0123456789";
+pub const ORIGIN_CONTACT: &str = "https://www.example.org";
+pub const ORIGIN_PARTNER: &str = "https://partner.example.org";
+
+pub const CONFIG: &str = r#"
+[defaults]
+pow = { bits = 10 }
+
+[integration.contact]
+sitekey = "sk_contact_0001"
+secret_file = "{dir}/contact_secret"
+hosts = ["www.example.org"]
+automation = { mode = "raise" }
+
+[integration.partner]
+sitekey = "sk_partner_0002"
+secret_file = "{dir}/partner_secret"
+hosts = ["partner.example.org"]
+rate = { raise_at = 120, reject_at = 400 }
+exempt_ips = ["192.0.2.0/24"]
+"#;
+
+pub struct Env {
+    pub dir: tempfile::TempDir,
+}
+
+impl Env {
+    pub fn new(config: &str) -> Self {
+        let e = Self {
+            dir: tempfile::tempdir().unwrap(),
+        };
+        e.write("contact_secret", &format!("{SECRET_CONTACT}\n"));
+        e.write("partner_secret", SECRET_PARTNER);
+        e.write("key", &"k".repeat(32));
+        e.write_config(config);
+        e
+    }
+
+    pub fn path(&self, name: &str) -> PathBuf {
+        self.dir.path().join(name)
+    }
+
+    pub fn write(&self, name: &str, content: &str) {
+        std::fs::write(self.path(name), content).unwrap();
+    }
+
+    pub fn write_config(&self, config: &str) {
+        let dir = self.dir.path().to_str().unwrap();
+        self.write("torwache.toml", &config.replace("{dir}", dir));
+    }
+
+    pub fn paths(&self) -> Paths {
+        Paths {
+            config: self.path("torwache.toml"),
+            key: self.path("key"),
+            used: self.path("used"),
+            lists: self.path("lists"),
+        }
+    }
+
+    /// A service that has run before: the used file is there.
+    pub fn service(&self) -> Service {
+        if !self.path("used").exists() {
+            self.write("used", "torwache-used 1 0\n");
+        }
+        Service::start(self.paths(), &[], T).unwrap()
+    }
+
+    /// A service that loads all three IP lists; none has content until it is updated.
+    pub fn service_with_lists(&self, now: u64) -> Service {
+        if !self.path("used").exists() {
+            self.write("used", "torwache-used 1 0\n");
+        }
+        Service::start(self.paths(), ALL_LISTS, now).unwrap()
+    }
+}
+
+pub fn ip(text: &str) -> IpAddr {
+    text.parse().unwrap()
+}
+
+pub fn compute(challenge: &str, bits: u8) -> u64 {
+    (0..)
+        .find(|&n| leading_zero_bits(challenge, n) >= u32::from(bits))
+        .unwrap()
+}
+
+pub fn contact(s: &Service, from: &str, automation: bool, now: u64) -> Result<Issued, Rejection> {
+    let request = Request {
+        sitekey: "sk_contact_0001",
+        action: "contact",
+        automation,
+    };
+    s.challenge(&request, Some(ORIGIN_CONTACT), ip(from), now)
+}
+
+pub fn partner(s: &Service, from: &str, now: u64) -> Result<Issued, Rejection> {
+    let request = Request {
+        sitekey: "sk_partner_0002",
+        action: "contact",
+        automation: false,
+    };
+    s.challenge(&request, Some(ORIGIN_PARTNER), ip(from), now)
+}
+
+/// Fetch a challenge and solve it 2 s later.
+pub fn token(s: &Service, now: u64) -> String {
+    let c = contact(s, "198.51.100.1", false, now).unwrap();
+    s.solve(
+        &c.challenge,
+        compute(&c.challenge, c.bits),
+        ip("198.51.100.1"),
+        now + 2000,
+    )
+    .unwrap()
+}

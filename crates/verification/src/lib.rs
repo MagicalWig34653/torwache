@@ -1,0 +1,234 @@
+//! Verification library: challenge, solution, token, used list. No network.
+//!
+//! Challenge and token have the form `base64url(JSON).base64url(HMAC-SHA-256)`. The signature
+//! covers `"<kind>.<first part>"`, so that a challenge never counts as a token. All times are
+//! milliseconds since 1970; the caller supplies the clock and the randomness. Fixed examples,
+//! which the widget uses too, are in `testvectors/protocol.json`.
+
+use base64::{Engine, prelude::BASE64_URL_SAFE_NO_PAD as B64};
+use hmac::{Hmac, KeyInit, Mac};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use sha2::{Digest, Sha256};
+
+pub mod ip_list;
+pub mod settings;
+mod used_list;
+
+pub use used_list::UsedList;
+
+const CHALLENGE_VALID_MS: u64 = 300_000;
+const TOKEN_VALID_MS: u64 = 300_000;
+
+/// Why something was rejected. Only [`Reason::code`] leaves the service.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reason {
+    Expired,
+    Used,
+    BadSignature,
+    WrongAction,
+    BadSecret,
+    /// From before the start without a readable used file.
+    BeforeStart,
+    TooEarly,
+    BadSolution,
+    /// Used file not writable or list full: no verdict about the token.
+    Unavailable,
+}
+
+impl Reason {
+    pub fn code(self) -> &'static str {
+        match self {
+            Reason::Expired => "expired",
+            Reason::Used => "used",
+            Reason::BadSignature => "bad_signature",
+            Reason::WrongAction => "wrong_action",
+            Reason::BadSecret => "bad_secret",
+            Reason::BeforeStart => "before_start",
+            Reason::TooEarly => "too_early",
+            Reason::BadSolution => "bad_solution",
+            Reason::Unavailable => "unavailable",
+        }
+    }
+}
+
+/// What goes into a new challenge. `bits` and `min_age_ms` come from the settings of the
+/// integration; `min_age_ms = 0` means off.
+pub struct ChallengeSpec<'a> {
+    pub sitekey: &'a str,
+    pub action: &'a str,
+    pub host: &'a str,
+    pub bits: u8,
+    pub min_age_ms: u64,
+}
+
+/// Details of an accepted token.
+#[derive(Debug)]
+pub struct Confirmation {
+    pub hostname: String,
+    pub action: String,
+    /// When the token was issued.
+    pub issued_ms: u64,
+}
+
+// The short field names and their order are part of the test vectors.
+#[derive(Serialize, Deserialize)]
+struct Challenge {
+    r: String,
+    s: String,
+    a: String,
+    h: String,
+    b: u8,
+    m: u64,
+    t: u64,
+    e: u64,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Token {
+    /// Random value of the challenge: a solved challenge is accepted at most once.
+    r: String,
+    s: String,
+    a: String,
+    h: String,
+    /// Issue time of the challenge.
+    t: u64,
+    i: u64,
+    e: u64,
+    /// How long `r` stays in the used list: longer than any token of this challenge is valid.
+    l: u64,
+}
+
+/// Leading zero bits of SHA-256 over `"<challenge>:<nonce>"`.
+pub fn leading_zero_bits(challenge: &str, nonce: u64) -> u32 {
+    let hash = Sha256::digest(format!("{challenge}:{nonce}"));
+    let mut bits = 0;
+    for byte in hash {
+        bits += byte.leading_zeros();
+        if byte != 0 {
+            break;
+        }
+    }
+    bits
+}
+
+/// Signing key of the service.
+pub struct SigningKey(Hmac<Sha256>);
+
+impl SigningKey {
+    /// `None` if the key is shorter than 32 bytes.
+    pub fn new(bytes: &[u8]) -> Option<Self> {
+        if bytes.len() < 32 {
+            return None;
+        }
+        Hmac::new_from_slice(bytes).ok().map(Self)
+    }
+
+    /// Issues a challenge. `random` must be new and unpredictable for every challenge.
+    pub fn challenge(&self, spec: &ChallengeSpec, random: [u8; 16], now_ms: u64) -> String {
+        let challenge = Challenge {
+            r: random.iter().map(|b| format!("{b:02x}")).collect(),
+            s: spec.sitekey.into(),
+            a: spec.action.into(),
+            h: spec.host.into(),
+            b: spec.bits,
+            m: spec.min_age_ms,
+            t: now_ms,
+            e: now_ms + CHALLENGE_VALID_MS,
+        };
+        self.sign("challenge", &challenge)
+    }
+
+    /// Which integration the challenge was issued for; `None` for a bad signature.
+    pub fn sitekey_of(&self, challenge: &str) -> Option<String> {
+        self.read::<Challenge>("challenge", challenge)
+            .ok()
+            .map(|c| c.s)
+    }
+
+    /// Checks the solution and issues the token.
+    pub fn solve(&self, challenge: &str, nonce: u64, now_ms: u64) -> Result<String, Reason> {
+        let c: Challenge = self.read("challenge", challenge)?;
+        if now_ms >= c.e {
+            return Err(Reason::Expired);
+        }
+        if now_ms < c.t + c.m {
+            return Err(Reason::TooEarly);
+        }
+        if leading_zero_bits(challenge, nonce) < u32::from(c.b) {
+            return Err(Reason::BadSolution);
+        }
+        let token = Token {
+            r: c.r,
+            s: c.s,
+            a: c.a,
+            h: c.h,
+            t: c.t,
+            i: now_ms,
+            e: now_ms + TOKEN_VALID_MS,
+            l: c.e + TOKEN_VALID_MS,
+        };
+        Ok(self.sign("token", &token))
+    }
+
+    /// Checks a token and consumes it. Only an accepted token is consumed.
+    ///
+    /// `secret_of` returns the secret of the integration for the `sitekey` in the token.
+    pub fn redeem<'s>(
+        &self,
+        token: &str,
+        secret: &[u8],
+        action: &str,
+        secret_of: impl Fn(&str) -> Option<&'s [u8]>,
+        used: &mut UsedList,
+        now_ms: u64,
+    ) -> Result<Confirmation, Reason> {
+        let t: Token = self.read("token", token)?;
+        if !secret_of(&t.s).is_some_and(|expected| self.equal(secret, expected)) {
+            return Err(Reason::BadSecret);
+        }
+        if t.a != action {
+            return Err(Reason::WrongAction);
+        }
+        if now_ms >= t.e {
+            return Err(Reason::Expired);
+        }
+        used.consume(&t.r, t.t, t.l, now_ms)?;
+        Ok(Confirmation {
+            hostname: t.h,
+            action: t.a,
+            issued_ms: t.i,
+        })
+    }
+
+    fn mac(&self, data: &[&[u8]]) -> Hmac<Sha256> {
+        let mut mac = self.0.clone();
+        for part in data {
+            mac.update(part);
+        }
+        mac
+    }
+
+    /// Comparison in constant time.
+    fn equal(&self, a: &[u8], b: &[u8]) -> bool {
+        let expected = self.mac(&[b]).finalize().into_bytes();
+        self.mac(&[a]).verify_slice(&expected).is_ok()
+    }
+
+    fn sign(&self, kind: &str, data: &impl Serialize) -> String {
+        let json = serde_json::to_vec(data).expect("only strings and numbers");
+        let body = B64.encode(json);
+        let mac = self.mac(&[kind.as_bytes(), b".", body.as_bytes()]);
+        format!("{body}.{}", B64.encode(mac.finalize().into_bytes()))
+    }
+
+    fn read<T: DeserializeOwned>(&self, kind: &str, signed: &str) -> Result<T, Reason> {
+        let bad = Reason::BadSignature;
+        let (body, signature) = signed.split_once('.').ok_or(bad)?;
+        let signature = B64.decode(signature).map_err(|_| bad)?;
+        self.mac(&[kind.as_bytes(), b".", body.as_bytes()])
+            .verify_slice(&signature)
+            .map_err(|_| bad)?;
+        let json = B64.decode(body).map_err(|_| bad)?;
+        serde_json::from_slice(&json).map_err(|_| bad)
+    }
+}
