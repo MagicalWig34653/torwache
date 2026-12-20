@@ -1,63 +1,43 @@
-//! `torwache` starts the service; `check` and `show` change nothing.
+//! `torwache` starts the service.
 
 use std::future::IntoFuture;
 use std::net::SocketAddr;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
 use service::http::{self, now_ms};
 use service::ip_lists::{self, Source};
-use service::show::show;
-use service::{Paths, Service, check_file, system_error};
+use service::{Paths, Service, admin, system_error};
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::watch;
 use verification::settings::{IpList, Network};
 
 const HELP: &str = "\
-torwache                              start the service
-torwache check <file>                 check the configuration file including the secrets
-torwache show <integration> [file]    values of an integration and where they come from
+torwache    start the service
 
-SIGHUP reloads the configuration file, SIGTERM stops the service.
-Environment: TORWACHE_ADDRESS, TORWACHE_COUNTERS_ADDRESS, TORWACHE_CONFIG,
-TORWACHE_KEY_FILE, TORWACHE_USED_FILE, TORWACHE_PROXIES,
-TORWACHE_LIST_DIR, TORWACHE_LIST_TOR, TORWACHE_LIST_SPAMHAUS_DROP, TORWACHE_LIST_DATACENTER";
+Integrations and statistics are managed over the API and MCP on the management address, see
+README.md. SIGTERM stops the service.
+Environment: TORWACHE_ADDRESS, TORWACHE_ADMIN_ADDRESS, TORWACHE_ADMIN_TOKEN_FILE,
+TORWACHE_CONFIG (taken over once into a new database), TORWACHE_DB_FILE, TORWACHE_KEY_FILE,
+TORWACHE_PROXIES, TORWACHE_LIST_DIR, TORWACHE_LIST_TOR, TORWACHE_LIST_SPAMHAUS_DROP,
+TORWACHE_LIST_DATACENTER";
 
 fn env_or(name: &str, fallback: &str) -> String {
     std::env::var(name).unwrap_or_else(|_| fallback.into())
-}
-
-fn config_path() -> PathBuf {
-    env_or("TORWACHE_CONFIG", "/etc/torwache/torwache.toml").into()
 }
 
 fn list_sources() -> Result<Vec<Source>, String> {
     ip_lists::sources(|name| std::env::var(name).ok())
 }
 
-/// The lists the service would load: `check` and `show` apply the same rules as the start.
-fn loaded_lists() -> Result<Vec<IpList>, String> {
-    Ok(list_sources()?.iter().map(|s| s.list).collect())
-}
-
-fn show_integration(file: &Path, name: &str) -> Result<(), String> {
-    show(file, name, &loaded_lists()?).map(|t| print!("{t}"))
-}
-
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    let result = match args[..] {
-        [] => start(),
-        ["check", file] => loaded_lists()
-            .and_then(|lists| check_file(Path::new(file), &lists))
-            .map(|names| println!("{file} is valid: {}", names.join(", "))),
-        ["show", name] => show_integration(&config_path(), name),
-        ["show", name, file] => show_integration(Path::new(file), name),
-        _ => Err(HELP.into()),
+    let result = if std::env::args().len() > 1 {
+        Err(HELP.into())
+    } else {
+        start()
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -97,14 +77,16 @@ async fn start() -> Result<(), String> {
         })
         .collect::<Result<Vec<_>, _>>()?;
     let paths = Paths {
-        config: config_path(),
+        config: env_or("TORWACHE_CONFIG", "/etc/torwache/torwache.toml").into(),
         key: env_or("TORWACHE_KEY_FILE", "/run/secrets/torwache_key").into(),
-        used: env_or("TORWACHE_USED_FILE", "/var/lib/torwache/used").into(),
+        db: env_or("TORWACHE_DB_FILE", "/var/lib/torwache/torwache.db").into(),
         lists: env_or("TORWACHE_LIST_DIR", "/var/lib/torwache/lists").into(),
     };
-    if !paths.used.exists() {
-        eprintln!("No used file: challenges from before this start are rejected.");
-    }
+    let token_file = PathBuf::from(env_or(
+        "TORWACHE_ADMIN_TOKEN_FILE",
+        "/run/secrets/admin_token",
+    ));
+    let token = admin::read_token(&token_file)?;
     let sources = list_sources()?;
     let loaded: Vec<IpList> = sources.iter().map(|s| s.list).collect();
     let service = Arc::new(Service::start(paths, &loaded, now_ms())?);
@@ -113,11 +95,21 @@ async fn start() -> Result<(), String> {
     let listen_for = |kind| signal(kind).map_err(|e| format!("signal: {e}"));
     let mut term = listen_for(SignalKind::terminate())?;
     let mut interrupt = listen_for(SignalKind::interrupt())?;
-    let mut hangup = listen_for(SignalKind::hangup())?;
 
     let (api, api_address) = listen(&env_or("TORWACHE_ADDRESS", "0.0.0.0:8080")).await?;
-    let (counters, counters_address) =
-        listen(&env_or("TORWACHE_COUNTERS_ADDRESS", "127.0.0.1:8081")).await?;
+    let management = match token {
+        Some(token) => {
+            let address = env_or("TORWACHE_ADMIN_ADDRESS", "127.0.0.1:8081");
+            Some((listen(&address).await?, token))
+        }
+        None => {
+            eprintln!(
+                "No admin token at {}: management API and MCP are off.",
+                token_file.display()
+            );
+            None
+        }
+    };
 
     let (stopper, stop) = watch::channel(false);
     let router = http::api(service.clone(), proxies);
@@ -126,10 +118,16 @@ async fn start() -> Result<(), String> {
         router.into_make_service_with_connect_info::<SocketAddr>(),
     )
     .with_graceful_shutdown(until_stop(stop.clone()));
-    let counters = axum::serve(counters, http::counters(service.clone()))
-        .with_graceful_shutdown(until_stop(stop));
-    let server = tokio::spawn(async { tokio::join!(api.into_future(), counters.into_future()) });
-    eprintln!("torwache listening on {api_address}, counters on {counters_address}");
+    let mut ready = format!("torwache listening on {api_address}");
+    let mut servers = tokio::task::JoinSet::new();
+    servers.spawn(api.into_future());
+    if let Some(((listener, address), token)) = management {
+        ready.push_str(&format!(", management on {address}"));
+        let server = axum::serve(listener, admin::router(service.clone(), token))
+            .with_graceful_shutdown(until_stop(stop));
+        servers.spawn(server.into_future());
+    }
+    eprintln!("{ready}");
 
     ip_lists::keep_fresh(service.clone(), sources);
 
@@ -138,18 +136,18 @@ async fn start() -> Result<(), String> {
         tokio::select! {
             _ = term.recv() => break,
             _ = interrupt.recv() => break,
-            _ = hangup.recv() => match service.reload() {
-                Ok(()) => {
-                    eprintln!("settings reloaded");
-                    warn(&service);
-                }
-                Err(e) => eprintln!("reload failed, the previous settings stay in force: {e}"),
-            },
-            _ = tick.tick() => service.prune(now_ms()),
+            _ = tick.tick() => maintain(&service).await,
         }
     }
     // finish running requests, but do not wait forever
     let _ = stopper.send(true);
-    let _ = tokio::time::timeout(Duration::from_secs(10), server).await;
+    let _ = tokio::time::timeout(Duration::from_secs(10), servers.join_all()).await;
+    // what was counted since the last tick
+    maintain(&service).await;
     Ok(())
+}
+
+async fn maintain(service: &Arc<Service>) {
+    let service = service.clone();
+    let _ = tokio::task::spawn_blocking(move || service.maintain(now_ms())).await;
 }

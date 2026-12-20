@@ -136,3 +136,20 @@ Grund: KONZEPT.md Abschnitt 15; die Zeit je Aufruf gab es schon, ein zweiter Weg
 ## 2026-12-20: Ausgeschaltete Einbindung (`active = off`)
 Entscheidung: Aufgabe und Lösung laufen weiter, ohne Rate, Mindestalter und Zuschläge. Die Prüfung antwortet für ihr Secret auch ohne Token mit Erfolg und zählt `unchecked`; `healthz` zeigt `off`. Teilen sich mehrere Einbindungen ein Secret, gilt das ohne Token nur, wenn alle aus sind.
 Grund: KONZEPT.md Abschnitt 15 („dort wird kein Token verlangt“): Der Server des Betreibers kennt den Schalter nicht, und kein Besucher darf an einem ausgeschalteten Weg hängen bleiben.
+
+## 2026-12-20: SQLite für den Eigenbetrieb
+Entscheidung: `rusqlite` mit eingebautem SQLite, eine Datei (`TORWACHE_DB_FILE`), WAL und `synchronous=FULL`; die Verbrauchsdatei entfällt. Eine neue Datenbank lehnt Aufgaben von vor ihrem Anlegen ab. Eine beschädigte Datenbank stoppt den Start, sie wird nicht still ersetzt.
+Grund: Ein Token muss vor der Antwort auf der Platte sein; wer still neu anfängt, vergisst Einbindungen und Verbrauchtes. Ersetzt die Dateiregeln vom 07.12. für den Dienst.
+
+## 2026-12-20: Übernahme der Konfigurationsdatei, Secrets bleiben Dateien
+Entscheidung: Nur eine neue Datenbank liest `TORWACHE_CONFIG`, streng geprüft und in einem Schritt. `check`, `show`, das Neuladen per `SIGHUP` und `/counters` sind entfernt. Je Einbindung bleibt `secret_file`; fehlt die Datei beim Start, ist nur diese Einbindung außer Betrieb (`secret_missing`), beim Ändern über API oder MCP ist sie ein Fehler.
+Grund: KONZEPT.md Abschnitt 15 (kein zweiter Weg, Docker-Secrets). Den Betreiber darf eine fehlende Datei nicht aussperren.
+
+## 2026-12-20: Verwaltung über API und MCP
+Entscheidung: Eigene Adresse, Zugang nur mit Admin-Token aus einer Datei (mindestens 32 Zeichen), ohne Datei ist die Verwaltung aus. API und MCP rufen dieselben Vorgänge (`manage.rs`); Ändern ist JSON Merge Patch mit `dry_run` als Vorschau. MCP ohne Sitzungen; Anfragen mit `Origin` werden abgelehnt.
+Grund: Ein Token reicht bis zur PWA mit Passkey (eigenes Konzept); Merge Patch bildet „geerbt“ als fehlenden Wert ab.
+
+## 2026-12-20: Statistik mit Verlauf
+Entscheidung: Der Kern zählt im Speicher je Einbindung, Name und Stunde; der Dienst schreibt alle 10 Sekunden, beim Abfragen und beim Beenden. Nach Stunden 14 Tage, nach Tagen 396 Tage. Zahlen gelöschter Einbindungen bleiben bis zum Ablauf.
+Grund: KONZEPT.md Abschnitt 15; ein Schreibzugriff je Aufgabe wäre unnötig. Bei einem harten Abbruch fehlen höchstens zehn Sekunden Zahlen, nie verbrauchte Tokens.
+

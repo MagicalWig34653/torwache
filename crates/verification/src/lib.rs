@@ -1,4 +1,4 @@
-//! The core of torwache: challenge, solution, token, settings, rate, IP lists and counters.
+//! The core of torwache: challenge, solution, token, settings, rate, IP lists and counts.
 //! No network and no database of its own: a host system (or the service) brings a [`Store`].
 //!
 //! Challenge and token have the form `base64url(JSON).base64url(HMAC-SHA-256)`. The signature
@@ -18,12 +18,8 @@ mod guard;
 pub mod ip_list;
 mod rate;
 pub mod settings;
-mod used_list;
 
-pub use guard::{Counters, Guard, Issued, ListStatus, Rejection, Request, Settings};
-pub use used_list::UsedList;
-
-use std::sync::Mutex;
+pub use guard::{Guard, Issued, ListStatus, Rejection, Request, SECRET_MIN, Settings};
 
 /// What the host system keeps for the core.
 pub trait Store: Send + Sync {
@@ -38,21 +34,23 @@ pub trait Store: Send + Sync {
         until_ms: u64,
         now_ms: u64,
     ) -> Result<(), Reason>;
+
+    /// Adds what was counted to the history of the integrations. A host without statistics
+    /// leaves this out.
+    fn add(&self, counts: &[Count]) -> Result<(), String> {
+        let _ = counts;
+        Ok(())
+    }
 }
 
-/// The small file of one instance.
-impl Store for Mutex<UsedList> {
-    fn consume(
-        &self,
-        id: &str,
-        challenge_ms: u64,
-        until_ms: u64,
-        now_ms: u64,
-    ) -> Result<(), Reason> {
-        self.lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .consume(id, challenge_ms, until_ms, now_ms)
-    }
+/// How often something happened to one integration within one hour.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Count {
+    pub integration: String,
+    pub name: &'static str,
+    /// Start of the hour.
+    pub hour_ms: u64,
+    pub count: u64,
 }
 
 const CHALLENGE_VALID_MS: u64 = 300_000;
@@ -66,11 +64,11 @@ pub enum Reason {
     BadSignature,
     WrongAction,
     BadSecret,
-    /// From before the start without a readable used file.
+    /// From before the store began to remember what was used.
     BeforeStart,
     TooEarly,
     BadSolution,
-    /// Used file not writable or list full: no verdict about the token.
+    /// Store not writable or full: no verdict about the token.
     Unavailable,
 }
 

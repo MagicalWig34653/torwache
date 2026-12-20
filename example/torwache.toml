@@ -1,5 +1,6 @@
 # Example for the service, invented names.
-# Check: torwache check torwache.toml   Reload: SIGHUP to the service.
+# A new database takes this file over once; after that, integrations are changed over the
+# management API or MCP, and the file is not read again.
 [defaults]
 min_age      = { mode = "on", seconds = 1.5 }
 pow          = { bits = 16 }

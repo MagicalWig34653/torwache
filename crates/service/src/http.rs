@@ -1,5 +1,5 @@
-//! The API under `/v1/` and `healthz`; the counters on a separate, non-public address.
-//! Neither IPs nor secrets are logged.
+//! The public API under `/v1/`, the Turnstile paths and `healthz`. Neither IPs nor secrets are
+//! logged.
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
@@ -64,14 +64,7 @@ pub fn api(service: Arc<Service>, proxies: Vec<Network>) -> Router {
         .with_state(state)
 }
 
-pub fn counters(service: Arc<Service>) -> Router {
-    Router::new().route(
-        "/counters",
-        get(move || std::future::ready(Json(service.counters()))),
-    )
-}
-
-async fn no_store(mut response: Response) -> Response {
+pub(crate) async fn no_store(mut response: Response) -> Response {
     response
         .headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));

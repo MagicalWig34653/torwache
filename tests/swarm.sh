@@ -18,7 +18,7 @@ docker cp deploy/stack.yml "$daemon:/stack.yml"
 docker cp deploy/torwache.toml "$daemon:/torwache.toml"
 inside sh -es <<'SCRIPT'
 mkdir -m 700 /secrets
-for name in torwache_key contact_secret; do
+for name in torwache_key admin_token contact_secret; do
     head -c 32 /dev/urandom | base64 > "/secrets/$name"
 done
 docker swarm init --advertise-addr eth0 >/dev/null
@@ -30,6 +30,9 @@ for attempt in $(seq 1 60); do
         docker stack services guard
         docker ps --format '{{.Image}} {{.Status}}'
         docker exec "$id" wget -qO- http://127.0.0.1:8080/healthz | grep '"contact":"ok"'
+        docker exec "$id" sh -ec 'wget -qO- \
+            --header="Authorization: Bearer $(cat /run/secrets/admin_token)" \
+            http://127.0.0.1:8081/admin/v1/integrations' | grep -q '"name":"contact"'
         exit 0
     fi
     sleep 1

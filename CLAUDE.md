@@ -14,15 +14,17 @@ und `docs/entscheidungen.md` (zuerst lesen, neue Entscheidungen dort nachtragen)
 
 ## Aufbau
 - `crates/verification`: der Kern ohne Netzwerk und Datenbank: Aufgabe, Lösung, Token (`lib.rs`), Ablauf mit
-  Rate, IP-Listen und Zählern (`guard.rs`, `rate.rs`), Einstellungen je Einbindung (`settings.rs`), IP-Listen
-  (`ip_list.rs`), Verbrauchsliste (`used_list.rs`). Gastsysteme bringen einen `Store` mit.
-- `crates/service`: Programm `torwache` um den Kern: Dateien und Start (`lib.rs`, `main.rs`), HTTP (`http.rs`),
-  `show.rs`, IP-Listen laden und ablegen (`ip_lists.rs`). Bedienung in `README.md`.
-- `example/torwache.toml`: Beispiel, das der Dienst jetzt lädt; der Fehlalarm-Test läuft mit jeder Beispieldatei.
+  Rate, IP-Listen und Zählen (`guard.rs`, `rate.rs`), Einstellungen je Einbindung (`settings.rs`), IP-Listen
+  (`ip_list.rs`). Gastsysteme bringen einen `Store` mit (Token verbrauchen, Zahlen ablegen).
+- `crates/service`: Programm `torwache` um den Kern: Start und Secrets (`lib.rs`, `main.rs`), SQLite (`db.rs`),
+  öffentliche HTTP-Wege (`http.rs`), Verwaltung (`manage.rs`, je Vorgang ein Weg) mit API (`admin.rs`) und MCP
+  (`mcp.rs`), IP-Listen laden und ablegen (`ip_lists.rs`). Bedienung in `README.md`.
+- `example/torwache.toml`: Beispiel, das eine neue Datenbank übernimmt; der Fehlalarm-Test läuft mit jeder
+  Beispieldatei.
 - `crates/verification/widget/api.js`: Widget mit Worker, als `verification::WIDGET` im Dienst und für Gastsysteme.
 - `browser/`: Turnstile-Beispielseite und lokale Playwright-Tests gegen den echten Dienst (siehe README).
 
-Noch offen: Einbettung (6), Newsletter-Pilot, Eigenbetrieb mit DB und PWA (7); Reihenfolge in `KONZEPT.md` Abschnitt 15.
+Noch offen: Management-PWA (eigenes Konzept mit Review), Newsletter-Pilot; Reihenfolge in `KONZEPT.md` Abschnitt 15.
 
 ## Prüfen
 ```sh

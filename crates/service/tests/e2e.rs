@@ -1,184 +1,14 @@
-//! The whole way through the real program: HTTP, signals, restart, `check` and `show`.
+//! The whole way through the real program: HTTP, signals and restart.
 
 mod common;
 
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{SocketAddr, TcpStream};
-use std::process::{Child, Command, Stdio};
-use std::sync::mpsc::{Receiver, channel};
-use std::time::{Duration, Instant};
+use std::io::{BufRead, BufReader, Write};
+use std::net::SocketAddr;
+use std::time::Duration;
 
+use common::program::*;
 use common::*;
 use serde_json::{Value, json};
-
-const DEADLINE: Duration = Duration::from_secs(20);
-
-const LISTS_OFF: [(&str, &str); 3] = [
-    ("TORWACHE_LIST_TOR", "off"),
-    ("TORWACHE_LIST_SPAMHAUS_DROP", "off"),
-    ("TORWACHE_LIST_DATACENTER", "off"),
-];
-
-struct Program {
-    child: Child,
-    api: SocketAddr,
-    counters: SocketAddr,
-    log: Receiver<String>,
-}
-
-impl Drop for Program {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
-}
-
-impl Program {
-    fn start(e: &Env, proxies: &str) -> Self {
-        Self::start_with(e, proxies, &[])
-    }
-
-    /// The IP lists are off unless `env` names a source: tests never reach the internet.
-    fn start_with(e: &Env, proxies: &str, env: &[(&str, &str)]) -> Self {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_torwache"))
-            .env("TORWACHE_ADDRESS", "127.0.0.1:0")
-            .env("TORWACHE_COUNTERS_ADDRESS", "127.0.0.1:0")
-            .env("TORWACHE_CONFIG", e.path("torwache.toml"))
-            .env("TORWACHE_KEY_FILE", e.path("key"))
-            .env("TORWACHE_USED_FILE", e.path("used"))
-            .env("TORWACHE_PROXIES", proxies)
-            .envs(LISTS_OFF)
-            .env("TORWACHE_LIST_DIR", e.path("lists"))
-            .envs(env.iter().copied())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
-        let (sender, log) = channel();
-        let stderr = BufReader::new(child.stderr.take().unwrap());
-        std::thread::spawn(move || {
-            for line in stderr.lines().map_while(Result::ok) {
-                let _ = sender.send(line);
-            }
-        });
-        let unset = SocketAddr::from(([127, 0, 0, 1], 0));
-        let mut p = Self {
-            child,
-            api: unset,
-            counters: unset,
-            log,
-        };
-        let line = p.wait_for("listening on ");
-        let (_, rest) = line.split_once("listening on ").unwrap();
-        let (api, counters) = rest.split_once(", counters on ").unwrap();
-        p.api = api.parse().unwrap();
-        p.counters = counters.parse().unwrap();
-        p
-    }
-
-    fn wait_for(&mut self, part: &str) -> String {
-        let end = Instant::now() + DEADLINE;
-        let mut seen = String::new();
-        while let Ok(line) = self.log.recv_timeout(end - Instant::now()) {
-            if line.contains(part) {
-                return line;
-            }
-            seen.push_str(&line);
-            seen.push('\n');
-        }
-        panic!("\"{part}\" did not appear. Log:\n{seen}");
-    }
-
-    fn signal(&self, name: &str) {
-        let status = Command::new("kill")
-            .args([name, &self.child.id().to_string()])
-            .status()
-            .unwrap();
-        assert!(status.success());
-    }
-
-    fn challenge(&self, from: Option<&str>) -> Reply {
-        let mut headers = vec![("Origin", ORIGIN_CONTACT)];
-        if let Some(from) = from {
-            headers.push(("X-Forwarded-For", from));
-        }
-        let body = json!({"sitekey": "sk_contact_0001", "action": "contact"});
-        send(
-            self.api,
-            "POST",
-            "/v1/challenge",
-            &headers,
-            &body.to_string(),
-        )
-    }
-
-    /// Like the widget: fetch a challenge, compute, wait for the minimum age, fetch the token.
-    fn token(&self) -> String {
-        let a = self.challenge(None);
-        assert_eq!(a.status, 200, "{}", a.text);
-        let challenge = a.json()["challenge"].as_str().unwrap().to_string();
-        let nonce = compute(&challenge, a.json()["bits"].as_u64().unwrap() as u8);
-        std::thread::sleep(Duration::from_millis(550));
-        let body = json!({"challenge": challenge, "nonce": nonce}).to_string();
-        let a = send(
-            self.api,
-            "POST",
-            "/v1/solve",
-            &[("Origin", ORIGIN_CONTACT)],
-            &body,
-        );
-        assert_eq!(a.status, 200, "{}", a.text);
-        a.json()["token"].as_str().unwrap().to_string()
-    }
-
-    /// Like the operator's server.
-    fn verify(&self, token: &str) -> Reply {
-        let body = json!({"secret": SECRET_CONTACT, "token": token, "action": "contact"});
-        send(self.api, "POST", "/v1/verify", &[], &body.to_string())
-    }
-}
-
-struct Reply {
-    status: u16,
-    headers: String,
-    text: String,
-}
-
-impl Reply {
-    fn json(&self) -> Value {
-        serde_json::from_str(&self.text).unwrap_or_else(|_| panic!("not JSON: {}", self.text))
-    }
-
-    fn header(&self, name: &str) -> Option<&str> {
-        self.headers.lines().find_map(|l| {
-            let (n, v) = l.split_once(':')?;
-            n.eq_ignore_ascii_case(name).then(|| v.trim())
-        })
-    }
-}
-
-fn send(to: SocketAddr, method: &str, path: &str, headers: &[(&str, &str)], body: &str) -> Reply {
-    let mut s = TcpStream::connect(to).unwrap();
-    s.set_read_timeout(Some(DEADLINE)).unwrap();
-    let mut text = format!(
-        "{method} {path} HTTP/1.1\r\nHost: {to}\r\nConnection: close\r\n\
-         Content-Type: application/json\r\nContent-Length: {}\r\n",
-        body.len()
-    );
-    for (name, value) in headers {
-        text.push_str(&format!("{name}: {value}\r\n"));
-    }
-    text.push_str("\r\n");
-    text.push_str(body);
-    s.write_all(text.as_bytes()).unwrap();
-    let mut raw = String::new();
-    s.read_to_string(&mut raw).unwrap();
-    let (head, text) = raw.split_once("\r\n\r\n").unwrap();
-    Reply {
-        status: head.split(' ').nth(1).unwrap().parse().unwrap(),
-        headers: head.to_string(),
-        text: text.to_string(),
-    }
-}
 
 fn config() -> String {
     CONFIG.replace(
@@ -190,13 +20,9 @@ fn config() -> String {
 #[test]
 fn solve_verify_restart_and_never_twice() {
     let e = Env::new(&config());
-    e.write("used", "torwache-used 1 0\n");
-    let mut p = Program::start(&e, "");
+    let p = Program::start(&e, "");
     let token = p.token();
-    // update with `stop-first`: SIGTERM stops cleanly
-    p.signal("-TERM");
-    assert!(p.child.wait().unwrap().success());
-    assert!(TcpStream::connect(p.api).is_err());
+    p.stop();
 
     let p = Program::start(&e, "");
     let a = p.verify(&token);
@@ -211,26 +37,30 @@ fn solve_verify_restart_and_never_twice() {
         json!({"success": false, "reason": "used"})
     );
     drop(p);
+    // also after a kill: it was on disk before the answer
     let p = Program::start(&e, "");
     assert_eq!(p.verify(&token).json()["reason"], "used");
 }
 
 #[test]
-fn without_a_file_before_start_and_unwritable_503() {
+fn without_a_database_before_start_and_unwritable_503() {
     let e = Env::new(&config());
     let p = Program::start(&e, "");
     let token = p.token();
-    drop(p);
-    std::fs::remove_file(e.path("used")).unwrap();
+    p.stop();
+    std::fs::remove_file(e.path("torwache.db")).unwrap();
     let p = Program::start(&e, "");
     assert_eq!(p.verify(&token).json()["reason"], "before_start");
     assert_eq!(p.verify(&p.token()).json()["success"], true);
-    // replace the file with a folder: no longer writable
-    std::fs::remove_file(e.path("used")).unwrap();
-    std::fs::create_dir(e.path("used")).unwrap();
-    let a = p.verify(&p.token());
+    // somebody else holds the database: nothing can be written
+    let token = p.token();
+    let other = rusqlite::Connection::open(e.path("torwache.db")).unwrap();
+    other.execute_batch("BEGIN EXCLUSIVE").unwrap();
+    let a = p.verify(&token);
     assert_eq!(a.status, 503);
     assert_eq!(a.json()["reason"], "unavailable");
+    other.execute_batch("ROLLBACK").unwrap();
+    assert_eq!(p.verify(&token).json()["success"], true);
 }
 
 #[test]
@@ -313,11 +143,12 @@ fn errors_cors_healthz_and_counters() {
     let a = send(p.api, "GET", "/healthz", &[], "");
     assert_eq!(a.status, 200);
     assert_eq!(a.json(), json!({"contact": "ok", "partner": "ok"}));
-    // counters only on their own address
-    assert_eq!(send(p.api, "GET", "/counters", &[], "").status, 404);
-    let a = send(p.counters, "GET", "/counters", &[], "");
-    assert_eq!(a.json()["contact"]["challenge"], 1);
-    assert!(!a.text.contains("127.0.0.1"));
+    // numbers only on the management address
+    assert_eq!(send(p.api, "GET", "/admin/v1/stats", &[], "").status, 404);
+    assert_eq!(send(p.api, "POST", "/mcp", &[], "{}").status, 404);
+    let totals = p.totals("contact");
+    assert_eq!(totals["challenge"], 1);
+    assert_eq!(totals["bad_origin"], 1);
 }
 
 #[test]
@@ -359,30 +190,16 @@ fn rate_per_visitor_ip_only_from_configured_proxies() {
 }
 
 #[test]
-fn reload_via_sighup_without_restart_with_fallback() {
+fn a_change_applies_without_restart_and_the_log_says_what_protects_less() {
     let e = Env::new(&config());
-    e.write("used", "torwache-used 1 0\n");
     let mut p = Program::start(&e, "");
     let pending = p.token();
-    let bits = |p: &Program| p.challenge(None).json()["bits"].as_u64().unwrap();
-
-    e.write_config(&config().replace("bits = 10", "bits = 11"));
-    p.signal("-HUP");
-    p.wait_for("settings reloaded");
-    assert_eq!(bits(&p), 11);
-
-    e.write_config("[defaults]\npow = { bits = 99 }\n");
-    p.signal("-HUP");
-    let line = p.wait_for("reload failed");
-    assert!(line.contains("pow.bits"), "{line}");
-    assert_eq!(bits(&p), 11);
-    assert_eq!(p.verify(&pending).json()["success"], true);
-
-    e.write_config(&config().replace(
-        "automation = { mode = \"raise\" }",
-        "rate = { mode = \"off\" }",
-    ));
-    p.signal("-HUP");
+    let a = p.admin(
+        "PATCH",
+        "/admin/v1/integrations/contact",
+        json!({"rate": {"mode": "off"}}),
+    );
+    assert_eq!(a.status, 200, "{}", a.text);
     let warning = p.wait_for("warning: [integration.contact]");
     assert!(
         warning.ends_with("switched off: rate") && !warning.contains("minimum age"),
@@ -390,90 +207,7 @@ fn reload_via_sighup_without_restart_with_fallback() {
     );
     let a = send(p.api, "GET", "/healthz", &[], "");
     assert_eq!(a.json()["contact"], "weakened");
-}
-
-fn run_command(e: &Env, args: &[&str]) -> (bool, String, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_torwache"))
-        .args(args)
-        .env("TORWACHE_CONFIG", e.path("torwache.toml"))
-        .envs(LISTS_OFF)
-        .output()
-        .unwrap();
-    (
-        out.status.success(),
-        String::from_utf8(out.stdout).unwrap(),
-        String::from_utf8(out.stderr).unwrap(),
-    )
-}
-
-#[test]
-fn show_names_value_and_origin() {
-    let e = Env::new(&config());
-    let (ok, out, error) = run_command(&e, &["show", "contact"]);
-    assert!(ok, "{error}");
-    let lines: Vec<Vec<&str>> = out
-        .lines()
-        .map(|l| l.split_whitespace().collect())
-        .collect();
-    let has = |expected: &str| {
-        let expected: Vec<&str> = expected.split_whitespace().collect();
-        assert!(lines.contains(&expected), "{expected:?} missing in:\n{out}");
-    };
-    has("integration contact value from");
-    has("hosts www.example.org integration");
-    has("min_age.mode on built-in");
-    has("min_age.seconds 0.5 s defaults");
-    has("pow 10 bits defaults");
-    has("rate on, 40 / 128 per 300 s built-in");
-    has("automation raise (+2) integration");
-    has("ip_lists.tor off (not loaded) defaults");
-    has("exempt_ips none built-in");
-
-    let (ok, out, _) = run_command(&e, &["show", "partner"]);
-    assert!(ok);
-    assert!(out.contains("192.0.2.0/24"), "{out}");
-    assert!(out.contains("rate.raise_at"), "{out}");
-
-    let (ok, _, error) = run_command(&e, &["show", "nosuchname"]);
-    assert!(!ok);
-    assert!(error.contains("contact, partner"), "{error}");
-}
-
-#[test]
-fn check_only_checks() {
-    let e = Env::new(&config());
-    let file = e.path("torwache.toml");
-    let file = file.to_str().unwrap();
-    let (ok, out, error) = run_command(&e, &["check", file]);
-    assert!(ok, "{error}");
-    assert!(out.contains("is valid"), "{out}");
-    assert!(!e.path("used").exists());
-
-    e.write_config(
-        &config()
-            .replace("www.example.org", "")
-            .replace("[\"\"]", "[]"),
-    );
-    let (ok, _, error) = run_command(&e, &["check", file]);
-    assert!(!ok);
-    assert!(error.contains("hosts is missing"), "{error}");
-
-    e.write_config(&config().replace("/contact_secret", "/missing"));
-    let (ok, _, error) = run_command(&e, &["check", file]);
-    assert!(!ok);
-    assert!(
-        error.contains("contact") && error.contains("missing"),
-        "{error}"
-    );
-
-    assert!(
-        error.contains("is not readable: it does not exist"),
-        "{error}"
-    );
-
-    let (ok, _, error) = run_command(&e, &["unknown"]);
-    assert!(!ok);
-    assert!(error.contains("torwache show"), "{error}");
+    assert_eq!(p.verify(&pending).json()["success"], true);
 }
 
 #[test]
@@ -494,43 +228,12 @@ fn automation_flag_and_exemption_list_over_http() {
     assert_eq!(bits("192.0.2.9", true), 10);
 }
 
-/// Without normalising blanks: every origin starts under the heading.
-#[test]
-fn show_keeps_the_columns_with_long_values() {
-    let e = Env::new(&config().replace(
-        "hosts = [\"www.example.org\"]",
-        "hosts = [\"www.example.org\", \"forms.example.org\"]\n\
-         ip_lists = { tor = \"off\" }\n\
-         exempt_ips = [\"192.0.2.0/24\", \"198.51.100.0/24\", \"2001:db8::/32\"]",
-    ));
-    for name in ["contact", "partner"] {
-        let (ok, out, error) = run_command(&e, &["show", name]);
-        assert!(ok, "{error}");
-        let mut lines = out.lines();
-        let column = lines.next().unwrap().find("from").unwrap();
-        for line in lines {
-            let before = line.get(..column).unwrap_or_default();
-            let from = line.get(column..).unwrap_or_default();
-            assert!(
-                before.ends_with(' ') && ["built-in", "defaults", "integration"].contains(&from),
-                "out of line: \"{line}\" in\n{out}"
-            );
-        }
-    }
-}
-
 #[test]
 fn start_errors_are_english() {
     let e = Env::new(&config());
     let start = |address: &str| {
-        let out = Command::new(env!("CARGO_BIN_EXE_torwache"))
+        let out = command(&e)
             .env("TORWACHE_ADDRESS", address)
-            .env("TORWACHE_COUNTERS_ADDRESS", "127.0.0.1:0")
-            .env("TORWACHE_CONFIG", e.path("torwache.toml"))
-            .env("TORWACHE_KEY_FILE", e.path("key"))
-            .env("TORWACHE_USED_FILE", e.path("used"))
-            .envs(LISTS_OFF)
-            .env("TORWACHE_LIST_DIR", e.path("lists"))
             .output()
             .unwrap();
         assert!(!out.status.success());
@@ -544,6 +247,11 @@ fn start_errors_are_english() {
     std::fs::remove_file(e.path("key")).unwrap();
     let f = start("127.0.0.1:0");
     assert!(f.contains("is not readable: it does not exist"), "{f}");
+
+    let out = command(&e).arg("unknown").output().unwrap();
+    assert!(!out.status.success());
+    let help = String::from_utf8(out.stderr).unwrap();
+    assert!(help.contains("start the service"), "{help}");
 }
 
 /// Serves fixed files over HTTP on loopback; an unknown path answers 404.
@@ -580,7 +288,6 @@ fn ip_lists_are_loaded_counted_and_raise_only_where_set() {
         "automation = { mode = \"raise\" }",
         "ip_lists = { tor = \"raise\" }\nexempt_ips = [\"9.9.9.0/24\"]",
     ));
-    e.write("used", "torwache-used 1 0\n");
     let server = list_server(vec![("/tor", list_of(300, &["8.8.8.8", "9.9.9.9"]))]);
     let tor = format!("http://{server}/tor");
     let missing = format!("http://{server}/missing");
@@ -617,14 +324,15 @@ fn ip_lists_are_loaded_counted_and_raise_only_where_set() {
     let token = solved.json()["token"].as_str().unwrap().to_string();
     assert_eq!(p.verify(&token).json()["success"], true);
 
-    let counters = send(p.counters, "GET", "/counters", &[], "");
-    let j = counters.json();
-    assert_eq!(j["contact"]["tor_hit"], 1);
-    assert_eq!(j["contact"]["tor_raised"], 1);
-    assert_eq!(j["contact"]["tor_solve_hit"], 1);
-    assert_eq!(j["partner"]["tor_hit"], 1);
-    assert_eq!(j["partner"].get("tor_raised"), None);
-    assert!(!counters.text.contains("8.8.8.8"), "{}", counters.text);
+    let contact_totals = p.totals("contact");
+    assert_eq!(contact_totals["tor_hit"], 1);
+    assert_eq!(contact_totals["tor_raised"], 1);
+    assert_eq!(contact_totals["tor_solve_hit"], 1);
+    let partner_totals = p.totals("partner");
+    assert_eq!(partner_totals["tor_hit"], 1);
+    assert_eq!(partner_totals["tor_raised"], Value::Null);
+    let all = p.admin("GET", "/admin/v1/stats", Value::Null);
+    assert!(!all.text.contains("8.8.8.8"), "{}", all.text);
 
     let health = send(p.api, "GET", "/healthz", &[], "").json();
     assert_eq!(health["contact"], "ok");
@@ -648,9 +356,7 @@ fn ip_lists_are_loaded_counted_and_raise_only_where_set() {
 #[test]
 fn list_sources_must_be_https() {
     let e = Env::new(&config());
-    let file = e.path("torwache.toml");
-    let out = Command::new(env!("CARGO_BIN_EXE_torwache"))
-        .args(["check", file.to_str().unwrap()])
+    let out = command(&e)
         .env("TORWACHE_LIST_TOR", "http://example.org/tor")
         .output()
         .unwrap();

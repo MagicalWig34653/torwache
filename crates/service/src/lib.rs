@@ -1,43 +1,37 @@
-//! The service without HTTP: configuration file, secrets, used file and the stored IP lists
+//! The stand-alone service without HTTP: signing key, database, secrets and the stored IP lists
 //! around the core (`verification::Guard`). The caller supplies the clock.
 
+pub mod admin;
+pub mod db;
 pub mod http;
 pub mod ip_lists;
-pub mod show;
+pub mod manage;
+mod mcp;
 
 use std::collections::BTreeMap;
 use std::io;
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use verification::settings::{self, Integration, IpList};
-use verification::{Guard, Settings, SigningKey, UsedList};
+use serde_json::Value;
+use verification::settings::{self, ConfigFile, Integration, IpList};
+use verification::{Guard, SECRET_MIN, Settings, SigningKey};
 
-pub use verification::{Counters, Issued, ListStatus, Rejection, Request};
+use db::Db;
+
+pub use verification::{Issued, ListStatus, Rejection, Request};
 
 /// The used list is at most this long; when it is full, nothing old is pushed out.
 const USED_MAX: usize = 100_000;
 
 pub struct Paths {
+    /// Configuration file, taken over once into a new database.
     pub config: PathBuf,
     pub key: PathBuf,
-    pub used: PathBuf,
+    pub db: PathBuf,
     /// Directory for the fetched IP lists.
     pub lists: PathBuf,
-}
-
-/// A checked configuration file including the secrets.
-fn read_settings(path: &Path, loaded: &[IpList]) -> Result<Settings, String> {
-    Settings::new(integrations(path, loaded)?, |name, i| {
-        std::fs::read(&i.secret_file).map_err(|e| {
-            format!(
-                "[integration.{name}]: secret_file {} is not readable: {}",
-                i.secret_file.display(),
-                system_error(&e)
-            )
-        })
-    })
 }
 
 /// Why a file or address does not work, in plain words.
@@ -53,26 +47,113 @@ pub fn system_error(e: &io::Error) -> String {
     }
 }
 
-/// Only the settings, without secrets (for `show`).
-fn integrations(path: &Path, loaded: &[IpList]) -> Result<BTreeMap<String, Integration>, String> {
-    let place = path.display();
-    let text = std::fs::read_to_string(path)
-        .map_err(|e| format!("{place} is not readable: {}", system_error(&e)))?;
-    let all = settings::load(&text, loaded).map_err(|e| format!("{place}: {e}"))?;
-    if all.is_empty() {
-        return Err(format!("{place}: no integration configured"));
+/// The secret of an integration, from the file the operator keeps it in.
+fn read_secret(integration: &Integration) -> Result<Vec<u8>, String> {
+    let place = integration.secret_file.display();
+    let unreadable =
+        |e: io::Error| format!("secret_file {place} is not readable: {}", system_error(&e));
+    let kind = std::fs::metadata(&integration.secret_file).map_err(unreadable)?;
+    // a device or a pipe would never end
+    if !kind.is_file() {
+        return Err(format!("secret_file {place} is not a file"));
     }
-    Ok(all)
+    let content = std::fs::read(&integration.secret_file).map_err(unreadable)?;
+    if content.trim_ascii_end().len() < SECRET_MIN {
+        return Err(format!(
+            "secret_file {place}: the secret has fewer than {SECRET_MIN} characters"
+        ));
+    }
+    Ok(content)
 }
 
-/// Check step for `check`: the same rules as when loading, without changing anything.
-pub fn check_file(path: &Path, loaded: &[IpList]) -> Result<Vec<String>, String> {
-    read_settings(path, loaded).map(|s| s.integrations().keys().cloned().collect())
+/// Per integration: why its secret cannot be used.
+type Problems = BTreeMap<String, String>;
+
+/// Stands in for an unusable secret, so that nothing matches it.
+fn unguessable() -> Vec<u8> {
+    let mut random = [0u8; 16];
+    getrandom::fill(&mut random).expect("system randomness");
+    format!("{:032x}", u128::from_ne_bytes(random)).into_bytes()
+}
+
+/// Checks and resolves the sections and reads the secrets. An unusable secret is an error for the
+/// integrations `strict` names; the others are kept out of service, so that one missing file
+/// never locks the operator out.
+fn build(
+    sections: &BTreeMap<String, Value>,
+    loaded: &[IpList],
+    strict: impl Fn(&str) -> bool,
+) -> Result<(Settings, Problems), String> {
+    let integrations: serde_json::Map<_, _> = sections
+        .iter()
+        .filter(|(name, _)| !name.is_empty())
+        .map(|(name, body)| (name.clone(), body.clone()))
+        .collect();
+    let defaults = sections
+        .get("")
+        .cloned()
+        .unwrap_or_else(|| Value::Object(Default::default()));
+    let file: ConfigFile = serde_json::from_value(
+        serde_json::json!({"defaults": defaults, "integration": integrations}),
+    )
+    .map_err(|e| e.to_string())?;
+    let all = settings::resolve_all(&file, loaded).map_err(|e| e.to_string())?;
+    let mut problems = Problems::new();
+    let settings = Settings::new(all, |name, i| {
+        read_secret(i).or_else(|problem| {
+            if strict(name) {
+                return Err(format!("[integration.{name}]: {problem}"));
+            }
+            problems.insert(name.into(), problem);
+            Ok(unguessable())
+        })
+    })?;
+    Ok((settings, problems))
+}
+
+/// The sections of the configuration file for a new database, checked like before.
+fn import(path: &Path, loaded: &[IpList]) -> Result<Vec<(String, Value)>, String> {
+    eprintln!("New database: challenges from before this start are rejected.");
+    let place = path.display();
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            eprintln!("No file {place}: the database starts without integrations.");
+            return Ok(Vec::new());
+        }
+        Err(e) => return Err(format!("{place} is not readable: {}", system_error(&e))),
+    };
+    let fail = |e: &dyn std::fmt::Display| format!("{place}: {e}");
+    let all = settings::load(&text, loaded).map_err(|e| fail(&e))?;
+    let count = all.len();
+    Settings::new(all, |name, i| {
+        read_secret(i).map_err(|problem| format!("[integration.{name}]: {problem}"))
+    })
+    .map_err(|e| fail(&e))?;
+
+    let mut file: toml::Table = toml::from_str(&text).map_err(|e| fail(&e))?;
+    let mut sections = Vec::new();
+    if let Some(defaults) = file.remove("defaults") {
+        sections.push((String::new(), defaults));
+    }
+    if let Some(toml::Value::Table(all)) = file.remove("integration") {
+        sections.extend(all);
+    }
+    eprintln!("imported {count} integrations from {place}");
+    sections
+        .into_iter()
+        .map(|(name, body)| {
+            let body = serde_json::to_value(body).map_err(|e| fail(&e))?;
+            Ok((name, body))
+        })
+        .collect()
 }
 
 pub struct Service {
     guard: Guard,
-    config_path: PathBuf,
+    db: Db,
+    /// Held while settings change, so that changes happen one after the other.
+    problems: Mutex<Problems>,
     lists_dir: PathBuf,
 }
 
@@ -91,24 +172,53 @@ impl Service {
             .map_err(|e| format!("signing key {place} is not readable: {}", system_error(&e)))?;
         let key = SigningKey::new(&bytes)
             .ok_or_else(|| format!("signing key {place} is shorter than 32 bytes"))?;
-        let settings = read_settings(&paths.config, loaded)?;
-        let used = Mutex::new(UsedList::open(&paths.used, USED_MAX, now_ms));
-        let guard = Guard::new(key, settings, loaded, Box::new(used));
+        let db = Db::open(&paths.db, USED_MAX, now_ms, || {
+            import(&paths.config, loaded)
+        })?;
+        let (settings, problems) = build(&db.sections()?, loaded, |_| false)?;
+        let guard = Guard::new(key, settings, loaded, Box::new(db.clone()));
         for &list in loaded {
             ip_lists::restore(&guard, &paths.lists, list);
         }
         Ok(Self {
             guard,
-            config_path: paths.config,
+            db,
+            problems: Mutex::new(problems),
             lists_dir: paths.lists,
         })
     }
 
-    /// Reads file and secrets again. On an error the last good version stays in force.
-    pub fn reload(&self) -> Result<(), String> {
-        let new = read_settings(&self.config_path, self.guard.loaded_lists())?;
-        self.guard.replace(new);
-        Ok(())
+    fn problems(&self) -> MutexGuard<'_, Problems> {
+        self.problems.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Like [`Guard::health`], with `secret_missing` for an integration that cannot work.
+    pub fn health(&self) -> BTreeMap<String, &'static str> {
+        let mut health = self.guard.health();
+        for name in self.problems().keys() {
+            health.insert(name.clone(), "secret_missing");
+        }
+        health
+    }
+
+    /// For the log: which integration protects less or does not work, and why.
+    pub fn warnings(&self) -> Vec<String> {
+        let mut warnings = self.guard.warnings();
+        for (name, problem) in &*self.problems() {
+            warnings.push(format!(
+                "warning: [integration.{name}] does not work: {problem}"
+            ));
+        }
+        warnings
+    }
+
+    /// Regular upkeep: forgets what has expired and writes what was counted.
+    pub fn maintain(&self, now_ms: u64) {
+        self.guard.prune(now_ms);
+        if let Err(e) = self.guard.flush() {
+            eprintln!("{e}");
+        }
+        self.db.prune(now_ms);
     }
 
     /// Takes over new content of a list after the checks and stores it on the volume.

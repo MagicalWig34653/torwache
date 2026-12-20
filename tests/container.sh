@@ -12,7 +12,7 @@ cleanup() {
 trap cleanup EXIT
 cp deploy/stack.yml deploy/torwache.toml "$dir/"
 mkdir -m 700 "$dir/secrets"
-for name in torwache_key contact_secret; do
+for name in torwache_key admin_token contact_secret; do
     openssl rand -hex 32 > "$dir/secrets/$name"
     chmod 444 "$dir/secrets/$name"
 done
@@ -20,11 +20,12 @@ docker stack config -c "$dir/stack.yml" >/dev/null
 # A truncated site secret must prevent startup.
 chmod 644 "$dir/secrets/contact_secret"
 echo short > "$dir/secrets/contact_secret"
-if compose run --pull never --rm -T torwache check /etc/torwache/torwache.toml > "$dir/check.log" 2>&1; then
-    echo "Unexpected acceptance of a short site secret" >&2
+# the address makes sure that this run ends, whatever it says about the secret
+if compose run --pull never --rm -T -e TORWACHE_ADDRESS=nowhere torwache > "$dir/start.log" 2>&1; then
+    echo "Unexpected start with a short site secret" >&2
     exit 1
 fi
-grep 'fewer than 16 characters' "$dir/check.log"
+grep 'fewer than 16 characters' "$dir/start.log"
 openssl rand -hex 32 > "$dir/secrets/contact_secret"
 chmod 444 "$dir/secrets/contact_secret"
 compose up -d --pull never --wait --wait-timeout 60
@@ -44,3 +45,29 @@ compose exec -T torwache sh -ec '
       --post-data="{\"sitekey\":\"sk_contact_0001\",\"action\":\"contact\",\"automation\":false}" \
       http://127.0.0.1:8080/v1/challenge | grep -q challenge
 '
+# Management over MCP and the API inside the container; both survive a restart on the volume.
+admin() {
+    compose exec -T torwache sh -ec '
+        auth="Authorization: Bearer $(cat /run/secrets/admin_token)"
+        if [ -n "$2" ]; then
+            wget -qO- --header="$auth" --header="Content-Type: application/json" \
+              --post-data="$2" "http://127.0.0.1:8081$1"
+        else
+            wget -qO- --header="$auth" "http://127.0.0.1:8081$1"
+        fi
+    ' sh "$@"
+}
+tool() {
+    admin /mcp "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"$1\",\"arguments\":$2}}"
+}
+if compose exec -T torwache wget -qO- http://127.0.0.1:8081/admin/v1/integrations; then
+    echo "Management answered without the admin token" >&2
+    exit 1
+fi
+admin /admin/v1/stats '' | grep '"challenge":1'
+tool set_integration '{"name":"contact","settings":{"pow":{"bits":17}}}' | grep -q '"saved":true'
+compose restart torwache
+compose up -d --pull never --wait --wait-timeout 60
+admin /admin/v1/integrations/contact '' | grep -q '"bits":{"from":"integration","value":17}'
+admin /admin/v1/stats '' | grep '"challenge":1'
+echo "Management and statistics survive a restart"

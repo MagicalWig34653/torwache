@@ -1,0 +1,418 @@
+//! Stand-alone operation with the real program: its own database, integrations and statistics
+//! over the management API and MCP.
+
+mod common;
+
+use common::program::*;
+use common::*;
+use serde_json::{Value, json};
+
+const SECRET_SHOP: &str = "secret-shop-0123456789abcdef";
+const ORIGIN_SHOP: &str = "https://shop.example.org";
+
+fn config() -> String {
+    CONFIG.replace(
+        "pow = { bits = 10 }",
+        "pow = { bits = 10 }\nmin_age = { seconds = 0.5 }",
+    )
+}
+
+fn env() -> Env {
+    let e = Env::new(&config());
+    e.write("shop_secret", SECRET_SHOP);
+    e
+}
+
+fn shop(e: &Env) -> Value {
+    json!({"hosts": ["shop.example.org"], "secret_file": e.path("shop_secret")})
+}
+
+#[test]
+fn an_operator_manages_integrations_and_statistics_and_both_survive_a_restart() {
+    let e = env();
+    let mut p = Program::start(&e, "");
+    assert!(
+        p.seen.iter().any(|l| l.contains("imported 2 integrations")),
+        "{:?}",
+        p.seen
+    );
+
+    // only with the admin token
+    let management = p.management.unwrap();
+    for header in [None, Some("Bearer wrong-token-0123456789abcdef012")] {
+        let headers: Vec<_> = header.map(|h| ("Authorization", h)).into_iter().collect();
+        let a = send(management, "GET", "/admin/v1/integrations", &headers, "");
+        assert_eq!(a.status, 401, "{header:?}");
+    }
+    // and only on its own address
+    let a = send(p.api, "GET", "/admin/v1/integrations", &[], "");
+    assert_eq!(a.status, 404);
+
+    let list = p.admin("GET", "/admin/v1/integrations", Value::Null).json();
+    let names: Vec<&str> = list["integrations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["contact", "partner"]);
+    let contact = &list["integrations"][0];
+    assert_eq!(contact["state"], "ok");
+    assert_eq!(
+        contact["values"]["pow"]["bits"],
+        json!({"value": 10, "from": "defaults"})
+    );
+    assert_eq!(
+        contact["values"]["rate"]["reject_at"],
+        json!({"value": 128, "from": "built_in"})
+    );
+    assert_eq!(list["defaults"]["pow"]["bits"], 10);
+    assert!(!list.to_string().contains(SECRET_CONTACT));
+
+    // create: first a preview, which saves nothing
+    let path = "/admin/v1/integrations/shop";
+    let a = p.admin("PATCH", &format!("{path}?dry_run=true"), shop(&e));
+    assert_eq!(a.status, 200, "{}", a.text);
+    assert_eq!(a.json()["saved"], false);
+    assert_eq!(p.admin("GET", path, Value::Null).status, 404);
+
+    let a = p.admin("PATCH", path, shop(&e));
+    assert_eq!(a.status, 200, "{}", a.text);
+    assert_eq!(a.json()["saved"], true);
+    let sitekey = a.json()["integration"]["sitekey"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(sitekey.starts_with("sk_shop_"), "{sitekey}");
+
+    // the new integration protects its form at once
+    let token = p.token_of(&sitekey, ORIGIN_SHOP);
+    assert_eq!(p.verify_with(SECRET_SHOP, &token).json()["success"], true);
+
+    // change and take back one field
+    let bits = |p: &Program| p.ask(&sitekey, ORIGIN_SHOP, &[]).json()["bits"].clone();
+    let a = p.admin("PATCH", path, json!({"pow": {"bits": 11}}));
+    assert_eq!(a.status, 200, "{}", a.text);
+    assert_eq!(bits(&p), 11);
+    p.admin("PATCH", path, json!({"pow": {"bits": null}}));
+    assert_eq!(bits(&p), 10);
+
+    // a wrong value changes nothing and says why
+    for (patch, clue) in [
+        (json!({"pow": {"bits": 99}}), "pow.bits"),
+        (json!({"secret_file": "/does/not/exist"}), "not readable"),
+        // a device or pipe would never end
+        (json!({"secret_file": "/dev/null"}), "not a file"),
+        (json!({"colour": "red"}), "colour"),
+        (json!({"hosts": null}), "hosts is missing"),
+        (json!({"sitekey": "sk_contact_0001"}), "used twice"),
+        (json!({"ip_lists": {"tor": "raise"}}), "does not load"),
+        (json!(["not", "an", "object"]), "object"),
+    ] {
+        let a = p.admin("PATCH", path, patch.clone());
+        assert_eq!(a.status, 400, "{patch}: {}", a.text);
+        let error = a.json()["error"].as_str().unwrap().to_string();
+        assert!(error.contains(clue), "{patch}: {error}");
+        assert_eq!(bits(&p), 10);
+    }
+    let a = p.admin("PATCH", "/admin/v1/integrations/-bad%20name", shop(&e));
+    assert_eq!(a.status, 400, "{}", a.text);
+
+    // defaults apply to every integration that says nothing else
+    let a = p.admin("PATCH", "/admin/v1/defaults", json!({"pow": {"bits": 12}}));
+    assert_eq!(a.status, 200, "{}", a.text);
+    assert_eq!(bits(&p), 12);
+
+    // switched off: no token needed, and healthz says so
+    let a = p.admin("PATCH", path, json!({"active": "off"}));
+    assert_eq!(a.json()["integration"]["state"], "off");
+    assert_eq!(p.verify_with(SECRET_SHOP, "").json()["success"], true);
+    let health = send(p.api, "GET", "/healthz", &[], "").json();
+    assert_eq!(health["shop"], "off");
+
+    let totals = p.totals("shop");
+    assert_eq!(totals["solved"], 1);
+    assert_eq!(totals["ok"], 1);
+    assert_eq!(totals["unchecked"], 1);
+    let challenges = totals["challenge"].as_u64().unwrap();
+    assert!(challenges >= 10, "{totals}");
+
+    let daily = p
+        .admin("GET", "/admin/v1/stats?resolution=day", Value::Null)
+        .json();
+    assert_eq!(daily["resolution"], "day");
+    assert_eq!(daily["integrations"]["shop"]["active"], false);
+    assert_eq!(daily["integrations"]["shop"]["totals"], totals);
+    let series = daily["integrations"]["shop"]["series"].as_array().unwrap();
+    assert_eq!(series[0]["time"].as_u64().unwrap() % 86_400_000, 0);
+    assert!(!daily.to_string().contains("127.0.0.1"));
+
+    // settings and numbers are in the database; the configuration file is not read again
+    let spent = {
+        let t = p.token();
+        assert_eq!(p.verify(&t).json()["success"], true);
+        t
+    };
+    p.stop();
+    e.write_config("this is not read again");
+    p = Program::start(&e, "");
+    assert_eq!(p.totals("shop"), totals);
+    assert_eq!(p.verify(&spent).json()["reason"], "used");
+    assert_eq!(bits(&p), 12);
+    let again = p.admin("GET", path, Value::Null).json();
+    assert_eq!(again["sitekey"], sitekey.as_str());
+    assert_eq!(again["own"]["active"], "off");
+
+    // delete: the form is unknown from now on, its numbers stay until they expire
+    let a = p.admin("DELETE", path, Value::Null);
+    assert_eq!(a.status, 200, "{}", a.text);
+    assert_eq!(p.admin("GET", path, Value::Null).status, 404);
+    assert_eq!(p.admin("DELETE", path, Value::Null).status, 404);
+    assert_eq!(
+        p.ask(&sitekey, ORIGIN_SHOP, &[]).json()["reason"],
+        "bad_sitekey"
+    );
+    assert_eq!(p.totals("shop")["ok"], 1);
+    let a = p.admin("GET", "/admin/v1/stats?integration=nosuch", Value::Null);
+    assert_eq!(a.status, 404, "{}", a.text);
+}
+
+/// One MCP message as an agent sends it.
+fn mcp(p: &Program, message: Value) -> Reply {
+    let bearer = format!("Bearer {ADMIN_TOKEN}");
+    send(
+        p.management.unwrap(),
+        "POST",
+        "/mcp",
+        &[
+            ("Authorization", &bearer),
+            ("Accept", "application/json, text/event-stream"),
+        ],
+        &message.to_string(),
+    )
+}
+
+/// The result of a tool call: its data, or the error text.
+fn call(p: &Program, tool: &str, arguments: Value) -> Result<Value, String> {
+    let a = mcp(
+        p,
+        json!({"jsonrpc": "2.0", "id": 7, "method": "tools/call",
+               "params": {"name": tool, "arguments": arguments}}),
+    );
+    assert_eq!(a.status, 200, "{}", a.text);
+    let answer = a.json();
+    assert_eq!(answer["id"], 7);
+    let result = &answer["result"];
+    let text = result["content"][0]["text"].as_str().unwrap().to_string();
+    if result["isError"] == true {
+        return Err(text);
+    }
+    assert_eq!(
+        serde_json::from_str::<Value>(&text).unwrap(),
+        result["structuredContent"]
+    );
+    Ok(result["structuredContent"].clone())
+}
+
+#[test]
+fn an_agent_does_the_same_over_mcp() {
+    let e = env();
+    let p = Program::start(&e, "");
+
+    let a = mcp(
+        &p,
+        json!({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+               "params": {"protocolVersion": "2025-06-18", "capabilities": {},
+                          "clientInfo": {"name": "test", "version": "1"}}}),
+    )
+    .json();
+    assert_eq!(a["result"]["protocolVersion"], "2025-06-18");
+    assert_eq!(a["result"]["serverInfo"]["name"], "torwache");
+    assert!(a["result"]["capabilities"]["tools"].is_object());
+    let a = mcp(
+        &p,
+        json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+    );
+    assert_eq!((a.status, a.text.as_str()), (202, ""));
+
+    let a = mcp(
+        &p,
+        json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}),
+    )
+    .json();
+    let tools = a["result"]["tools"].as_array().unwrap();
+    let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
+    assert_eq!(
+        names,
+        [
+            "list_integrations",
+            "get_integration",
+            "set_integration",
+            "remove_integration",
+            "set_defaults",
+            "get_statistics"
+        ]
+    );
+    for tool in tools {
+        assert_eq!(tool["inputSchema"]["type"], "object", "{tool}");
+        assert!(tool["description"].as_str().unwrap().len() > 20, "{tool}");
+    }
+
+    // one core: what MCP changes, the API and the form see
+    let preview = call(
+        &p,
+        "set_integration",
+        json!({"name": "shop", "settings": shop(&e), "dry_run": true}),
+    )
+    .unwrap();
+    assert_eq!(preview["saved"], false);
+    let created = call(
+        &p,
+        "set_integration",
+        json!({"name": "shop", "settings": shop(&e)}),
+    )
+    .unwrap();
+    assert_eq!(created["saved"], true);
+    let sitekey = created["integration"]["sitekey"].as_str().unwrap();
+    assert_eq!(
+        p.admin("GET", "/admin/v1/integrations/shop", Value::Null)
+            .json(),
+        call(&p, "get_integration", json!({"name": "shop"})).unwrap()
+    );
+    let token = p.token_of(sitekey, ORIGIN_SHOP);
+    assert_eq!(p.verify_with(SECRET_SHOP, &token).json()["success"], true);
+
+    call(
+        &p,
+        "set_defaults",
+        json!({"settings": {"pow": {"bits": 11}}}),
+    )
+    .unwrap();
+    let all = call(&p, "list_integrations", json!({})).unwrap();
+    assert_eq!(all["integrations"].as_array().unwrap().len(), 3);
+    assert_eq!(all["defaults"]["pow"]["bits"], 11);
+
+    let numbers = call(&p, "get_statistics", json!({"integration": "shop"})).unwrap();
+    assert_eq!(numbers["integrations"]["shop"]["totals"]["ok"], 1);
+
+    let error = call(
+        &p,
+        "set_integration",
+        json!({"name": "shop", "settings": {"pow": {"bits": 99}}}),
+    )
+    .unwrap_err();
+    assert!(error.contains("pow.bits"), "{error}");
+    // no name must not reach the defaults
+    let nameless = json!({"name": "", "settings": {"pow": {"bits": 22}}});
+    let error = call(&p, "set_integration", nameless).unwrap_err();
+    assert!(error.contains("name"), "{error}");
+    let all = call(&p, "list_integrations", json!({})).unwrap();
+    assert_eq!(all["defaults"]["pow"]["bits"], 11);
+    assert!(call(&p, "get_integration", json!({})).is_err());
+    call(&p, "remove_integration", json!({"name": "shop"})).unwrap();
+    assert!(call(&p, "get_integration", json!({"name": "shop"})).is_err());
+
+    // protocol errors
+    for (message, code) in [
+        (
+            json!({"jsonrpc": "2.0", "id": 3, "method": "resources/list"}),
+            -32601,
+        ),
+        (
+            json!({"jsonrpc": "2.0", "id": 4, "method": "tools/call",
+                   "params": {"name": "drop_everything"}}),
+            -32602,
+        ),
+        (json!([1, 2]), -32600),
+    ] {
+        assert_eq!(
+            mcp(&p, message.clone()).json()["error"]["code"],
+            code,
+            "{message}"
+        );
+    }
+    let ping = mcp(&p, json!({"jsonrpc": "2.0", "id": 5, "method": "ping"})).json();
+    assert_eq!(ping["result"], json!({}));
+
+    let management = p.management.unwrap();
+    let bearer = format!("Bearer {ADMIN_TOKEN}");
+    let body = r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#;
+    assert_eq!(send(management, "POST", "/mcp", &[], body).status, 401);
+    let from_a_web_page = [
+        ("Authorization", bearer.as_str()),
+        ("Origin", "https://example.com"),
+    ];
+    let a = send(management, "POST", "/mcp", &from_a_web_page, body);
+    assert_eq!(a.status, 403);
+}
+
+#[test]
+fn without_an_admin_token_the_management_is_off() {
+    let e = Env::new(&config());
+    std::fs::remove_file(e.path("admin_token")).unwrap();
+    let mut p = Program::start(&e, "");
+    assert_eq!(p.management, None);
+    assert!(
+        p.seen
+            .iter()
+            .any(|l| l.contains("management API and MCP are off")),
+        "{:?}",
+        p.seen
+    );
+    assert_eq!(p.verify(&p.token()).json()["success"], true);
+    p.child.kill().unwrap();
+    p.wait_for_exit();
+
+    e.write("admin_token", "too short");
+    let out = command(&e).output().unwrap();
+    assert!(!out.status.success());
+    let error = String::from_utf8(out.stderr).unwrap();
+    assert!(error.contains("32 characters"), "{error}");
+}
+
+#[test]
+fn a_broken_import_stops_the_start_and_is_tried_again() {
+    let e = env();
+    e.write_config("[defaults]\npow = { bits = 99 }\n");
+    let out = command(&e).output().unwrap();
+    assert!(!out.status.success());
+    let error = String::from_utf8(out.stderr).unwrap();
+    assert!(error.contains("pow.bits"), "{error}");
+
+    e.write_config(&config());
+    let p = Program::start(&e, "");
+    assert_eq!(p.challenge(None).status, 200);
+}
+
+#[test]
+fn an_empty_start_without_a_file_is_filled_over_the_api() {
+    let e = env();
+    std::fs::remove_file(e.path("torwache.toml")).unwrap();
+    let p = Program::start(&e, "");
+    let list = p.admin("GET", "/admin/v1/integrations", Value::Null).json();
+    assert_eq!(list["integrations"], json!([]));
+    let mut new = shop(&e);
+    new["sitekey"] = "sk_first_form".into();
+    let a = p.admin("PATCH", "/admin/v1/integrations/shop", new);
+    assert_eq!(a.status, 200, "{}", a.text);
+    assert_eq!(p.ask("sk_first_form", ORIGIN_SHOP, &[]).status, 200);
+}
+
+#[test]
+fn a_missing_secret_does_not_lock_the_operator_out() {
+    let e = env();
+    Program::start(&e, "").stop();
+    std::fs::remove_file(e.path("partner_secret")).unwrap();
+    let mut p = Program::start(&e, "");
+    p.seen.iter().find(|l| l.contains("partner")).unwrap();
+    let partner = "/admin/v1/integrations/partner";
+    let a = p.admin("GET", partner, Value::Null).json();
+    assert_eq!(a["state"], "secret_missing");
+    assert!(a["problem"].as_str().unwrap().contains("partner_secret"));
+    // the other form keeps working, and the broken one can be removed
+    assert_eq!(p.verify(&p.token()).json()["success"], true);
+    let a = p.verify_with(SECRET_PARTNER, "a.b");
+    assert_eq!(a.json()["success"], false);
+    assert_eq!(p.admin("DELETE", partner, Value::Null).status, 200);
+    p.child.kill().unwrap();
+}

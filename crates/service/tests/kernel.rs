@@ -1,8 +1,9 @@
-//! Core of the service with a set clock: rate, settings, reload, restart, flow.
+//! Core of the service with a set clock: rate, settings, changes, restart, flow.
 
 mod common;
 
 use common::*;
+use serde_json::json;
 use service::{Rejection, Request, Service};
 use verification::Reason;
 
@@ -92,7 +93,7 @@ fn rate_raises_from_40_and_rejects_from_128_per_integration_and_ip() {
         assert_eq!(partner(&s, "198.51.100.7", T + 200).unwrap().bits, 10);
     }
     assert_eq!(partner(&s, "198.51.100.7", T + 200).unwrap().bits, 12);
-    assert_eq!(s.counters()["partner"]["rate_raised"], 1);
+    assert_eq!(counted(&s, "partner", "rate_raised"), 1);
     // a new window, rejected requests did not extend it
     assert_eq!(
         contact(&s, "198.51.100.7", false, T + 300_001)
@@ -147,8 +148,8 @@ fn automation_surcharge_per_mode_and_at_most_6_bits_together() {
     let e = Env::new(CONFIG);
     let s = e.service();
     assert_eq!(contact(&s, "198.51.100.1", true, T).unwrap().bits, 12);
-    assert_eq!(s.counters()["contact"]["automation_hit"], 1);
-    assert_eq!(s.counters()["contact"]["automation_raised"], 1);
+    assert_eq!(counted(&s, "contact", "automation_hit"), 1);
+    assert_eq!(counted(&s, "contact", "automation_raised"), 1);
     let request = Request {
         sitekey: "sk_partner_0002",
         action: "contact",
@@ -157,15 +158,11 @@ fn automation_surcharge_per_mode_and_at_most_6_bits_together() {
     // the default is count only
     let c = s.challenge(&request, Some(ORIGIN_PARTNER), ip("198.51.100.1"), T);
     assert_eq!(c.unwrap().bits, 10);
-    assert_eq!(s.counters()["partner"]["automation_hit"], 1);
-    assert_eq!(s.counters()["partner"].get("automation_raised"), None);
+    assert_eq!(counted(&s, "partner", "automation_hit"), 1);
+    assert_eq!(counted(&s, "partner", "automation_raised"), 0);
 
-    e.write_config(&CONFIG.replace(
-        "automation = { mode = \"raise\" }",
-        "automation = { mode = \"raise\", extra_bits = 6 }\n\
-         rate = { raise_at = 1 }",
-    ));
-    s.reload().unwrap();
+    let patch = json!({"automation": {"extra_bits": 6}, "rate": {"raise_at": 1}});
+    s.set_integration("contact", &patch, false).unwrap();
     assert_eq!(contact(&s, "198.51.100.2", true, T).unwrap().bits, 16);
 }
 
@@ -179,18 +176,15 @@ fn the_minimum_age_applies_and_can_be_switched_off() {
         s.solve(&c.challenge, nonce, ip("198.51.100.1"), T + 1499),
         Err(Reason::TooEarly)
     );
-    assert_eq!(s.counters()["contact"]["too_early"], 1);
+    assert_eq!(counted(&s, "contact", "too_early"), 1);
     assert!(
         s.solve(&c.challenge, nonce, ip("198.51.100.1"), T + 1500)
             .is_ok()
     );
     assert_eq!(s.health()["contact"], "ok");
 
-    e.write_config(&CONFIG.replace(
-        "automation = { mode = \"raise\" }",
-        "min_age = { mode = \"off\" }",
-    ));
-    s.reload().unwrap();
+    let patch = json!({"automation": null, "min_age": {"mode": "off"}});
+    s.set_integration("contact", &patch, false).unwrap();
     assert_eq!(s.health()["contact"], "weakened");
     assert_eq!(s.health()["partner"], "ok");
     let c = contact(&s, "198.51.100.1", false, T).unwrap();
@@ -206,24 +200,24 @@ fn the_minimum_age_applies_and_can_be_switched_off() {
 }
 
 #[test]
-fn reloading_a_broken_file_keeps_the_last_good_one() {
+fn a_wrong_change_keeps_the_last_good_settings() {
     let e = Env::new(CONFIG);
     let s = e.service();
     let pending = token(&s, T);
-    let new = CONFIG.replace("bits = 10", "bits = 11");
-    for (broken, clue) in [
-        (new.replace("bits = 11", "bits = 99"), "pow.bits"),
-        (new.replace("[defaults]", "[defautls]"), "defautls"),
-        (new.replace("/partner_secret", "/missing"), "missing"),
-        ("".into(), "no integration"),
+    for (patch, clue) in [
+        (json!({"pow": {"bits": 99}}), "pow.bits"),
+        (json!({"powr": {"bits": 11}}), "powr"),
+        (json!({"sitekey": "sk_x"}), "sitekey"),
+        (json!({"rate": {"reject_at": 1}}), "reject_at"),
     ] {
-        e.write_config(&broken);
-        let error = s.reload().unwrap_err();
-        assert!(error.contains(clue), "{error}");
+        let error = s.set_defaults(&patch, false).unwrap_err();
+        assert!(error.message().contains(clue), "{error:?}");
         assert_eq!(contact(&s, "198.51.100.1", false, T).unwrap().bits, 10);
     }
-    e.write_config(&new);
-    s.reload().unwrap();
+    let better = json!({"pow": {"bits": 11}});
+    s.set_defaults(&better, true).unwrap();
+    assert_eq!(contact(&s, "198.51.100.1", false, T).unwrap().bits, 10);
+    s.set_defaults(&better, false).unwrap();
     assert_eq!(contact(&s, "198.51.100.1", false, T).unwrap().bits, 11);
     assert_eq!(accept(&s, &pending, T + 3000), Ok(()));
 }
@@ -233,11 +227,8 @@ fn new_values_apply_only_to_new_challenges() {
     let e = Env::new(CONFIG);
     let s = e.service();
     let old = contact(&s, "198.51.100.1", false, T).unwrap();
-    e.write_config(&CONFIG.replace(
-        "pow = { bits = 10 }",
-        "pow = { bits = 20 }\nmin_age = { seconds = 5 }",
-    ));
-    s.reload().unwrap();
+    let patch = json!({"pow": {"bits": 20}, "min_age": {"seconds": 5}});
+    s.set_defaults(&patch, false).unwrap();
     let nonce = compute(&old.challenge, old.bits);
     let t = s
         .solve(&old.challenge, nonce, ip("198.51.100.1"), T + 2000)
@@ -256,25 +247,15 @@ fn a_restart_between_solving_and_submitting_and_never_twice() {
 }
 
 #[test]
-fn without_a_used_file_nothing_from_before_the_start_is_valid() {
+fn without_the_database_nothing_from_before_the_start_is_valid() {
     let e = Env::new(CONFIG);
     let t = token(&e.service(), T);
-    std::fs::remove_file(e.path("used")).unwrap();
+    for file in ["torwache.db", "torwache.db-wal", "torwache.db-shm"] {
+        let _ = std::fs::remove_file(e.path(file));
+    }
     let s = Service::start(e.paths(), &[], T + 5000).unwrap();
     assert_eq!(accept(&s, &t, T + 6000), Err(Reason::BeforeStart));
     assert_eq!(accept(&s, &token(&s, T + 6000), T + 9000), Ok(()));
-}
-
-#[test]
-fn an_unwritable_used_file_is_no_verdict_about_the_token() {
-    let e = Env::new(CONFIG);
-    let mut paths = e.paths();
-    paths.used = e.path("does-not-exist/used");
-    let s = Service::start(paths, &[], T - 1).unwrap();
-    assert_eq!(
-        accept(&s, &token(&s, T), T + 3000),
-        Err(Reason::Unavailable)
-    );
 }
 
 #[test]
@@ -299,12 +280,12 @@ fn expiry_and_foreign_integration() {
         Reason::WrongAction
     );
     assert_eq!(accept(&s, &t, T + 3000), Ok(()));
-    let c = s.counters();
-    assert_eq!(c["contact"]["ok"], 1);
+    let count = |name| counted(&s, "contact", name);
+    assert_eq!(count("ok"), 1);
     // once when solving, once when verifying
-    assert_eq!(c["contact"]["expired"], 2);
-    assert_eq!(c["contact"]["bad_secret"], 1);
-    assert_eq!(c["contact"]["wrong_action"], 1);
+    assert_eq!(count("expired"), 2);
+    assert_eq!(count("bad_secret"), 1);
+    assert_eq!(count("wrong_action"), 1);
 }
 
 #[test]

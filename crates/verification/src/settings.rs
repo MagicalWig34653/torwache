@@ -16,7 +16,7 @@ pub enum IpList {
     Datacenter,
 }
 
-/// Where a value comes from (for `torwache show`).
+/// Where a value comes from, so that an operator sees what is inherited.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Level {
     BuiltIn,
@@ -125,9 +125,10 @@ impl std::fmt::Display for ConfigError {
 
 impl std::error::Error for ConfigError {}
 
+/// The settings as written: the configuration file, or the same shape from a database.
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields, default)]
-struct ConfigFile {
+pub struct ConfigFile {
     defaults: Section,
     integration: BTreeMap<String, Section>,
 }
@@ -135,7 +136,7 @@ struct ConfigFile {
 /// `[defaults]` or `[integration.<name>]`, as written.
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields, default)]
-struct Section {
+pub struct Section {
     sitekey: Option<String>,
     secret_file: Option<PathBuf>,
     hosts: Option<Vec<String>>,
@@ -205,11 +206,19 @@ fn short_or_table<'de, D: Deserializer<'de>>(d: D) -> Result<RawSignal, D::Error
     value.try_into().map_err(D::Error::custom)
 }
 
-/// Checks the file and resolves every integration. `loaded` are the IP lists the service loads;
-/// switching on a list that is not loaded is an error. The key of the map is the name of the
-/// integration.
+/// Checks the text of a configuration file and resolves it.
 pub fn load(toml: &str, loaded: &[IpList]) -> Result<BTreeMap<String, Integration>, ConfigError> {
     let file: ConfigFile = toml::from_str(toml).map_err(|e| toml_error(toml, &e))?;
+    resolve_all(&file, loaded)
+}
+
+/// Checks the settings and resolves every integration. `loaded` are the IP lists the service
+/// loads; switching on a list that is not loaded is an error. The key of the map is the name of
+/// the integration.
+pub fn resolve_all(
+    file: &ConfigFile,
+    loaded: &[IpList],
+) -> Result<BTreeMap<String, Integration>, ConfigError> {
     let defaults = &file.defaults;
     if defaults.sitekey.is_some() || defaults.secret_file.is_some() {
         return Err(ConfigError(

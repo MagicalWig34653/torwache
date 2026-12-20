@@ -3,28 +3,29 @@
 Selbst betriebener Ersatz für Cloudflare Turnstile: ein kleiner Dienst in Rust mit Rechenaufgabe, einmaligen Tokens und
 einem Widget ohne Framework.
 
-**Stand: im Bau.** Fertig sind die Prüfbibliothek `crates/verification`, der Dienst `crates/service` mit offenen IP-Listen und das Widget
-sowie [Image und Stack für Compose und Swarm](docs/deployment.md) (Pakete 1 bis 5). Testen: `cargo test --workspace`.
+**Stand: im Bau.** Fertig sind die Prüfbibliothek `crates/verification`, der Dienst `crates/service` mit eigener Datenbank,
+Verwaltungs-API, MCP und Statistik, das Widget sowie [Image und Stack für Compose und Swarm](docs/deployment.md).
+Offen: die Oberfläche (PWA) und der Einbau in Gastsysteme. Testen: `cargo test --workspace`.
 
 ## Dienst
 
 ```sh
 cargo build --release -p service         # ergibt target/release/torwache
 torwache                                 # starten
-torwache check torwache.toml             # Datei samt Secrets prüfen, ändert nichts
-torwache show contact torwache.toml      # Werte einer Einbindung mit Herkunft
 ```
 
-Konfiguration je Einbindung: [example/torwache.toml](example/torwache.toml). `SIGHUP` lädt Datei und Secrets neu; ist
-etwas falsch, gilt die letzte gute Fassung weiter und der Grund steht im Log. `SIGTERM` beendet sauber.
+Einbindungen, Vorgaben und Zahlen liegen in einer eigenen Datenbank (SQLite, eine Datei, eine Instanz). Verwaltet wird
+über die [Verwaltungs-API oder MCP](#verwaltung). Eine neue Datenbank übernimmt einmal die Konfigurationsdatei
+([example/torwache.toml](example/torwache.toml)); danach wird die Datei nicht mehr gelesen. `SIGTERM` beendet sauber.
 
 | Umgebung | Standard | Inhalt |
 |---|---|---|
-| `TORWACHE_CONFIG` | `/etc/torwache/torwache.toml` | Konfigurationsdatei |
+| `TORWACHE_DB_FILE` | `/var/lib/torwache/torwache.db` | Datenbank, auf ein Volume |
+| `TORWACHE_CONFIG` | `/etc/torwache/torwache.toml` | einmalige Übernahme in eine neue Datenbank; darf fehlen |
 | `TORWACHE_KEY_FILE` | `/run/secrets/torwache_key` | Signaturschlüssel, mindestens 32 Bytes |
-| `TORWACHE_USED_FILE` | `/var/lib/torwache/used` | verbrauchte Tokens, auf ein Volume |
 | `TORWACHE_ADDRESS` | `0.0.0.0:8080` | API, hinter einen Reverse Proxy mit TLS |
-| `TORWACHE_COUNTERS_ADDRESS` | `127.0.0.1:8081` | `GET /counters`, nicht veröffentlichen |
+| `TORWACHE_ADMIN_ADDRESS` | `127.0.0.1:8081` | Verwaltungs-API und MCP, nicht öffentlich machen |
+| `TORWACHE_ADMIN_TOKEN_FILE` | `/run/secrets/admin_token` | Token der Verwaltung, mindestens 32 Zeichen; ohne Datei ist sie aus |
 | `TORWACHE_PROXIES` | leer | Netze, deren `X-Forwarded-For` gilt, mit Komma getrennt |
 | `TORWACHE_LIST_DIR` | `/var/lib/torwache/lists` | geladene IP-Listen, auf ein Volume |
 | `TORWACHE_LIST_TOR` | Tor Project | Adressen der Liste, mit Komma getrennt, oder `off` |
@@ -36,7 +37,41 @@ etwas falsch, gilt die letzte gute Fassung weiter und der Grund steht im Log. `S
 | `POST /v1/challenge` (Browser) | `sitekey`, `action`, `automation` | `challenge`, `bits`, `min_age_ms` |
 | `POST /v1/solve` (Browser) | `challenge`, `nonce` | `token` |
 | `POST /v1/verify` (Server) | `secret`, `token`, `action` | `success`, `hostname`, `action`, `issued_at` oder `reason` |
-| `GET /healthz` | | je Einbindung `ok`, `weakened` (Mindestalter oder Rate aus) oder `off`; unter `ip_lists` je Liste Stand, Alter, Einträge |
+| `GET /healthz` | | je Einbindung `ok`, `weakened` (Mindestalter oder Rate aus), `off` oder `secret_missing`; unter `ip_lists` je Liste Stand, Alter, Einträge |
+
+## Verwaltung
+
+Auf `TORWACHE_ADMIN_ADDRESS`, jede Anfrage mit `Authorization: Bearer <Admin-Token>`. API und MCP tun dasselbe; eine
+Oberfläche (PWA) folgt später und nutzt dieselbe API.
+
+| API | MCP-Werkzeug (`POST /mcp`) | Wirkung |
+|---|---|---|
+| `GET /admin/v1/integrations` | `list_integrations` | alle Einbindungen mit jedem geltenden Wert und seiner Herkunft, Vorgaben, IP-Listen |
+| `GET /admin/v1/integrations/{name}` | `get_integration` | eine Einbindung |
+| `PATCH /admin/v1/integrations/{name}` | `set_integration` | anlegen oder ändern, wirkt sofort für neue Besucher |
+| `DELETE /admin/v1/integrations/{name}` | `remove_integration` | löschen |
+| `PATCH /admin/v1/defaults` | `set_defaults` | Werte für alle, die selbst nichts sagen |
+| `GET /admin/v1/stats` | `get_statistics` | Zahlen je Einbindung; `integration`, `from`, `to` (Millisekunden), `resolution=hour\|day` |
+
+`PATCH` nimmt nur die zu ändernden Felder (JSON Merge Patch): `hosts`, `secret_file`, `sitekey`, `active`, `min_age`,
+`pow`, `rate`, `automation`, `ip_lists`, `exempt_ips`, wie in der Beispieldatei. `null` nimmt einen Wert zurück, dann
+gilt wieder der geerbte. `?dry_run=true` zeigt das Ergebnis, ohne zu speichern. Ist etwas falsch, ändert sich nichts und
+`error` nennt den Grund. Eine neue Einbindung braucht `hosts` und `secret_file`; ohne `sitekey` bekommt sie einen.
+
+```sh
+curl -X PATCH http://127.0.0.1:8081/admin/v1/integrations/newsletter \
+  -H "Authorization: Bearer $(cat admin_token)" \
+  -d '{"hosts": ["www.example.org"], "secret_file": "/run/secrets/newsletter_secret"}'
+```
+
+Secrets bleiben Dateien und stehen weder in der Datenbank noch in Antworten. Sie werden beim Start und bei jeder
+Änderung gelesen; nach einem Wechsel des Inhalts neu starten. Fehlt beim Start eine Datei, läuft der Dienst trotzdem,
+nur diese Einbindung nimmt nichts an (`secret_missing`).
+
+**Zahlen:** je Einbindung Summen und Verlauf, nach Stunden 14 Tage, nach Tagen 13 Monate, ohne IP-Adressen:
+`challenge` (ausgegeben), `solved` (gelöst), `verification` (Prüfungen), `ok` (angenommen), `unchecked` (ausgeschaltet, ungeprüft), Ablehnungen nach
+Grund (`used`, `expired`, `too_early`, `bad_secret`, `bad_origin`, `rate_limited` …) und Erschwernisse je Mechanismus
+(`rate_raised`, `automation_raised`, `tor_raised` …). Geschrieben wird alle zehn Sekunden und beim Beenden.
 
 ## Widget und Wechsel von Turnstile
 
@@ -85,7 +120,7 @@ Chromium Bilder der Zustände.
 Der Dienst lädt die Listen selbst (Tor stündlich, die anderen täglich) und behält sie nur auf seinem Volume. Eine neue
 Fassung gilt erst nach der Prüfung, sonst bleibt die letzte gute; nach 7 Tagen ohne neue Fassung zählt die Liste nicht.
 
-**Die Listen sperren nie.** Je Einbindung stellt man in der Konfigurationsdatei ein, was ein Treffer bewirkt:
+**Die Listen sperren nie.** Je Einbindung stellt man ein, was ein Treffer bewirkt:
 
 | `ip_lists.tor`, `.spamhaus_drop`, `.datacenter` | Wirkung |
 |---|---|
@@ -94,11 +129,10 @@ Fassung gilt erst nach der Prüfung, sonst bleibt die letzte gute; nach 7 Tagen 
 | `"raise"` | gezählt, die Aufgabe bekommt 2 Bit mehr |
 
 Eigene Adressen (z. B. das Büro) stehen in `exempt_ips`; für sie zählt keine Liste und keine Rate. Wird eine Liste
-mit `off` nicht geladen, darf die Datei sie nicht einschalten.
+mit `off` nicht geladen, lässt sie sich nicht einschalten.
 
-Die Zahlen stehen unter `GET /counters`, je Einbindung: `tor_hit` (Aufgaben von der Liste), `tor_raised` (davon
-erschwert), `tor_solve_hit` (Lösungen von der Liste), ebenso für `spamhaus_drop` und `datacenter`. Sie enthalten keine
-IP-Adressen und beginnen nach einem Neustart bei null. Spamhaus DROP: © The Spamhaus Project SLU;
+Die [Zahlen](#verwaltung) enthalten je Einbindung `tor_hit` (Aufgaben von der Liste), `tor_raised` (davon erschwert)
+und `tor_solve_hit` (Lösungen von der Liste), ebenso für `spamhaus_drop` und `datacenter`. Spamhaus DROP: © The Spamhaus Project SLU;
 die ©-Zeile mit Datum bleibt in der abgelegten Datei. Weitere Quellen und Bedingungen: [NOTICE](NOTICE).
 
 - [Konzept](KONZEPT.md)
