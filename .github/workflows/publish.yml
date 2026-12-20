@@ -1,0 +1,42 @@
+name: Publish image
+# Started by hand on main: gh workflow run publish.yml --ref main
+on: workflow_dispatch
+permissions:
+  contents: read
+  packages: write
+env:
+  IMAGE: ghcr.io/magicalwig34653/torwache
+jobs:
+  image:
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -t torwache:local .
+      - run: tests/container.sh
+      - name: Push exactly the tested image
+        run: |
+          echo "${{ github.token }}" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          tag="$IMAGE:${GITHUB_SHA::7}"
+          docker tag torwache:local "$tag"
+          docker push "$tag"
+          docker image inspect --format '{{index .RepoDigests 0}}' "$tag" > digest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: digest-${{ runner.arch }}
+          path: digest
+  manifest:
+    needs: image
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: digest-*
+      - name: One manifest for both architectures
+        run: |
+          echo "${{ github.token }}" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          cat digest-*/digest | xargs docker buildx imagetools create -t "$IMAGE:${GITHUB_SHA::7}" -t "$IMAGE:latest"
+          docker buildx imagetools inspect "$IMAGE:${GITHUB_SHA::7}"
