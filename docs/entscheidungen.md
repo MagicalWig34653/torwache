@@ -108,3 +108,15 @@ Grund: Lino will eine eigene Datenbank; Datei und Datenbank nebeneinander wären
 ## 2026-12-20: Neue Reihenfolge der Pakete
 Entscheidung: 4 Widget (Adresse einstellbar für Gastsysteme), 5 Image und Stack mit Branch `deploy`, 6 Einbettung (Schnittstelle, Speicher, `active`, Statistik mit Verlauf), dann Newsletter-Pilot (Meilenstein 1, eigenes Konzept mit Review an Lino), 7 Eigenbetrieb mit Datenbank, PWA, API, MCP (Meilenstein 2). Das frühere Paket 6 (Formular-Server) ruht.
 Grund: Lino 16:08 nennt 4 und 5 als nächste Schritte; 16:02 schneidet Kern, Schnittstelle und Statistik zuerst für den Newsletter.
+
+## 2026-12-20: Ein Widget für Dienst und Gastsystem
+Entscheidung: Das Crate `verification` enthält das Skript inklusive Worker als `WIDGET`. Die API liegt am Skripthost unter `/v1/`, am Skript überschreibbar per `data-api-base`. Die Aufgabe gibt zusätzlich `min_age_ms` zurück.
+Grund: Das Gastsystem kann dieselbe Datei unter eigener Adresse ausliefern. Ein Blob-Worker funktioniert auch bei getrennten Hosts. Der Browser wartet die konfigurierte Mindestzeit ab, ohne signierte Daten selbst zu lesen.
+
+## 2026-12-20: Umstieg und Aktion
+Entscheidung: `siteverify` nimmt JSON und beide üblichen Formularformate an. Es gibt die signierte Aktion zurück. Der Formularserver vergleicht Host und Aktion. Ohne angegebene Aktion nutzt das Widget `default`. Bei `/v1/verify` bleibt die erwartete Aktion Pflicht.
+Grund: Abschnitt 9 kennt bei der Prüfung nur Secret und Antwort. Beide Wege verwenden dieselbe Tokenprüfung und Verbrauchsliste.
+
+## 2026-12-20: Beginn und Erneuerung
+Entscheidung: Automatisch gefundene Widgets im Formular starten bei der ersten Benutzung. Ein ausdrücklicher Aufruf von `render` startet sofort, mit `execution: "execute"` erst auf Abruf. Bei der Erneuerung wird das Feld geleert und der Ablauf-Callback ausgelöst.
+Grund: Das verbindet Abschnitt 7 und 8. Der Formularserver erhält auch nach langer Pause ein frisches Token und die Seite kann den Versand bis dahin sperren.

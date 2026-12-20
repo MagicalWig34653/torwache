@@ -1,0 +1,10 @@
+{
+  "name": "torwache-browser-tests",
+  "private": true,
+  "scripts": {
+    "test": "playwright test --workers=1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1"
+  }
+}

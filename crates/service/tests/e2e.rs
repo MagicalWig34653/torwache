@@ -661,3 +661,58 @@ fn list_sources_must_be_https() {
         "{error}"
     );
 }
+
+#[test]
+fn turnstile_uses_the_same_verification_and_consumption() {
+    let e = Env::new(&config());
+    let p = Program::start(&e, "");
+    let url = "/turnstile/v0/siteverify";
+    let check = |secret: &str, token: &str| {
+        let body = json!({"secret":secret, "response":token});
+        send(p.api, "POST", url, &[], &body.to_string())
+    };
+    let token = p.token();
+    assert_eq!(
+        check(SECRET_PARTNER, &token).json()["error-codes"],
+        json!(["invalid-input-secret"])
+    );
+    assert_eq!(
+        check(SECRET_CONTACT, &token).json(),
+        json!({
+            "success":true,"error-codes":[],"hostname":"www.example.org","action":"contact"
+        })
+    );
+    assert_eq!(p.verify(&token).json()["reason"], "used");
+    let token = p.token();
+    assert_eq!(p.verify(&token).json()["success"], true);
+    assert_eq!(
+        check(SECRET_CONTACT, &token).json(),
+        json!({
+            "success":false,"error-codes":["timeout-or-duplicate"]
+        })
+    );
+    for (body, code) in [
+        ("{}", "missing-input-secret"),
+        (r#"{"secret":"value"}"#, "missing-input-response"),
+        ("{", "bad-request"),
+    ] {
+        let r = send(p.api, "POST", url, &[], body);
+        assert_eq!(r.json(), json!({"success": false, "error-codes":[code]}));
+        assert_eq!(r.header("access-control-allow-origin"), None);
+    }
+}
+
+#[test]
+fn turnstile_script_is_served_for_both_render_modes() {
+    let e = Env::new(&config());
+    let p = Program::start(&e, "");
+    for path in [
+        "/turnstile/v0/api.js",
+        "/turnstile/v0/api.js?render=explicit",
+    ] {
+        let r = send(p.api, "GET", path, &[], "");
+        assert_eq!(r.status, 200);
+        assert!(r.header("content-type").unwrap().contains("javascript"));
+        assert!(r.text.contains("cf-turnstile-response"));
+    }
+}

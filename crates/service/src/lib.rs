@@ -46,6 +46,7 @@ pub struct Request<'a> {
 pub struct Issued {
     pub challenge: String,
     pub bits: u8,
+    pub min_age_ms: u64,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -370,6 +371,7 @@ impl Service {
         Ok(Issued {
             challenge: self.key.challenge(&spec, random, now_ms),
             bits: spec.bits,
+            min_age_ms: spec.min_age_ms,
         })
     }
 
@@ -408,11 +410,12 @@ impl Service {
     }
 
     /// Checks a token for the operator's server and consumes it.
-    pub fn verify(
+    /// Only siteverify leaves the expected action to the operator.
+    pub fn verify<'a>(
         &self,
         secret: &str,
         token: &str,
-        action: &str,
+        action: impl Into<Option<&'a str>>,
         now_ms: u64,
     ) -> Result<Confirmation, Reason> {
         let config = self.config();

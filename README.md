@@ -3,8 +3,8 @@
 Selbst betriebener Ersatz für Cloudflare Turnstile: ein kleiner Dienst in Rust mit Rechenaufgabe, einmaligen Tokens und
 einem Widget ohne Framework.
 
-**Stand: im Bau.** Fertig sind die Prüfbibliothek `crates/verification`, der Dienst `crates/service` und die offenen IP-Listen
-(Pakete 1 bis 3 aus dem Konzept). Noch kein Widget, kein Image. Testen: `cargo test --workspace`.
+**Stand: im Bau.** Fertig sind die Prüfbibliothek `crates/verification`, der Dienst `crates/service` mit offenen IP-Listen und das Widget
+(Pakete 1 bis 4 aus dem Konzept). Noch kein Image. Testen: `cargo test --workspace`.
 
 ## Dienst
 
@@ -33,10 +33,52 @@ etwas falsch, gilt die letzte gute Fassung weiter und der Grund steht im Log. `S
 
 | Aufruf | Anfrage (JSON) | Antwort |
 |---|---|---|
-| `POST /v1/challenge` (Browser) | `sitekey`, `action`, `automation` | `challenge`, `bits` |
+| `POST /v1/challenge` (Browser) | `sitekey`, `action`, `automation` | `challenge`, `bits`, `min_age_ms` |
 | `POST /v1/solve` (Browser) | `challenge`, `nonce` | `token` |
 | `POST /v1/verify` (Server) | `secret`, `token`, `action` | `success`, `hostname`, `action`, `issued_at` oder `reason` |
 | `GET /healthz` | | je Einbindung `ok` oder `weakened` (Mindestalter oder Rate aus); unter `ip_lists` je Liste Stand, Alter, Einträge |
+
+## Widget und Wechsel von Turnstile
+
+Für eine bestehende Seite wie [das Kontaktformular](browser/contact.html) ändern sich im Browser nur die
+Skriptadresse und der öffentliche Schlüssel. Die Seite muss wie bisher auf den Callback warten, bevor sie sendet.
+Für einen neuen Einbau dieses Element ins Formular setzen und die Funktionen der Seite als Callbacks angeben:
+
+```html
+<div class="cf-turnstile" data-sitekey="sk_contact_0001" data-action="contact"
+     data-callback="ready" data-expired-callback="expired"></div>
+<script src="https://guard.example.org/turnstile/v0/api.js" async defer></script>
+```
+
+- Nach der ersten Benutzung des Formulars startet die Prüfung im Web Worker. Kurze Prüfungen bleiben unsichtbar.
+  `ready(token)` schaltet den Versand frei, `expired()` sperrt ihn während der Erneuerung nach vier Minuten.
+  Bei Ausfall versucht das Widget es nach 2, 5 und 15 Sekunden erneut, dann bei der nächsten Eingabe.
+  Telefon und E-Mail als Alternative direkt auf der Seite anbieten, auch ohne JavaScript.
+- Für manuelle Einbindung `?render=explicit` verwenden. Nach dem Laden startet
+  `const id = turnstile.render("#guard", {sitekey, action: "contact", callback: ready})` sofort.
+  Mit `execution: "execute"` beginnt die Prüfung erst bei `turnstile.execute(id)`.
+  Weitere Optionen: `"expired-callback"` und `"error-callback"`. Nach abgelehntem Versand `turnstile.reset(id)`
+  aufrufen. Das leert das Feld und bricht laufende Arbeit ab. Manuelle Widgets warten wieder auf `execute`.
+  Statt der ID gehen Selektor, Element oder für das erste Widget kein Argument.
+- HTTPS (lokal auch Loopback) verwenden. In der Content Security Policy den Skripthost unter `script-src`,
+  den API-Host unter `connect-src` und `blob:` unter `worker-src` erlauben. Die Website muss in `hosts` stehen.
+  Ein Gastsystem kann `verification::WIDGET` als `text/javascript` unter eigener Adresse ausliefern.
+  Standard ist `/v1/` am Skripthost. Am Skript legt etwa `data-api-base="https://guard.example.org/custom/v1/"`
+  eine andere API-Adresse fest.
+
+**Auf dem Formularserver** die Prüfadresse auf `POST /turnstile/v0/siteverify` am eigenen Dienst und das
+Secret umstellen. `secret` und `response` (Wert von `cf-turnstile-response`) als JSON, URL-kodierte Formulardaten
+oder Multipart senden. Das Secret bleibt auf dem Server. Nur annehmen, wenn `success` wahr ist **und**
+`hostname` und `action` zur erwarteten Einbindung passen (ohne Aktion verwendet das Widget `default`).
+Jedes Token gilt insgesamt einmal, auch beim Wechsel zwischen den beiden Prüfwegen.
+`error-codes` ist bei Erfolg leer. Bei Ablehnung Eingaben erhalten und erneut lösen lassen.
+HTTP 503 mit `internal-error` bedeutet, dass die Prüfung nicht verfügbar ist.
+
+**Browsertests:** Nach `cargo build -p service` im Verzeichnis `browser/` einmal `npm ci` und
+`npx playwright install chromium firefox webkit`, dann `npm test`. Formularserver und Dienst laufen lokal
+auf freien Ports, alle Listenquellen sind aus. Die Tests ersetzen im HTML nur Skriptadresse und Schlüssel,
+senden das echte Formular und prüfen die Antwort serverseitig. Mit `SHOTS=/tmp/widget npm test` schreibt
+Chromium Bilder der Zustände.
 
 ## IP-Listen
 
