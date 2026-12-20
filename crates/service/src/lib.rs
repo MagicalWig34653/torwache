@@ -175,9 +175,18 @@ impl Service {
             .map_err(|e| format!("signing key {place} is not readable: {}", system_error(&e)))?;
         let key = SigningKey::new(&bytes)
             .ok_or_else(|| format!("signing key {place} is shorter than 32 bytes"))?;
+        let imported = std::cell::Cell::new(false);
         let db = Db::open(&paths.db, USED_MAX, now_ms, || {
+            imported.set(true);
             import(&paths.config, loaded)
         })?;
+        if !imported.get() && paths.config.exists() {
+            eprintln!(
+                "warning: {} is not read, the database already exists. Change integrations over \
+                 the management API or MCP and take the file out of the stack.",
+                paths.config.display()
+            );
+        }
         let (settings, problems) = build(&db.sections()?, loaded, |_| false)?;
         let guard = Guard::new(key, settings, loaded, Box::new(db.clone()));
         for &list in loaded {

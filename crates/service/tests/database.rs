@@ -122,3 +122,19 @@ fn numbers_add_up_per_slot_and_can_be_forgotten() {
     assert_eq!(sums(Resolution::Hour), [(day + HOUR, 4)]);
     assert_eq!(sums(Resolution::Day), [(day, 7)]);
 }
+
+#[test]
+fn the_database_is_readable_only_by_its_owner() {
+    use std::os::unix::fs::PermissionsExt;
+    let e = Env::new(CONFIG);
+    // open, so that the WAL files exist
+    let db = open(&e, 10, T);
+    assert_eq!(take(&db, "a", T + 1, T + 3000), Ok(()));
+    for name in ["torwache.db", "torwache.db-wal"] {
+        let mode = std::fs::metadata(e.path(name))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o077, 0, "{name}: {mode:o}");
+    }
+}

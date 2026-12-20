@@ -398,7 +398,7 @@ fn resolve(
         if !loaded.contains(&list) {
             s.mode = Setting {
                 value: Mode::Off,
-                level: Level::Defaults,
+                level: Level::BuiltIn,
             };
         }
         s

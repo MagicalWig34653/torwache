@@ -157,6 +157,10 @@ Grund: KONZEPT.md Abschnitt 15; ein Schreibzugriff je Aufgabe wäre unnötig. Be
 Entscheidung: Lino hat das öffentliche Paket `ghcr.io/magicalwig34653/torwache` freigegeben (amd64 und arm64, `:<kurzer sha>` und `:latest`). `publish.yml` wird von Hand auf `main` gestartet, baut und prüft je Architektur und schiebt genau diese Images als ein Manifest hoch; kein Push bei jedem Merge. Das Startbeispiel bleibt beim lokalen Tag `torwache:local`.
 Grund: Der Mac baut kein amd64, die CI beide nativ samt Smoke. `:latest` soll sich nicht unbemerkt ändern.
 
+## 2026-12-20: Abnahme f-b554a456: Sitekey aus dem Namen, Warnung bei liegengebliebener Datei
+Entscheidung: Eine neue Einbindung ohne `sitekey` bekommt `sk_<name>_<8 Hex>`, die Hex-Zeichen aus SHA-256 des Namens; die Vorschau (`dry_run`) zeigt damit denselben Schlüssel wie das Speichern. Liegt `TORWACHE_CONFIG` bei einer vorhandenen Datenbank noch da, meldet der Dienst bei jedem Start eine Warnung, dass sie nicht gelesen wird. Die Datenbankdatei entsteht mit Rechten 600. Eine nicht geladene IP-Liste hat als Herkunft `built_in`, nicht `defaults`.
+Grund: Befunde 1 bis 3 und 5 der Abnahme. Ein Sitekey ist öffentlich, er muss nicht zufällig sein; wer eine Einbindung löscht und neu anlegt, behält den Schlüssel. Die Datei selbst zu entfernen ist Sache des Betreibers (Config-Mount ist nur lesbar); `deploy` behält sie, weil ein neuer Start sie braucht.
+
 ## 2026-12-20: Statistik mit Verlauf im Kern (Paket 6)
 Entscheidung: Zählen, Stunden- und Tageswerte, Aufbewahrung (14 Tage, 13 Monate) und Summen (`passed`, `rejected`, `totals`, `series`) liegen im Kern (`Guard::statistics`, `Guard::prune`). Der `Store` hält nur Zeilen (`add`, `counts`, `forget_counts`). Eine Prüfung ohne lesbares Token zählt für die Einbindung, deren Secret sie nennt, wenn es genau eine ist. `secret_file` ist im Kern optional und nur im Dienst Pflicht.
 Grund: Dienst und Gastsystem zeigen dieselben Zahlen ohne zweite Rechnung; Bots senden oft gar kein Token und sollen trotzdem beim Eingangsweg als abgewiesen erscheinen. Ein Gastsystem hält Secrets in der eigenen Datenbank.

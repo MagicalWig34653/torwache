@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use serde_json::{Map, Value, json};
+use sha2::{Digest, Sha256};
 use verification::settings::{Integration, IpList, Level, Mode, Setting, Signal};
 
 use verification::StatisticsError;
@@ -286,9 +287,10 @@ impl Service {
             }
             let mut body = patched(own, patch)?;
             if new && body.get("sitekey").is_none() {
-                let mut random = [0u8; 4];
-                getrandom::fill(&mut random).expect("system randomness");
-                body["sitekey"] = format!("sk_{name}_{:08x}", u32::from_ne_bytes(random)).into();
+                // from the name, so that the preview shows the key that is saved
+                let digest = Sha256::digest(name.as_bytes());
+                let suffix = u32::from_be_bytes([digest[0], digest[1], digest[2], digest[3]]);
+                body["sitekey"] = format!("sk_{name}_{suffix:08x}").into();
             }
             Ok(Some(body))
         };
