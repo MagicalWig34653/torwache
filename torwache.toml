@@ -1,0 +1,4 @@
+[integration.contact]
+sitekey = "sk_contact_0001"
+secret_file = "/run/secrets/contact_secret"
+hosts = ["www.example.org"]
