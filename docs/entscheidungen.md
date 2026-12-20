@@ -128,3 +128,11 @@ Grund: Beide Betriebsarten prüfen denselben Dienst. Die Verbrauchsliste darf be
 ## 2026-12-20: Lokaler Start ohne externe Abfragen
 Entscheidung: Das Startbeispiel nutzt ein lokal gebautes Image und schaltet die drei Listenquellen ausdrücklich aus. Der Dienst selbst behält seine Standardquellen.
 Grund: Der erste Start braucht weder ein veröffentlichtes Paket noch ausgehende Verbindungen zu Listendiensten.
+
+## 2026-12-20: Schnitt des Kerns (`Guard` und `Store`)
+Entscheidung: `verification::Guard` enthält den ganzen Ablauf samt Rate, IP-Listen und Zählern; Dienst und Gastsystem rufen denselben Code. Das Gastsystem gibt nur einen `Store` mit (Token genau einmal verbrauchen) und die Zeit je Aufruf; ein eigener Uhr-Trait entfällt. Das Laden der Listen aus dem Netz bleibt im Dienst, der Kern prüft und nutzt sie.
+Grund: KONZEPT.md Abschnitt 15; die Zeit je Aufruf gab es schon, ein zweiter Weg dafür bringt nichts.
+
+## 2026-12-20: Ausgeschaltete Einbindung (`active = off`)
+Entscheidung: Aufgabe und Lösung laufen weiter, ohne Rate, Mindestalter und Zuschläge. Die Prüfung antwortet für ihr Secret auch ohne Token mit Erfolg und zählt `unchecked`; `healthz` zeigt `off`. Teilen sich mehrere Einbindungen ein Secret, gilt das ohne Token nur, wenn alle aus sind.
+Grund: KONZEPT.md Abschnitt 15 („dort wird kein Token verlangt“): Der Server des Betreibers kennt den Schalter nicht, und kein Besucher darf an einem ausgeschalteten Weg hängen bleiben.

@@ -79,6 +79,7 @@ pub fn show(path: &Path, name: &str, loaded: &[IpList]) -> Result<String, String
 
     let mut t = Table(Vec::new());
     t.row(&format!("integration {name}"), "value", "from");
+    t.field("active", on(i.active.value), &i.active);
     t.field("hosts", i.hosts.value.join(", "), &i.hosts);
 
     // A combined row only if all of its values come from the same level.

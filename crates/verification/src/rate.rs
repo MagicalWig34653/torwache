@@ -14,7 +14,7 @@ struct Window {
 }
 
 #[derive(Default)]
-pub struct Rates(HashMap<(String, IpAddr), Window>);
+pub(crate) struct Rates(HashMap<(String, IpAddr), Window>);
 
 /// IPv6 counts per /64: that is what a single connection gets.
 fn sender(ip: IpAddr) -> IpAddr {

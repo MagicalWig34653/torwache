@@ -325,14 +325,14 @@ async fn siteverify(State(app): State<AppState>, request: HttpRequest) -> Respon
     let Some(secret) = body.secret.filter(|s| !s.is_empty()) else {
         return error("missing-input-secret");
     };
-    let Some(token) = body.response.filter(|s| !s.is_empty()) else {
-        return error("missing-input-response");
-    };
+    let token = body.response.unwrap_or_default();
+    let missing = token.is_empty();
     match redeem(app, secret, token, None).await {
         Ok(b) => Json(json!({
             "success": true, "error-codes": [], "hostname": b.hostname, "action": b.action,
         }))
         .into_response(),
+        Err(_) if missing => error("missing-input-response"),
         Err(reason) => error(match reason {
             Reason::BadSecret => "invalid-input-secret",
             Reason::Used | Reason::Expired => "timeout-or-duplicate",

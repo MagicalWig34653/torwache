@@ -13,10 +13,11 @@ und `docs/entscheidungen.md` (zuerst lesen, neue Entscheidungen dort nachtragen)
 - Code ist nur Englisch (Namen, Schlüssel, Logs, Kommentare); Deutsch nur in Doku und Besuchertexten.
 
 ## Aufbau
-- `crates/verification`: Bibliothek ohne Netzwerk: Aufgabe, Lösung, Token (`lib.rs`), Verbrauchsliste
-  (`used_list.rs`), Einstellungen je Einbindung (`settings.rs`), IP-Listen prüfen und nachschlagen (`ip_list.rs`).
-- `crates/service`: Programm `torwache`: Kern mit gestellter Uhr (`lib.rs`), Rate (`rate.rs`), HTTP (`http.rs`),
-  `show.rs`, IP-Listen laden und ablegen (`ip_lists.rs`), Start und Signale (`main.rs`). Bedienung in `README.md`.
+- `crates/verification`: der Kern ohne Netzwerk und Datenbank: Aufgabe, Lösung, Token (`lib.rs`), Ablauf mit
+  Rate, IP-Listen und Zählern (`guard.rs`, `rate.rs`), Einstellungen je Einbindung (`settings.rs`), IP-Listen
+  (`ip_list.rs`), Verbrauchsliste (`used_list.rs`). Gastsysteme bringen einen `Store` mit.
+- `crates/service`: Programm `torwache` um den Kern: Dateien und Start (`lib.rs`, `main.rs`), HTTP (`http.rs`),
+  `show.rs`, IP-Listen laden und ablegen (`ip_lists.rs`). Bedienung in `README.md`.
 - `example/torwache.toml`: Beispiel, das der Dienst jetzt lädt; der Fehlalarm-Test läuft mit jeder Beispieldatei.
 - `crates/verification/widget/api.js`: Widget mit Worker, als `verification::WIDGET` im Dienst und für Gastsysteme.
 - `browser/`: Turnstile-Beispielseite und lokale Playwright-Tests gegen den echten Dienst (siehe README).

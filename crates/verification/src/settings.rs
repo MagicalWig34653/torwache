@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Deserializer, de::Error};
 
-/// The IP lists the service knows.
+/// The IP lists the core knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IpList {
     Tor,
@@ -88,6 +88,8 @@ impl Network {
 /// The resolved values of an integration.
 #[derive(Debug)]
 pub struct Integration {
+    /// Off: nothing is checked for this way in; the settings stay.
+    pub active: Setting<bool>,
     pub sitekey: String,
     pub secret_file: PathBuf,
     pub hosts: Setting<Vec<String>>,
@@ -143,6 +145,8 @@ struct Section {
     automation: RawSignal,
     ip_lists: RawLists,
     exempt_ips: Option<Vec<String>>,
+    // last: the order of the fields decides the text for `[[defaults]]`
+    active: Option<OnOff>,
 }
 
 #[derive(Deserialize, Clone, Copy)]
@@ -397,6 +401,7 @@ fn resolve(
     };
     let ms = |s: f64| (s * 1000.0).round() as u64;
     let integration = Integration {
+        active: on(pick(OnOff::On, defaults.active, own.active)),
         sitekey: sitekey.ok_or_else(|| missing("sitekey"))?,
         secret_file: own
             .secret_file

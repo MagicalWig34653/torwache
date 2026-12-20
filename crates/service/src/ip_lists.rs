@@ -7,15 +7,13 @@ use std::sync::Arc;
 use std::time::Duration;
 use std::{fs, io, thread};
 
-use verification::ip_list::{IpSet, ListError};
+use verification::Guard;
 use verification::settings::IpList;
 
 use crate::Service;
 use crate::http::now_ms;
 
 const HOUR_MS: u64 = 3_600_000;
-/// An older list no longer counts.
-const STALE_AFTER_MS: u64 = 7 * 24 * HOUR_MS;
 const FETCH_TIMEOUT: Duration = Duration::from_secs(60);
 const LARGEST_FILE: u64 = 10 * 1024 * 1024;
 const HEADER: &str = "torwache-list 1 ";
@@ -23,38 +21,30 @@ const HEADER: &str = "torwache-list 1 ";
 /// What is fixed per list; the addresses can be changed by the operator.
 struct Kind {
     list: IpList,
-    name: &'static str,
     env: &'static str,
     urls: &'static str,
     refresh_ms: u64,
-    min_entries: usize,
 }
 
 const KINDS: [Kind; 3] = [
     Kind {
         list: IpList::Tor,
-        name: "tor",
         env: "TORWACHE_LIST_TOR",
         urls: "https://check.torproject.org/torbulkexitlist",
         refresh_ms: HOUR_MS,
-        min_entries: 200,
     },
     Kind {
         list: IpList::SpamhausDrop,
-        name: "spamhaus_drop",
         env: "TORWACHE_LIST_SPAMHAUS_DROP",
         urls: "https://www.spamhaus.org/drop/drop.txt,https://www.spamhaus.org/drop/dropv6.txt",
         refresh_ms: 24 * HOUR_MS,
-        min_entries: 500,
     },
     Kind {
         list: IpList::Datacenter,
-        name: "datacenter",
         env: "TORWACHE_LIST_DATACENTER",
         urls: "https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/datacenter/ipv4.txt,\
                https://raw.githubusercontent.com/X4BNet/lists_vpn/main/output/datacenter/ipv6.txt",
         refresh_ms: 24 * HOUR_MS,
-        min_entries: 5_000,
     },
 ];
 
@@ -63,11 +53,6 @@ fn kind(list: IpList) -> &'static Kind {
         .iter()
         .find(|k| k.list == list)
         .expect("every list has a kind")
-}
-
-/// The name in counters, `healthz`, logs and on the volume.
-pub fn name(list: IpList) -> &'static str {
-    kind(list).name
 }
 
 /// Where a loaded list comes from.
@@ -108,41 +93,6 @@ pub fn sources(env: impl Fn(&str) -> Option<String>) -> Result<Vec<Source>, Stri
     Ok(all)
 }
 
-/// A list in use and when it was fetched.
-pub(crate) struct Loaded {
-    pub set: IpSet,
-    pub fetched_ms: u64,
-}
-
-impl Loaded {
-    pub fn is_fresh(&self, now_ms: u64) -> bool {
-        now_ms.saturating_sub(self.fetched_ms) <= STALE_AFTER_MS
-    }
-
-    pub fn age_hours(&self, now_ms: u64) -> u64 {
-        now_ms.saturating_sub(self.fetched_ms) / HOUR_MS
-    }
-}
-
-fn check(list: IpList, files: &[&str], previous: Option<usize>) -> Result<IpSet, ListError> {
-    IpSet::check(files, kind(list).min_entries, previous)
-}
-
-/// Checks new content against the list in use. A stale list no longer limits the size.
-pub(crate) fn accept(
-    list: IpList,
-    files: &[String],
-    current: Option<&Loaded>,
-    now_ms: u64,
-) -> Result<Loaded, ListError> {
-    let previous = current.filter(|c| c.is_fresh(now_ms)).map(|c| c.set.len());
-    let files: Vec<&str> = files.iter().map(String::as_str).collect();
-    Ok(Loaded {
-        set: check(list, &files, previous)?,
-        fetched_ms: now_ms,
-    })
-}
-
 /// Writes the files as downloaded, so that copyright and date lines stay with the data.
 pub(crate) fn store(dir: &Path, list: IpList, files: &[String], now_ms: u64) -> io::Result<()> {
     fs::create_dir_all(dir)?;
@@ -153,19 +103,25 @@ pub(crate) fn store(dir: &Path, list: IpList, files: &[String], now_ms: u64) -> 
             content.push('\n');
         }
     }
-    let target = dir.join(format!("{}.list", name(list)));
+    let target = dir.join(format!("{}.list", list.name()));
     let partial = target.with_extension("partial");
     fs::write(&partial, content)?;
     fs::rename(partial, target)
 }
 
-/// The stored copy, if there is one that still passes the checks.
-pub(crate) fn restore(dir: &Path, list: IpList) -> Option<Loaded> {
-    let content = fs::read_to_string(dir.join(format!("{}.list", name(list)))).ok()?;
-    let (first, rest) = content.split_once('\n')?;
-    let fetched_ms = first.strip_prefix(HEADER)?.parse().ok()?;
-    let set = check(list, &[rest], None).ok()?;
-    Some(Loaded { set, fetched_ms })
+/// Hands the stored copy to the core, if there is one that still passes the checks.
+pub(crate) fn restore(guard: &Guard, dir: &Path, list: IpList) {
+    let Ok(content) = fs::read_to_string(dir.join(format!("{}.list", list.name()))) else {
+        return;
+    };
+    let Some((first, rest)) = content.split_once('\n') else {
+        return;
+    };
+    let Some(fetched_ms) = first.strip_prefix(HEADER).and_then(|ms| ms.parse().ok()) else {
+        return;
+    };
+    // a copy that no longer passes is like none: the next download replaces it
+    let _ = guard.update_list(list, &[rest.to_string()], fetched_ms);
 }
 
 fn download(agent: &ureq::Agent, url: &str) -> Result<String, String> {
@@ -213,7 +169,7 @@ pub fn keep_fresh(service: Arc<Service>, sources: Vec<Source>) {
                 if now_ms() < *next {
                     continue;
                 }
-                let list = name(source.list);
+                let list = source.list.name();
                 let wait = match update(&service, source) {
                     Ok(entries) => {
                         eprintln!("IP list {list}: {entries} entries");

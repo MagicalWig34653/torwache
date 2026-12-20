@@ -222,7 +222,7 @@ fn error_texts_are_english_and_free_of_rust_notation() {
         (
             "sitkey = 1",
             "line 6: unknown key \"sitkey\". Allowed: sitekey, secret_file, hosts, \
-             min_age, pow, rate, automation, ip_lists, exempt_ips",
+             min_age, pow, rate, automation, ip_lists, exempt_ips, active",
         ),
         (
             "ip_lists = { tor = \"block\" }",

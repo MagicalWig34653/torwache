@@ -83,11 +83,18 @@ fn solve(guard: &Guard, sitekey: &str, origin: &str, from: &str) -> String {
 #[test]
 fn a_host_system_runs_the_whole_flow_with_its_own_store() {
     let guard = guard();
-    let token = solve(&guard, "sk_signup", "https://www.example.org", "198.51.100.7");
+    let token = solve(
+        &guard,
+        "sk_signup",
+        "https://www.example.org",
+        "198.51.100.7",
+    );
     let ok = guard.verify(SECRET, &token, "signup", T + 3000).unwrap();
     assert_eq!(ok.hostname, "www.example.org");
     assert_eq!(
-        guard.verify(SECRET, &token, "signup", T + 3000).unwrap_err(),
+        guard
+            .verify(SECRET, &token, "signup", T + 3000)
+            .unwrap_err(),
         Reason::Used
     );
 
@@ -102,9 +109,11 @@ fn a_host_system_runs_the_whole_flow_with_its_own_store() {
 #[test]
 fn rate_and_ip_lists_live_in_the_core() {
     let guard = guard();
-    let list: String = (0..300).map(|i| format!("5.0.{}.{}\n", i / 200, i % 200)).collect();
+    let list: String = (0..300)
+        .map(|i| format!("5.0.{}.{}\n", i / 200, i % 200))
+        .collect();
     guard
-        .update_list(IpList::Tor, &[format!("{list}198.51.100.9\n")], T)
+        .update_list(IpList::Tor, &[format!("{list}5.200.0.9\n")], T)
         .unwrap();
     let from = |ip_text: &str| {
         guard.challenge(
@@ -114,13 +123,10 @@ fn rate_and_ip_lists_live_in_the_core() {
             T,
         )
     };
-    assert_eq!(from("198.51.100.9").unwrap().bits, 12, "tor raises");
+    assert_eq!(from("5.200.0.9").unwrap().bits, 12, "tor raises");
     assert_eq!(from("198.51.100.1").unwrap().bits, 10);
     assert_eq!(from("198.51.100.1").unwrap().bits, 12, "rate raises");
-    assert!(matches!(
-        from("198.51.100.1"),
-        Err(Rejection::Rate { .. })
-    ));
+    assert!(matches!(from("198.51.100.1"), Err(Rejection::Rate { .. })));
 }
 
 #[test]
@@ -138,7 +144,10 @@ fn a_switched_off_integration_never_rejects_a_visitor() {
     let ok = guard
         .verify("secret-of-the-quiet-form", "", "signup", T)
         .unwrap();
-    assert_eq!((ok.hostname.as_str(), ok.action.as_str()), ("quiet.example.org", "signup"));
+    assert_eq!(
+        (ok.hostname.as_str(), ok.action.as_str()),
+        ("quiet.example.org", "signup")
+    );
     assert!(!ok.checked);
     assert_eq!(guard.counters()["quiet"]["unchecked"], 1);
     assert_eq!(
@@ -154,8 +163,40 @@ fn a_switched_off_integration_never_rejects_a_visitor() {
 }
 
 #[test]
-fn two_integrations_cannot_share_a_secret() {
+fn a_shared_secret_does_not_open_a_switched_on_integration() {
     let integrations = settings::load(CONFIG, &[IpList::Tor]).unwrap();
-    let error = Settings::new(integrations, |_, _| Ok(SECRET.into())).unwrap_err();
-    assert!(error.contains("same secret"), "{error}");
+    let settings = Settings::new(integrations, |_, _| Ok(SECRET.into())).unwrap();
+    let key = SigningKey::new(&[7; 32]).unwrap();
+    let guard = Guard::new(key, settings, &[IpList::Tor], Box::<HostStore>::default());
+
+    // without a token nobody knows which integration is meant: checked as usual
+    assert_eq!(
+        guard.verify(SECRET, "", "signup", T).unwrap_err(),
+        Reason::BadSignature
+    );
+    let checked = solve(
+        &guard,
+        "sk_signup",
+        "https://www.example.org",
+        "198.51.100.7",
+    );
+    assert!(
+        guard
+            .verify(SECRET, &checked, "signup", T + 3000)
+            .unwrap()
+            .checked
+    );
+    // a genuine token of the switched-off integration says which one is asked for
+    let off = solve(
+        &guard,
+        "sk_quiet",
+        "https://quiet.example.org",
+        "198.51.100.7",
+    );
+    assert!(
+        !guard
+            .verify(SECRET, &off, "signup", T + 3000)
+            .unwrap()
+            .checked
+    );
 }
