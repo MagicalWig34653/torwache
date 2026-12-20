@@ -132,6 +132,7 @@ fn an_operator_manages_integrations_and_statistics_and_both_survive_a_restart() 
 
     let totals = p.totals("shop");
     assert_eq!(totals["solved"], 1);
+    assert_eq!(totals["verification"], 1);
     assert_eq!(totals["ok"], 1);
     assert_eq!(totals["unchecked"], 1);
     let challenges = totals["challenge"].as_u64().unwrap();

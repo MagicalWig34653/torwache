@@ -25,13 +25,15 @@ Den Swarm-Test kannst du auf einem lokalen Testrechner mit `tests/swarm.sh` ausf
 Er startet einen privilegierten Docker-in-Docker-Container in einem internen Netz und entfernt
 ihn am Ende wieder. Der Docker-Host selbst tritt keinem Swarm bei.
 
-### Paket aus GHCR erst nach Freigabe
+### Veröffentlichtes Paket
 
-Erst wenn Lino zugestimmt hat und das Paket veröffentlicht ist, kannst du statt des lokalen Builds
-einen veröffentlichten Tag wählen. Setze vor dem Start auf jedem Zielknoten beispielsweise
+Statt selbst zu bauen kannst du `ghcr.io/magicalwig34653/torwache` nehmen (amd64 und arm64, Tags
+`:<kurzer sha>` und `:latest`). Setze vor dem Start auf jedem Zielknoten beispielsweise
 `export TORWACHE_IMAGE=ghcr.io/magicalwig34653/torwache:latest` und lade ihn mit
-`docker pull "$TORWACHE_IMAGE"`. Für reproduzierbare Updates einen festen Versionsstand verwenden.
-Bei einem privaten Paket brauchst du vorher Leserechte und `docker login ghcr.io`.
+`docker pull "$TORWACHE_IMAGE"`. Für reproduzierbare Updates den Tag mit dem kurzen sha verwenden.
+
+Eine neue Version veröffentlichen: `gh workflow run publish.yml --ref main`. Der Lauf baut je
+Architektur, prüft mit `tests/container.sh` und schiebt genau die geprüften Images als ein Paket hoch.
 
 ## Betriebsverzeichnis und eigene Schlüssel
 

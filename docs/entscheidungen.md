@@ -153,3 +153,6 @@ Grund: Ein Token reicht bis zur PWA mit Passkey (eigenes Konzept); Merge Patch b
 Entscheidung: Der Kern zählt im Speicher je Einbindung, Name und Stunde; der Dienst schreibt alle 10 Sekunden, beim Abfragen und beim Beenden. Nach Stunden 14 Tage, nach Tagen 396 Tage. Zahlen gelöschter Einbindungen bleiben bis zum Ablauf.
 Grund: KONZEPT.md Abschnitt 15; ein Schreibzugriff je Aufgabe wäre unnötig. Bei einem harten Abbruch fehlen höchstens zehn Sekunden Zahlen, nie verbrauchte Tokens.
 
+## 2026-12-20: Paket nach GHCR nur auf Knopfdruck
+Entscheidung: Lino hat das öffentliche Paket `ghcr.io/magicalwig34653/torwache` freigegeben (amd64 und arm64, `:<kurzer sha>` und `:latest`). `publish.yml` wird von Hand auf `main` gestartet, baut und prüft je Architektur und schiebt genau diese Images als ein Manifest hoch; kein Push bei jedem Merge. Das Startbeispiel bleibt beim lokalen Tag `torwache:local`.
+Grund: Der Mac baut kein amd64, die CI beide nativ samt Smoke. `:latest` soll sich nicht unbemerkt ändern.
