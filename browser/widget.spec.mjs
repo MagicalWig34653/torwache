@@ -155,6 +155,8 @@ test("explicit execution, reset, callbacks and time after sleep", async ({page})
   await page.clock.setFixedTime(new Date(opened));
   await page.goto(host.url + "/explicit");
   await expect(page.locator(field)).toHaveCount(0);
+  const challenges = [];
+  page.on("request", r => { if (r.url().endsWith("/challenge")) challenges.push(r); });
   const id = await page.evaluate(sitekey => {
     window.calls = [];
     return turnstile.render(".cf-turnstile", {
@@ -174,6 +176,7 @@ test("explicit execution, reset, callbacks and time after sleep", async ({page})
   await expect(token).toHaveValue(/.+/);
   const first = await token.inputValue();
   expect(await page.evaluate(() => calls)).toEqual([first]);
+  expect(challenges).toHaveLength(1);
   await page.clock.setFixedTime(new Date(opened + 241000));
   await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
   await expect(token).toHaveValue("");

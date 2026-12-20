@@ -146,6 +146,9 @@
       }, 1000);
       let result;
       try {
+        // A synchronous reset or removal can cancel this attempt before it hits the network.
+        await Promise.resolve();
+        if (controller.signal.aborted) return;
         result = await solve(sitekey, action, controller.signal);
       } catch {
         // A reset invalidates this entire attempt, including a late failure.
