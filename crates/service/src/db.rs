@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt::Display;
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -211,6 +212,13 @@ impl Db {
         initial: impl FnOnce() -> Result<Vec<(String, Value)>, String>,
     ) -> Result<Self, String> {
         let fail = |e: &dyn Display| format!("database {}: {e}", path.display());
+        // the file holds settings and paths of secrets: for the owner only, WAL files follow it
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .mode(0o600)
+            .open(path)
+            .map_err(|e| fail(&e))?;
         let mut connection = Connection::open(path).map_err(|e| fail(&e))?;
         let version: i64 = connection
             .busy_timeout(Duration::from_secs(2))

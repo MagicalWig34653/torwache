@@ -106,3 +106,19 @@ fn numbers_are_kept_14_days_by_hour_and_13_months_by_day() {
     assert_eq!(sums(Resolution::Day, day + 395 * DAY), [(day, 7)]);
     assert_eq!(sums(Resolution::Day, day + 398 * DAY), []);
 }
+
+#[test]
+fn the_database_is_readable_only_by_its_owner() {
+    use std::os::unix::fs::PermissionsExt;
+    let e = Env::new(CONFIG);
+    // open, so that the WAL files exist
+    let db = open(&e, 10, T);
+    assert_eq!(take(&db, "a", T + 1, T + 3000), Ok(()));
+    for name in ["torwache.db", "torwache.db-wal"] {
+        let mode = std::fs::metadata(e.path(name))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o077, 0, "{name}: {mode:o}");
+    }
+}

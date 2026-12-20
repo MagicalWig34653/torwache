@@ -62,6 +62,10 @@ in die Datenbank übernommen. Setze darum vorher `hosts` auf den eigenen Website
 Pfad; im [Widget](../README.md) steht derselbe öffentliche `sitekey`. Für den ersten Test kann die Datei
 unverändert bleiben.
 
+Nach dem ersten Start ist die Datei wirkungslos: Änderungen darin ändern nichts. Einbindungen ändern
+sich nur über die Verwaltungs-API oder MCP. Nimm die Datei dann aus dem Stack (`configs` und den
+Eintrag unter dem Dienst streichen). Liegt sie noch da, warnt der Dienst bei jedem Start.
+
 ## Compose
 
 Compose kann auf die Versionsangabe und die Swarm-Einstellungen hinweisen. Die Version
