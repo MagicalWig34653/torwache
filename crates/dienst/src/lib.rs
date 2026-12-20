@@ -77,9 +77,9 @@ fn list_counters(list: IpListe) -> [&'static str; 3] {
             "spamhaus_drop_solve_hit",
         ],
         IpListe::Rechenzentren => [
-            "datacenter_hit",
-            "datacenter_raised",
-            "datacenter_solve_hit",
+            "rechenzentren_hit",
+            "rechenzentren_raised",
+            "rechenzentren_solve_hit",
         ],
     }
 }
@@ -160,8 +160,8 @@ fn erlaubt(e: &Einbindung, host: &str) -> bool {
     e.hosts.wert.iter().any(|h| h.eq_ignore_ascii_case(host))
 }
 
-/// Die Ausnahmeliste nimmt von Rate und weichen Signalen aus.
-fn ausgenommen(e: &Einbindung, ip: IpAddr) -> bool {
+/// The exception list exempts from the rate limit and from soft signals.
+fn is_exempt(e: &Einbindung, ip: IpAddr) -> bool {
     e.ausnahme_ips.wert.iter().any(|netz| netz.enthaelt(ip))
 }
 
@@ -324,11 +324,11 @@ impl Dienst {
 
         // soft signals do not add up: the largest surcharge applies
         let mut zuschlag = 0;
-        if !ausgenommen(e, ip) {
+        if !is_exempt(e, ip) {
             if anfrage.automation && e.automation.modus.wert != Modus::Aus {
-                self.zaehle(name, "automation_treffer");
+                self.zaehle(name, "automation_hit");
                 if e.automation.modus.wert == Modus::Erschweren {
-                    self.zaehle(name, "automation_erschwert");
+                    self.zaehle(name, "automation_raised");
                     zuschlag = e.automation.zuschlag_bits.wert;
                 }
             }
@@ -348,7 +348,7 @@ impl Dienst {
                         Ablehnung::Rate { retry_after_s }
                     })?;
                 if anzahl >= e.erschweren_ab.wert {
-                    self.zaehle(name, "rate_erschwert");
+                    self.zaehle(name, "rate_raised");
                     zuschlag += RATE_ZUSCHLAG_BITS;
                 }
             }
@@ -399,7 +399,7 @@ impl Dienst {
             .and_then(|s| konfig.secrets.get(&s))
             .and_then(|(name, _)| konfig.einbindungen.get_key_value(name));
         if let Some((name, e)) = integration
-            && !ausgenommen(e, ip)
+            && !is_exempt(e, ip)
         {
             for (list, _) in self.list_hits(e, ip, jetzt_ms) {
                 self.zaehle(name, list_counters(list)[2]);

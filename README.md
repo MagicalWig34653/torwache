@@ -29,14 +29,14 @@ etwas falsch, gilt die letzte gute Fassung weiter und der Grund steht im Log. `S
 | `TORWACHE_LIST_DIR` | `/var/lib/torwache/lists` | geladene IP-Listen, auf ein Volume |
 | `TORWACHE_LIST_TOR` | Tor Project | Adressen der Liste, mit Komma getrennt, oder `off` |
 | `TORWACHE_LIST_SPAMHAUS_DROP` | Spamhaus DROP und DROPv6 | ebenso |
-| `TORWACHE_LIST_DATACENTER` | X4BNet `output/datacenter` | ebenso |
+| `TORWACHE_LIST_RECHENZENTREN` | X4BNet `output/datacenter` | ebenso |
 
 | Aufruf | Anfrage (JSON) | Antwort |
 |---|---|---|
 | `POST /v1/challenge` (Browser) | `sitekey`, `action`, `automation` | `challenge`, `bits` |
 | `POST /v1/solve` (Browser) | `challenge`, `nonce` | `token` |
 | `POST /v1/verify` (Server) | `secret`, `token`, `action` | `success`, `hostname`, `action`, `issued_at` oder `reason` |
-| `GET /healthz` | | je Einbindung `ok` oder `abweichend`; unter `ip_lists` je Liste Stand, Alter, Einträge |
+| `GET /healthz` | | je Einbindung `ok` oder `abweichend`; unter `ip_listen` je Liste Stand, Alter, Einträge |
 
 ## IP-Listen
 
@@ -55,9 +55,9 @@ Eigene Adressen (z. B. das Büro) stehen in `ausnahme_ips`; für sie zählt kein
 mit `off` nicht geladen, darf die Datei sie nicht einschalten.
 
 Die Zahlen stehen unter `GET /zaehler`, je Einbindung: `tor_hit` (Aufgaben von der Liste), `tor_raised` (davon
-erschwert), `tor_solve_hit` (Lösungen von der Liste), ebenso für `spamhaus_drop` und `datacenter` (so heißt in den
-Zahlen und in `healthz` die Liste, die in der Konfigurationsdatei `rechenzentren` heißt). Sie enthalten keine
-IP-Adressen und beginnen nach einem Neustart bei null. Quellen und Bedingungen: [NOTICE](NOTICE).
+erschwert), `tor_solve_hit` (Lösungen von der Liste), ebenso für `spamhaus_drop` und `rechenzentren`. Sie enthalten keine
+IP-Adressen und beginnen nach einem Neustart bei null. Spamhaus DROP: © The Spamhaus Project SLU;
+die ©-Zeile mit Datum bleibt in der abgelegten Datei. Weitere Quellen und Bedingungen: [NOTICE](NOTICE).
 
 - [Konzept](KONZEPT.md)
 - [Konzept als PDF](KONZEPT.pdf)

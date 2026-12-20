@@ -27,9 +27,9 @@ const RESERVED_V4: &[(&str, u8)] = &[
     ("203.0.113.0", 24),
     ("224.0.0.0", 3),
 ];
-/// IPv6: only global unicast is public, minus the documentation ranges.
+/// IPv6: only global unicast is public, minus protocol assignments and documentation ranges.
 const GLOBAL_V6: (&str, u8) = ("2000::", 3);
-const RESERVED_V6: &[(&str, u8)] = &[("2001:db8::", 32), ("3fff::", 20)];
+const RESERVED_V6: &[(&str, u8)] = &[("2001::", 23), ("2001:db8::", 32), ("3fff::", 20)];
 
 /// Why a list was not taken over. Lines are counted over all files of the list.
 #[derive(Debug, Clone, PartialEq, Eq)]
