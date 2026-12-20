@@ -6,6 +6,7 @@
   const api = new URL(script.dataset.apiBase || "/v1/", source);
   if (!api.pathname.endsWith("/")) api.pathname += "/";
   const widgets = new Map();
+  let created = 0;
   const refreshAfter = 240000;
   const delays = [2000, 5000, 15000];
 
@@ -86,7 +87,7 @@
     const action = option("action") || "default";
     const manual = option("execution") === "execute";
     const form = element.closest("form");
-    const id = "turnstile-" + widgets.size;
+    const id = "turnstile-" + created++;
     const field = document.createElement("input");
     field.type = "hidden";
     field.name = "cf-turnstile-response";
@@ -182,15 +183,36 @@
       else resume();
     }
 
-    widgets.set(id, { element, execute, reset });
+    function guard(event) {
+      interact();
+      if (!field.value && !manual) event.preventDefault();
+    }
+
+    function remove() {
+      active?.abort();
+      active = null;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("pageshow", resume);
+      if (form) {
+        for (const event of ["focusin", "input", "pointerdown"]) form.removeEventListener(event, interact);
+        form.removeEventListener("submit", guard, true);
+      }
+      field.remove();
+      status.remove();
+      widgets.delete(id);
+    }
+
+    widgets.set(id, {
+      element, execute, reset, remove,
+      response: () => field.value,
+      expired: () => expires > 0 && Date.now() >= expires,
+    });
     document.addEventListener("visibilitychange", resume);
     window.addEventListener("pageshow", resume);
     if (form) {
       for (const event of ["focusin", "input", "pointerdown"]) form.addEventListener(event, interact);
-      form.addEventListener("submit", event => {
-        interact();
-        if (!field.value && !manual) event.preventDefault();
-      }, true);
+      form.addEventListener("submit", guard, true);
     }
     if (!manual && (!implicit || !form || form.contains(document.activeElement))) execute();
     return id;
@@ -207,6 +229,9 @@
     render,
     execute: target => find(target)?.execute(),
     reset: target => find(target)?.reset(),
+    remove: target => find(target)?.remove(),
+    getResponse: target => find(target)?.response(),
+    isExpired: target => find(target)?.expired(),
   };
 
   function init() {
