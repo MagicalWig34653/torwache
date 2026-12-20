@@ -82,6 +82,17 @@ pow = { bits = 10 }
       } catch {
         res.writeHead(503).end();
       }
+    } else if (req.url === "/three") {
+      // Three forms on one page and a loader that inserts the script on demand, as on a practice website.
+      const form = n => `<form><label for="m${n}">Nachricht ${n}</label><textarea id="m${n}"></textarea><div id="w${n}"></div></form>`;
+      res.writeHead(200, {"Content-Type":"text/html; charset=utf-8"}).end(`<!doctype html><html lang="de"><title>Drei Formulare</title>
+${form(1)}${form(2)}${form(3)}<script>window.load = () => new Promise(done => {
+  const s = document.createElement("script");
+  s.src = "${api}/turnstile/v0/api.js?render=explicit";
+  s.async = true;
+  s.addEventListener("load", () => done(!!window.turnstile));
+  document.head.append(s);
+});</script>`);
     } else if (req.url === "/" || req.url === "/explicit" || req.url === "/vector") {
       const source = api + "/turnstile/v0/api.js" + (req.url === "/explicit" ? "?render=explicit" : "");
       res.writeHead(200, {"Content-Type":"text/html; charset=utf-8"});

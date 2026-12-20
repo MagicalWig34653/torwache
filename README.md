@@ -116,7 +116,10 @@ Für einen neuen Einbau dieses Element ins Formular setzen und die Funktionen de
   Mit `execution: "execute"` beginnt die Prüfung erst bei `turnstile.execute(id)`.
   Weitere Optionen: `"expired-callback"` und `"error-callback"`. Nach abgelehntem Versand `turnstile.reset(id)`
   aufrufen. Das leert das Feld und bricht laufende Arbeit ab. Manuelle Widgets warten wieder auf `execute`.
-  Statt der ID gehen Selektor, Element oder für das erste Widget kein Argument.
+  `turnstile.getResponse(id)` liefert das Token, `turnstile.isExpired(id)` ob es abgelaufen ist, `turnstile.remove(id)`
+  nimmt das Widget samt Feld wieder heraus (etwa beim Schließen eines Formulars).
+  Statt der ID gehen Selektor, Element oder für das erste Widget kein Argument. Mehrere Formulare auf einer Seite
+  teilen sich ein Skript; es darf auch erst bei Bedarf eingefügt werden.
 - HTTPS (lokal auch Loopback) verwenden. In der Content Security Policy den Skripthost unter `script-src`,
   den API-Host unter `connect-src` und `blob:` unter `worker-src` erlauben. Die Website muss in `hosts` stehen.
   Ein Gastsystem kann `verification::WIDGET` als `text/javascript` unter eigener Adresse ausliefern.
