@@ -19,7 +19,6 @@ fn config() -> String {
 
 fn env() -> Env {
     let e = Env::new(&config());
-    e.write("admin_token", &format!("{ADMIN_TOKEN}\n"));
     e.write("shop_secret", SECRET_SHOP);
     e
 }
@@ -342,6 +341,7 @@ fn an_agent_does_the_same_over_mcp() {
 #[test]
 fn without_an_admin_token_the_management_is_off() {
     let e = Env::new(&config());
+    std::fs::remove_file(e.path("admin_token")).unwrap();
     let mut p = Program::start(&e, "");
     assert_eq!(p.management, None);
     assert!(

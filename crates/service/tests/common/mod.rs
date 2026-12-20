@@ -7,6 +7,8 @@ pub mod program;
 use std::net::IpAddr;
 use std::path::PathBuf;
 
+use service::db::Resolution;
+use service::manage::StatisticsQuery;
 use service::{Issued, Paths, Rejection, Request, Service};
 use verification::leading_zero_bits;
 use verification::settings::IpList;
@@ -58,6 +60,7 @@ impl Env {
         e.write("contact_secret", &format!("{SECRET_CONTACT}\n"));
         e.write("partner_secret", SECRET_PARTNER);
         e.write("key", &"k".repeat(32));
+        e.write("admin_token", &format!("{}\n", program::ADMIN_TOKEN));
         e.write_config(config);
         e
     }
@@ -79,26 +82,41 @@ impl Env {
         Paths {
             config: self.path("torwache.toml"),
             key: self.path("key"),
-            used: self.path("used"),
+            db: self.path("torwache.db"),
             lists: self.path("lists"),
         }
     }
 
-    /// A service that has run before: the used file is there.
+    /// A service that has run before: the database is there.
     pub fn service(&self) -> Service {
-        if !self.path("used").exists() {
-            self.write("used", "torwache-used 1 0\n");
-        }
-        Service::start(self.paths(), &[], T).unwrap()
+        self.service_that_loads(&[], T)
     }
 
     /// A service that loads all three IP lists; none has content until it is updated.
     pub fn service_with_lists(&self, now: u64) -> Service {
-        if !self.path("used").exists() {
-            self.write("used", "torwache-used 1 0\n");
-        }
-        Service::start(self.paths(), ALL_LISTS, now).unwrap()
+        self.service_that_loads(ALL_LISTS, now)
     }
+
+    fn service_that_loads(&self, lists: &[IpList], now: u64) -> Service {
+        if !self.path("torwache.db").exists() {
+            Service::start(self.paths(), lists, 0).unwrap();
+        }
+        Service::start(self.paths(), lists, now).unwrap()
+    }
+}
+
+/// How often something was counted for an integration, as the statistics show it.
+pub fn counted(s: &Service, integration: &str, name: &str) -> u64 {
+    let query = StatisticsQuery {
+        from: Some(0),
+        to: Some(u64::MAX / 2),
+        resolution: Some(Resolution::Day),
+        integration: None,
+    };
+    let all = s.statistics(&query, T).unwrap();
+    all["integrations"][integration]["totals"][name]
+        .as_u64()
+        .unwrap_or(0)
 }
 
 pub fn ip(text: &str) -> IpAddr {

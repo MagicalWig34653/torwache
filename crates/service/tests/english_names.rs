@@ -1,6 +1,9 @@
-//! The configuration and the commands use English names only.
+//! The configuration, the API and the database use English names only.
 
-use std::process::Command;
+mod common;
+
+use common::*;
+use service::Service;
 
 const CONFIG: &str = r#"
 [defaults]
@@ -12,35 +15,24 @@ ip_lists     = { tor = "count", spamhaus_drop = "count", datacenter = "count" }
 
 [integration.contact]
 sitekey     = "sk_contact_0001"
-secret_file = "{dir}/secret"
+secret_file = "{dir}/contact_secret"
 hosts       = ["www.example.org"]
 exempt_ips  = ["192.0.2.0/24"]
 "#;
 
 #[test]
-fn check_accepts_english_names_and_rejects_the_old_ones() {
-    let dir = tempfile::tempdir().unwrap();
-    std::fs::write(dir.path().join("secret"), "0123456789abcdef").unwrap();
-    let file = dir.path().join("torwache.toml");
-    let check = |config: &str| {
-        std::fs::write(&file, config.replace("{dir}", dir.path().to_str().unwrap())).unwrap();
-        Command::new(env!("CARGO_BIN_EXE_torwache"))
-            .args(["check", file.to_str().unwrap()])
-            .output()
-            .unwrap()
+fn the_import_accepts_english_names_and_rejects_the_old_ones() {
+    let start = |config: &str| {
+        let e = Env::new(config);
+        Service::start(e.paths(), ALL_LISTS, T).map(|_| ())
     };
-    let out = check(CONFIG);
-    assert!(
-        out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
+    assert_eq!(start(CONFIG), Ok(()));
     for (new, old) in [
         ("[defaults]", "[standard]"),
         ("datacenter =", "rechenzentren ="),
         ("ip_lists ", "ip_listen "),
         ("secret_file", "secret_datei"),
     ] {
-        assert!(!check(&CONFIG.replace(new, old)).status.success(), "{old}");
+        assert!(start(&CONFIG.replace(new, old)).is_err(), "{old}");
     }
 }

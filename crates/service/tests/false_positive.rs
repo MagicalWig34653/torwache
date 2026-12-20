@@ -21,7 +21,7 @@ hosts = ["www.example.org"]
 "#;
 
 /// 20 visitors behind one IP, forms open for 15 minutes: renewal after 4 minutes, submission at
-/// any time (also shortly before expiry), reloads in between. Once without a restart (the rate
+/// any time (also shortly before expiry), changes in between. Once without a restart (the rate
 /// counts over the whole time), once with restarts between solving and submitting.
 fn run(place: &str, toml: &str) {
     visitors_behind_one_ip(place, toml, false);
@@ -43,7 +43,7 @@ fn visitors_behind_one_ip(place: &str, toml: &str, restarts: bool) {
         let paths = Paths {
             config: path("torwache.toml"),
             key: path("key"),
-            used: path("used"),
+            db: path("torwache.db"),
             lists: path("lists"),
         };
         Service::start(paths, ALL_LISTS, now).unwrap()
@@ -57,6 +57,7 @@ fn visitors_behind_one_ip(place: &str, toml: &str, restarts: bool) {
             .flat_map(|v| (0..4u64).map(move |n| (T + v * 1000 + n * 240_000, v)))
             .collect();
         plan.sort_unstable();
+        let _ = std::fs::remove_file(path("torwache.db"));
         let mut s = start(T);
         for list in ALL_LISTS {
             s.update_list(*list, &[list_of(20_000, &[VISITOR])], T)
@@ -83,7 +84,8 @@ fn visitors_behind_one_ip(place: &str, toml: &str, restarts: bool) {
                 s = start(now + 6000);
             }
             if number % 13 == 3 {
-                s.reload().unwrap();
+                // a change that changes nothing: settings and secrets are read again
+                s.set_defaults(&serde_json::json!({}), false).unwrap();
             }
             // up to 299 s after issuing
             let submit = now + 5000 + 1000 + (visitor * 15_700) % 298_001;

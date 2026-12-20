@@ -1,4 +1,4 @@
-//! The guard of one instance: settings, challenges, solutions, tokens, rate, IP lists, counters.
+//! The guard of one instance: settings, challenges, solutions, tokens, rate, IP lists, counts.
 //! The service and a host system run the same code; the caller supplies the clock (milliseconds
 //! since 1970) and the store.
 
@@ -10,14 +10,16 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard};
 use crate::ip_list::{ListError, Loaded};
 use crate::rate::Rates;
 use crate::settings::{Integration, IpList, Mode, Signal};
-use crate::{ChallengeSpec, Confirmation, Reason, SigningKey, Store};
+use crate::{ChallengeSpec, Confirmation, Count, Reason, SigningKey, Store};
 
 /// Additional bits from `raise_at` on.
 const RATE_EXTRA_BITS: u8 = 2;
 /// All surcharges together.
 const MAX_EXTRA_BITS: u8 = 6;
-const SECRET_MIN: usize = 16;
+/// A shorter secret of an operator's server is refused.
+pub const SECRET_MIN: usize = 16;
 const ACTION_MAX: usize = 64;
+const HOUR_MS: u64 = 3_600_000;
 
 pub struct Request<'a> {
     pub sitekey: &'a str,
@@ -41,8 +43,8 @@ pub enum Rejection {
     Rate { retry_after_s: u64 },
 }
 
-/// Per integration and name of the counter.
-pub type Counters = BTreeMap<String, BTreeMap<&'static str, u64>>;
+/// Counted but not yet handed to the store: per integration, name and start of the hour.
+type Pending = BTreeMap<(String, &'static str, u64), u64>;
 
 /// State of one IP list.
 pub struct ListStatus {
@@ -149,7 +151,7 @@ pub struct Guard {
     loaded: Vec<IpList>,
     settings: RwLock<Arc<Settings>>,
     rates: Mutex<Rates>,
-    counters: Mutex<Counters>,
+    pending: Mutex<Pending>,
     lists: RwLock<Vec<(IpList, Loaded)>>,
 }
 
@@ -166,7 +168,7 @@ impl Guard {
             loaded: loaded.to_vec(),
             settings: RwLock::new(Arc::new(settings)),
             rates: Mutex::default(),
-            counters: Mutex::default(),
+            pending: Mutex::default(),
             lists: RwLock::default(),
         }
     }
@@ -259,12 +261,34 @@ impl Guard {
             .collect()
     }
 
-    fn count(&self, integration: &str, what: &'static str) {
-        let mut all = lock(&self.counters);
-        *all.entry(integration.to_string())
-            .or_default()
-            .entry(what)
-            .or_default() += 1;
+    fn count(&self, integration: &str, what: &'static str, now_ms: u64) {
+        let hour_ms = now_ms - now_ms % HOUR_MS;
+        let key = (integration.to_string(), what, hour_ms);
+        *lock(&self.pending).entry(key).or_default() += 1;
+    }
+
+    /// Hands what was counted since the last time to the store. If the store fails, it is kept
+    /// for the next attempt.
+    pub fn flush(&self) -> Result<(), String> {
+        let pending = std::mem::take(&mut *lock(&self.pending));
+        if pending.is_empty() {
+            return Ok(());
+        }
+        let counts: Vec<Count> = pending
+            .iter()
+            .map(|((integration, name, hour_ms), &count)| Count {
+                integration: integration.clone(),
+                name,
+                hour_ms: *hour_ms,
+                count,
+            })
+            .collect();
+        self.store.add(&counts).inspect_err(|_| {
+            let mut now_pending = lock(&self.pending);
+            for (key, count) in pending {
+                *now_pending.entry(key).or_default() += count;
+            }
+        })
     }
 
     /// Additional bits for this visitor, or the rejection by the rate.
@@ -279,17 +303,17 @@ impl Guard {
         // soft signals do not add up: the largest surcharge applies
         let mut extra = 0;
         if automation && i.automation.mode.value != Mode::Off {
-            self.count(name, "automation_hit");
+            self.count(name, "automation_hit", now_ms);
             if i.automation.mode.value == Mode::Raise {
-                self.count(name, "automation_raised");
+                self.count(name, "automation_raised", now_ms);
                 extra = i.automation.extra_bits.value;
             }
         }
         for (list, signal) in self.list_hits(i, ip, now_ms) {
             let [hit, raised, _] = list_counters(list);
-            self.count(name, hit);
+            self.count(name, hit, now_ms);
             if signal.mode.value == Mode::Raise {
-                self.count(name, raised);
+                self.count(name, raised, now_ms);
                 extra = extra.max(signal.extra_bits.value);
             }
         }
@@ -297,11 +321,11 @@ impl Guard {
             let number = lock(&self.rates)
                 .count(name, ip, i.window_s.value, i.reject_at.value, now_ms)
                 .map_err(|retry_after_s| {
-                    self.count(name, "rate_limited");
+                    self.count(name, "rate_limited", now_ms);
                     Rejection::Rate { retry_after_s }
                 })?;
             if number >= i.raise_at.value {
-                self.count(name, "rate_raised");
+                self.count(name, "rate_raised", now_ms);
                 extra += RATE_EXTRA_BITS;
             }
         }
@@ -319,10 +343,10 @@ impl Guard {
         let (name, i) = settings
             .by_sitekey(request.sitekey)
             .ok_or(Rejection::UnknownSitekey)?;
-        let host = origin
-            .and_then(origin_host)
-            .filter(|host| allows(i, host))
-            .ok_or(Rejection::BadOrigin)?;
+        let Some(host) = origin.and_then(origin_host).filter(|host| allows(i, host)) else {
+            self.count(name, "bad_origin", now_ms);
+            return Err(Rejection::BadOrigin);
+        };
         if request.action.is_empty() || request.action.len() > ACTION_MAX {
             return Err(Rejection::BadRequest);
         }
@@ -348,7 +372,7 @@ impl Guard {
         };
         let mut random = [0; 16];
         getrandom::fill(&mut random).expect("system randomness");
-        self.count(name, "challenge");
+        self.count(name, "challenge", now_ms);
         Ok(Issued {
             challenge: self.key.challenge(&spec, random, now_ms),
             bits: spec.bits,
@@ -370,16 +394,14 @@ impl Guard {
             .sitekey_of(challenge)
             .and_then(|s| settings.by_sitekey(&s));
         let token = result.inspect_err(|reason| {
-            self.count(
-                integration.map_or("-", |(name, _)| name.as_str()),
-                reason.code(),
-            );
+            let name = integration.map_or("-", |(name, _)| name.as_str());
+            self.count(name, reason.code(), now_ms);
         })?;
         if let Some((name, i)) = integration {
-            self.count(name, "solved");
+            self.count(name, "solved", now_ms);
             if i.active.value && !is_exempt(i, ip) {
                 for (list, _) in self.list_hits(i, ip, now_ms) {
-                    self.count(name, list_counters(list)[2]);
+                    self.count(name, list_counters(list)[2], now_ms);
                 }
             }
         }
@@ -415,7 +437,7 @@ impl Guard {
         }
         asked.sort_by_key(|(name, ..)| *name);
         let (name, i, signed) = asked.into_iter().next()?;
-        self.count(name, "unchecked");
+        self.count(name, "unchecked", now_ms);
         let (hostname, signed_action) = match signed {
             Some(signed) => signed,
             None => (i.hosts.value.first()?.clone(), "default".into()),
@@ -458,7 +480,7 @@ impl Guard {
             now_ms,
         );
         let what = result.as_ref().map_or_else(|r| r.code(), |_| "ok");
-        self.count(*name.borrow(), what);
+        self.count(*name.borrow(), what, now_ms);
         result
     }
 
@@ -507,10 +529,6 @@ impl Guard {
                 ))
             })
             .collect()
-    }
-
-    pub fn counters(&self) -> Counters {
-        lock(&self.counters).clone()
     }
 
     /// Forgets expired rate windows and with them the IPs in them.

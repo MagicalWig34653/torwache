@@ -40,14 +40,6 @@ fn bits(s: &Service, from: &str, now: u64) -> u8 {
     contact(s, from, false, now).unwrap().bits
 }
 
-fn count(s: &Service, integration: &str, what: &str) -> u64 {
-    s.counters()
-        .get(integration)
-        .and_then(|c| c.get(what))
-        .copied()
-        .unwrap_or(0)
-}
-
 #[test]
 fn hits_count_by_default_and_raise_only_where_set() {
     let e = Env::new(CONFIG_LISTS);
@@ -60,11 +52,15 @@ fn hits_count_by_default_and_raise_only_where_set() {
     assert_eq!(bits(&s, "9.9.9.9", T), 10);
     assert_eq!(bits(&s, "1.1.1.1", T), 10);
 
-    assert_eq!(count(&s, "contact", "tor_hit"), 1);
-    assert_eq!(count(&s, "contact", "tor_raised"), 1);
-    assert_eq!(count(&s, "partner", "tor_hit"), 0, "off means not counted");
-    assert_eq!(count(&s, "contact", "spamhaus_drop_hit"), 1);
-    assert_eq!(count(&s, "contact", "spamhaus_drop_raised"), 0);
+    assert_eq!(counted(&s, "contact", "tor_hit"), 1);
+    assert_eq!(counted(&s, "contact", "tor_raised"), 1);
+    assert_eq!(
+        counted(&s, "partner", "tor_hit"),
+        0,
+        "off means not counted"
+    );
+    assert_eq!(counted(&s, "contact", "spamhaus_drop_hit"), 1);
+    assert_eq!(counted(&s, "contact", "spamhaus_drop_raised"), 0);
 }
 
 #[test]
@@ -89,8 +85,8 @@ fn several_hits_do_not_add_up_and_nothing_is_ever_rejected() {
         .solve(&c.challenge, nonce, ip(TOR_EXIT), T + 2000)
         .unwrap();
     s.verify(SECRET_CONTACT, &t, "contact", T + 3000).unwrap();
-    assert_eq!(count(&s, "contact", "datacenter_hit"), 1);
-    assert_eq!(count(&s, "contact", "datacenter_solve_hit"), 1);
+    assert_eq!(counted(&s, "contact", "datacenter_hit"), 1);
+    assert_eq!(counted(&s, "contact", "datacenter_solve_hit"), 1);
 }
 
 #[test]
@@ -110,8 +106,8 @@ fn own_addresses_are_exempt() {
         T + 2000,
     )
     .unwrap();
-    assert_eq!(count(&s, "contact", "tor_hit"), 0);
-    assert_eq!(count(&s, "contact", "tor_solve_hit"), 0);
+    assert_eq!(counted(&s, "contact", "tor_hit"), 0);
+    assert_eq!(counted(&s, "contact", "tor_solve_hit"), 0);
 }
 
 #[test]
