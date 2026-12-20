@@ -171,3 +171,6 @@ Torwache zählt „angenommen“ und „abgewiesen“ mit Grund; der Angriffs-Ei
 abgewiesenen Prüfungen daraus, sobald das Formular-Backend Torwache nutzt, und zählt sie nicht selbst. Verweis in
 KONZEPT.md Abschnitt 15, „Statistik“.
 
+## 2026-12-20: Betriebsdateien aus main und Hostwechsel nach dem Start
+Entscheidung: Ein Export speist Tests und Branch `deploy`. Der Workflow hängt bei geändertem Inhalt einen Commit an den bisherigen Stand an. `set-host.sh` ruft für die Beispielwebsite die vorhandene MCP-Verwaltung im Container auf.
+Grund: Server können per Fast-Forward aktualisieren. Die Startdatei wird nur einmal importiert und Swarm erlaubt keine nachträgliche Änderung einer Config.
