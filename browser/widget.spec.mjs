@@ -112,7 +112,9 @@ test("early native submit explains the next step and sends only on confirmation"
 });
 
 test("a hidden form starts on opening and renews only after use", async ({page}) => {
-  await page.clock.install();
+  // Only move the wall clock. The real server measures the minimum solve time.
+  const opened = Date.now();
+  await page.clock.setFixedTime(new Date(opened));
   await page.goto(host.url + "/explicit");
   await page.evaluate(sitekey => {
     document.querySelector("form").hidden = true;
@@ -123,14 +125,14 @@ test("a hidden form starts on opening and renews only after use", async ({page})
   await expect(token).toHaveValue(/.+/);
   const challenges = [];
   page.on("request", r => { if (r.url().endsWith("/challenge")) challenges.push(r); });
-  await page.clock.fastForward(241000);
-  await expect(token).toHaveValue("");
+  await page.clock.setFixedTime(new Date(opened + 241000));
   await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
-  await page.waitForTimeout(150);
+  await expect(token).toHaveValue("");
   expect(challenges).toHaveLength(0);
   await fill(page);
   await expect(token).toHaveValue(/.+/);
-  await page.clock.fastForward(241000);
+  await page.clock.setFixedTime(new Date(opened + 482000));
+  await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
   await expect(token).toHaveValue("");
   await expect(token).toHaveValue(/.+/);
   expect(challenges).toHaveLength(2);
