@@ -377,7 +377,7 @@ Beobachtungen für nötig; so viele haben wir nicht. Darum blockiert kein Wahrsc
 Viele Websites nutzen nur wenige Teile von Turnstile. Die Schicht bietet genau diese:
 
 - Skript `/turnstile/v0/api.js` (auch mit `?render=explicit`),
-- `turnstile.render()` mit `sitekey`, `execution: 'execute'`, `callback`, `error-callback`, `expired-callback`; dazu `execute()` und `reset()`,
+- `turnstile.render()` mit `sitekey`, `execution: 'execute'`, `callback`, `error-callback`, `expired-callback`; dazu `execute()`, `reset()`, `remove()`, `getResponse()` und `isExpired()`,
 - die Attribute `data-sitekey`, `data-action`, `data-callback` und das versteckte Feld `cf-turnstile-response`,
 - `/turnstile/v0/siteverify` (Eingabe `secret`, `response`; Antwort `success`, `error-codes`, `hostname`, `action`).
 
