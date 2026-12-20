@@ -36,6 +36,12 @@ fn an_operator_manages_integrations_and_statistics_and_both_survive_a_restart() 
         "{:?}",
         p.seen
     );
+    // the first start takes the file over: nothing to warn about
+    assert!(
+        !p.seen.iter().any(|l| l.contains("not read")),
+        "{:?}",
+        p.seen
+    );
 
     // only with the admin token
     let management = p.management.unwrap();
@@ -157,6 +163,14 @@ fn an_operator_manages_integrations_and_statistics_and_both_survive_a_restart() 
     p.stop();
     e.write_config("this is not read again");
     p = Program::start(&e, "");
+    // a file that is still there is ignored, and the operator is told so on every start
+    let warning = p.seen.iter().find(|l| l.contains("not read")).unwrap();
+    assert!(warning.starts_with("warning: "), "{warning}");
+    assert!(
+        warning.contains(&e.path("torwache.toml").display().to_string()),
+        "{warning}"
+    );
+    assert!(warning.contains("management API or MCP"), "{warning}");
     assert_eq!(p.totals("shop"), totals);
     assert_eq!(p.verify(&spent).json()["reason"], "used");
     assert_eq!(bits(&p), 12);
@@ -416,4 +430,58 @@ fn a_missing_secret_does_not_lock_the_operator_out() {
     assert_eq!(a.json()["success"], false);
     assert_eq!(p.admin("DELETE", partner, Value::Null).status, 200);
     p.child.kill().unwrap();
+}
+
+#[test]
+fn the_preview_of_a_new_integration_shows_the_sitekey_that_is_saved() {
+    let e = env();
+    let p = Program::start(&e, "");
+    let path = "/admin/v1/integrations/shop";
+    let sitekey = |a: &Reply| {
+        a.json()["integration"]["sitekey"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    let preview = p.admin("PATCH", &format!("{path}?dry_run=true"), shop(&e));
+    assert_eq!(preview.status, 200, "{}", preview.text);
+    assert_eq!(preview.json()["saved"], false);
+    let saved = p.admin("PATCH", path, shop(&e));
+    assert_eq!(saved.json()["saved"], true);
+    assert_eq!(sitekey(&preview), sitekey(&saved));
+    assert!(sitekey(&saved).starts_with("sk_shop_"));
+
+    // the same over MCP, for a second integration
+    let arguments =
+        |dry_run: bool| json!({"name": "blog", "settings": shop(&e), "dry_run": dry_run});
+    let preview = call(&p, "set_integration", arguments(true)).unwrap();
+    let saved = call(&p, "set_integration", arguments(false)).unwrap();
+    assert_eq!(
+        preview["integration"]["sitekey"],
+        saved["integration"]["sitekey"]
+    );
+    assert_ne!(saved["integration"]["sitekey"], sitekey_of(&p, "shop"));
+}
+
+fn sitekey_of(p: &Program, name: &str) -> Value {
+    p.admin(
+        "GET",
+        &format!("/admin/v1/integrations/{name}"),
+        Value::Null,
+    )
+    .json()["sitekey"]
+        .clone()
+}
+
+#[test]
+fn a_list_that_is_not_loaded_is_not_said_to_come_from_the_defaults() {
+    let e = env();
+    let p = Program::start(&e, "");
+    let a = p
+        .admin("GET", "/admin/v1/integrations/contact", Value::Null)
+        .json();
+    let tor = &a["values"]["ip_lists"]["tor"];
+    assert_eq!(tor["loaded"], false);
+    assert_eq!(tor["mode"]["value"], "off");
+    assert_eq!(tor["mode"]["from"], "built_in", "{tor}");
 }
