@@ -19,7 +19,7 @@ und `docs/entscheidungen.md` (zuerst lesen, neue Entscheidungen dort nachtragen)
   `show.rs`, IP-Listen laden und ablegen (`ip_lists.rs`), Start und Signale (`main.rs`). Bedienung in `README.md`.
 - `example/torwache.toml`: Beispiel, das der Dienst jetzt lädt; der Fehlalarm-Test läuft mit jeder Beispieldatei.
 
-Noch offen: Widget mit Browsertests (Paket 4), Image (Paket 5).
+Noch offen: Widget (Paket 4), Image (5), Einbettung (6), Newsletter-Pilot, Eigenbetrieb mit DB und PWA (7); Reihenfolge in `KONZEPT.md` Abschnitt 15.
 
 ## Prüfen
 ```sh

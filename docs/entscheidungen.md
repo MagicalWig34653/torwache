@@ -88,3 +88,23 @@ Grund: Vor dem ersten Release, damit keine deutschen Namen veröffentlicht werde
 ## 2026-12-20: Ausgaben des Programms englisch
 Entscheidung: Log, Fehlertexte, Hilfe und die Tabelle von `show` sind englisch. Deutsch bleiben Doku und später die Texte für Besucher.
 Grund: Konfigurationsfehler stehen im Log; eine Sprache für das ganze Programm.
+
+## 2026-12-20: Einbettung und Eigenbetrieb (Nachtrag, KONZEPT.md Abschnitt 15)
+Entscheidung (Lino, 20.12. 15:51, 15:55, 16:02, 16:08): Ein Kern für zwei Betriebsarten: eingebettet als Rust-Bibliothek (zuerst im Newsletter-System, Pilot und erster Einsatzfall) und eigenständig mit eigener Datenbank, Branch `deploy`, Management-PWA, API und MCP. Schalter und Statistik je Eingangsweg, in beiden Betriebsarten gleich. Der Einbau in den Formular-Server ruht: später, Weg offen. Torwache hat Priorität direkt hinter dem Newsletter.
+Grund: Linos Vorgaben vom 20.12.
+
+## 2026-12-20: Entscheidung 7 (nur Datei) ersetzt durch die Management-PWA
+Entscheidung (Lino, 20.12. 16:08): Im Eigenbetrieb gibt es eine Management-PWA (Anmeldung per Passkey) mit API und MCP statt „nur Datei“. Ihre Oberfläche geht vor dem Bau als Review an Lino.
+Grund: Linos Vorgabe; löst die Empfehlung 7 aus KONZEPT.md Abschnitt 14 ab.
+
+## 2026-12-20: Eingangsweg ist eine Einbindung, dazu `active`
+Entscheidung: Jeder Eingangsweg (Kundendomain, direkte System-URL, SDK im Browser) ist eine eigene Einbindung mit eigenem `sitekey`; neu ist nur der Schalter `active` (`on`/`off`, Standard `on`). Für Aufrufe vom Server ohne Besucher-Browser gibt es keine Torwache-Prüfung.
+Grund: Abschnitt 6 hat Einstellungen und Vererbung je Einbindung schon; ein eigenes Konzept „Eingangsweg“ wäre eine zweite Lösung. Eine Rechenaufgabe ohne Browser schützt nichts.
+
+## 2026-12-20: Datenbank ersetzt die Dateien, kein zweiter Weg
+Entscheidung (Vorschlag, gilt ab Paket 7): Im Eigenbetrieb liegen Einstellungen, Verbrauchsliste und Statistik in einer eigenen Datenbank (Vorschlag SQLite, eine Instanz). Die Konfigurationsdatei wird einmal übernommen und dann samt `check` und Neuladen per Signal entfernt. Eingebettet speichert das Gastsystem über eine Speicher-Schnittstelle des Kerns. Bis Paket 7 gilt Abschnitt 2 („keine Datenbank“).
+Grund: Lino will eine eigene Datenbank; Datei und Datenbank nebeneinander wären zwei Wege zum Ändern.
+
+## 2026-12-20: Neue Reihenfolge der Pakete
+Entscheidung: 4 Widget (Adresse einstellbar für Gastsysteme), 5 Image und Stack mit Branch `deploy`, 6 Einbettung (Schnittstelle, Speicher, `active`, Statistik mit Verlauf), dann Newsletter-Pilot (Meilenstein 1, eigenes Konzept mit Review an Lino), 7 Eigenbetrieb mit Datenbank, PWA, API, MCP (Meilenstein 2). Das frühere Paket 6 (Formular-Server) ruht.
+Grund: Lino 16:08 nennt 4 und 5 als nächste Schritte; 16:02 schneidet Kern, Schnittstelle und Statistik zuerst für den Newsletter.
