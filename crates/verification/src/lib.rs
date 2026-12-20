@@ -10,6 +10,9 @@ use hmac::{Hmac, KeyInit, Mac};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use sha2::{Digest, Sha256};
 
+/// Standalone script, also served by hosts embedding the library.
+pub const WIDGET: &str = include_str!("../widget/api.js");
+
 pub mod ip_list;
 pub mod settings;
 mod used_list;
@@ -173,11 +176,12 @@ impl SigningKey {
     /// Checks a token and consumes it. Only an accepted token is consumed.
     ///
     /// `secret_of` returns the secret of the integration for the `sitekey` in the token.
-    pub fn redeem<'s>(
+    /// With no expected action (siteverify), the caller must check the returned action.
+    pub fn redeem<'s, 'a>(
         &self,
         token: &str,
         secret: &[u8],
-        action: &str,
+        action: impl Into<Option<&'a str>>,
         secret_of: impl Fn(&str) -> Option<&'s [u8]>,
         used: &mut UsedList,
         now_ms: u64,
@@ -186,7 +190,7 @@ impl SigningKey {
         if !secret_of(&t.s).is_some_and(|expected| self.equal(secret, expected)) {
             return Err(Reason::BadSecret);
         }
-        if t.a != action {
+        if action.into().is_some_and(|expected| t.a != expected) {
             return Err(Reason::WrongAction);
         }
         if now_ms >= t.e {

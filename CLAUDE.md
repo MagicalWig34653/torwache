@@ -18,8 +18,10 @@ und `docs/entscheidungen.md` (zuerst lesen, neue Entscheidungen dort nachtragen)
 - `crates/service`: Programm `torwache`: Kern mit gestellter Uhr (`lib.rs`), Rate (`rate.rs`), HTTP (`http.rs`),
   `show.rs`, IP-Listen laden und ablegen (`ip_lists.rs`), Start und Signale (`main.rs`). Bedienung in `README.md`.
 - `example/torwache.toml`: Beispiel, das der Dienst jetzt lädt; der Fehlalarm-Test läuft mit jeder Beispieldatei.
+- `crates/verification/widget/api.js`: Widget mit Worker, als `verification::WIDGET` im Dienst und für Gastsysteme.
+- `browser/`: Turnstile-Beispielseite und lokale Playwright-Tests gegen den echten Dienst (siehe README).
 
-Noch offen: Widget (Paket 4), Image (5), Einbettung (6), Newsletter-Pilot, Eigenbetrieb mit DB und PWA (7); Reihenfolge in `KONZEPT.md` Abschnitt 15.
+Noch offen: Image (5), Einbettung (6), Newsletter-Pilot, Eigenbetrieb mit DB und PWA (7); Reihenfolge in `KONZEPT.md` Abschnitt 15.
 
 ## Prüfen
 ```sh

@@ -16,3 +16,12 @@ jobs:
       - run: cargo test --locked --workspace
       - name: False positive budget (KONZEPT.md section 7)
         run: cargo test --locked -p service --test false_positive
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Widget against the local service (no external IP lists)
+        working-directory: browser
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium firefox webkit
+          npm test

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kontakt · Stadtgarten</title>
+<style>
+  :root { color-scheme: light dark; --ink: light-dark(#192e28,#eff8f2); --accent: light-dark(#11634e,#96e3bf);
+    --paper: light-dark(white,#192923); --line: light-dark(#687972,#90a69d); }
+  * { box-sizing: border-box }
+  body { margin: 0; background: light-dark(#edf4ef,#101b18); color: var(--ink); font: 1rem/1.5 system-ui;
+    display: grid; grid-template-columns: minmax(0, 1fr); min-height: 100svh; place-items: center; padding: 1rem; overflow-wrap: anywhere }
+  main { min-width: 0; width: min(100%, 30rem); background: var(--paper); border-radius: 1.25rem;
+    padding: clamp(1.25rem,5vw,2.25rem); box-shadow: 0 .4rem 2rem #0c362514 }
+  strong { color: var(--accent); letter-spacing: .12em; font-size: .85rem }
+  h1 { font-size: 1.8rem; line-height: 1.2; margin: .4rem 0 1.5rem }
+  label { display: block; font-weight: 600 }
+  input,textarea,button { width: 100%; font: inherit; border-radius: .5rem; padding: .65rem .8rem;
+    background: var(--paper); color: inherit; border: 1px solid var(--line); margin: .35rem 0 1rem }
+  textarea { display: block; resize: vertical }
+  button { background: var(--accent); color: var(--paper); border: none; font-weight: 650; cursor: pointer }
+  button:disabled { background: light-dark(#53655f,#a7bab1); cursor: default }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px }
+  a { color: var(--accent); display: inline-block; padding: .65rem 0; margin-right: .75rem }
+  footer { padding-top: 1rem; margin-top: .5rem; border-top: 1px solid var(--line) }
+  [role=status]:not(:empty) { display: block; margin-bottom: .75rem }
+</style>
+<main>
+  <strong>STADTGARTEN</strong>
+  <h1>Schreiben Sie uns</h1>
+  <form method="post" action="/contact">
+    <label for="email">Ihre E-Mail-Adresse</label>
+    <input id="email" name="email" type="email" autocomplete="email" required>
+    <label for="message">Ihre Nachricht</label>
+    <textarea id="message" name="message" rows="3" required></textarea>
+    <div class="cf-turnstile" data-sitekey="1x00000000000000000000AA" data-action="contact"
+         data-callback="ready" data-expired-callback="expired"></div>
+    <button disabled>Nachricht senden</button>
+    <noscript><p>Ohne JavaScript können Sie uns telefonisch oder per E-Mail erreichen.</p></noscript>
+  </form>
+  <div id="result" role="status"></div>
+  <footer>Sie erreichen uns auch direkt.<br>
+    <a href="tel:+493023125000">030 231 25 000</a>
+    <a href="mailto:post@example.org">post@example.org</a>
+  </footer>
+</main>
+<script>
+  const form = document.querySelector("form");
+  const button = form.querySelector("button");
+  const result = document.querySelector("#result");
+  function ready() { button.disabled = false; }
+  function expired() { button.disabled = true; }
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (button.disabled) return;
+    button.disabled = true;
+    try {
+      const response = await fetch(form.action, {method: "POST", body: new URLSearchParams(new FormData(form))});
+      if (response.ok) {
+        form.hidden = true;
+        result.textContent = "Vielen Dank! Ihre Nachricht ist angekommen.";
+        return;
+      }
+      result.textContent = "Ihre Nachricht wurde nicht angenommen. Ihre Eingaben bleiben erhalten. Bitte senden Sie noch einmal.";
+    } catch {
+      result.textContent = "Wir konnten den Eingang nicht bestätigen. Bitte fragen Sie telefonisch nach.";
+    }
+    turnstile.reset();
+  };
+</script>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+</html>

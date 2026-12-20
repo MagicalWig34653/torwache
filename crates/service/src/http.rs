@@ -7,6 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::body::Bytes;
 use axum::extract::{ConnectInfo, DefaultBodyLimit, State};
+use axum::extract::{Form, FromRequest, Multipart, Request as HttpRequest};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::{from_fn_with_state, map_response};
 use axum::response::{IntoResponse, Response};
@@ -15,8 +16,8 @@ use axum::{Json, Router};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::json;
-use verification::Reason;
 use verification::settings::Network;
+use verification::{Confirmation, Reason};
 
 use crate::{Rejection, Request, Service};
 
@@ -46,6 +47,16 @@ pub fn api(service: Arc<Service>, proxies: Vec<Network>) -> Router {
         .route_layer(from_fn_with_state(state.clone(), cors));
     Router::new()
         .route("/v1/verify", post(verify))
+        .route(
+            "/turnstile/v0/api.js",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+                    verification::WIDGET,
+                )
+            }),
+        )
+        .route("/turnstile/v0/siteverify", post(siteverify))
         .route("/healthz", get(healthz))
         .merge(browser)
         .layer(DefaultBodyLimit::max(MAX_REQUEST))
@@ -156,7 +167,10 @@ async fn challenge(
     let origin = headers.get(header::ORIGIN).and_then(|o| o.to_str().ok());
     let ip = visitor(&app.proxies, peer.ip(), &headers);
     match app.service.challenge(&request, origin, ip, now_ms()) {
-        Ok(i) => Json(json!({ "challenge": i.challenge, "bits": i.bits })).into_response(),
+        Ok(i) => {
+            Json(json!({ "challenge": i.challenge, "bits": i.bits, "min_age_ms": i.min_age_ms }))
+                .into_response()
+        }
         Err(Rejection::UnknownSitekey) => reason(StatusCode::BAD_REQUEST, "bad_sitekey"),
         Err(Rejection::BadOrigin) => reason(StatusCode::FORBIDDEN, "bad_origin"),
         Err(Rejection::BadRequest) => reason(StatusCode::BAD_REQUEST, "bad_request"),
@@ -203,12 +217,7 @@ async fn verify(State(app): State<AppState>, body: Bytes) -> Response {
         Ok(b) => b,
         Err(response) => return response,
     };
-    // writes and syncs the used file, therefore not on the network thread
-    let result = tokio::task::spawn_blocking(move || {
-        app.service.verify(&b.secret, &b.token, &b.action, now_ms())
-    })
-    .await;
-    match result.unwrap_or(Err(Reason::Unavailable)) {
+    match redeem(app, b.secret, b.token, Some(b.action)).await {
         Ok(b) => Json(json!({
             "success": true,
             "hostname": b.hostname,
@@ -246,4 +255,89 @@ async fn healthz(State(app): State<AppState>) -> impl IntoResponse {
         health["ip_lists"] = lists.into();
     }
     Json(health)
+}
+
+// Both endpoints consume through one used list. Keep the file sync off the network thread.
+async fn redeem(
+    app: AppState,
+    secret: String,
+    token: String,
+    action: Option<String>,
+) -> Result<Confirmation, Reason> {
+    tokio::task::spawn_blocking(move || {
+        app.service
+            .verify(&secret, &token, action.as_deref(), now_ms())
+    })
+    .await
+    .unwrap_or(Err(Reason::Unavailable))
+}
+
+#[derive(Default, Deserialize)]
+struct Siteverify {
+    secret: Option<String>,
+    response: Option<String>,
+}
+
+impl Siteverify {
+    async fn read(request: HttpRequest) -> Option<Self> {
+        let content_type = request.headers().get(header::CONTENT_TYPE)?.to_str().ok()?;
+        match content_type.split(';').next()?.trim() {
+            "application/json" => Json::from_request(request, &()).await.ok().map(|Json(b)| b),
+            "application/x-www-form-urlencoded" => {
+                Form::from_request(request, &()).await.ok().map(|Form(b)| b)
+            }
+            "multipart/form-data" => {
+                let mut form = Multipart::from_request(request, &()).await.ok()?;
+                let mut body = Self::default();
+                while let Some(field) = form.next_field().await.ok()? {
+                    let target = match field.name()? {
+                        "secret" => &mut body.secret,
+                        "response" => &mut body.response,
+                        _ => continue,
+                    };
+                    if target.replace(field.text().await.ok()?).is_some() {
+                        return None;
+                    }
+                }
+                Some(body)
+            }
+            _ => None,
+        }
+    }
+}
+
+async fn siteverify(State(app): State<AppState>, request: HttpRequest) -> Response {
+    let error = |code: &str| {
+        let status = if code == "internal-error" {
+            StatusCode::SERVICE_UNAVAILABLE
+        } else {
+            StatusCode::OK
+        };
+        (
+            status,
+            Json(json!({"success": false, "error-codes": [code]})),
+        )
+            .into_response()
+    };
+    let Some(body) = Siteverify::read(request).await else {
+        return error("bad-request");
+    };
+    let Some(secret) = body.secret.filter(|s| !s.is_empty()) else {
+        return error("missing-input-secret");
+    };
+    let Some(token) = body.response.filter(|s| !s.is_empty()) else {
+        return error("missing-input-response");
+    };
+    match redeem(app, secret, token, None).await {
+        Ok(b) => Json(json!({
+            "success": true, "error-codes": [], "hostname": b.hostname, "action": b.action,
+        }))
+        .into_response(),
+        Err(reason) => error(match reason {
+            Reason::BadSecret => "invalid-input-secret",
+            Reason::Used | Reason::Expired => "timeout-or-duplicate",
+            Reason::Unavailable => "internal-error",
+            _ => "invalid-input-response",
+        }),
+    }
 }

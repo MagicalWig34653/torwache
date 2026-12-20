@@ -11,7 +11,7 @@ name = "torwache"
 path = "src/main.rs"
 
 [dependencies]
-axum = "0.8.9"
+axum = { version = "0.8.9", features = ["multipart"] }
 getrandom = "0.4.4"
 verification = { path = "../verification" }
 serde = { version = "1.0.230", features = ["derive"] }

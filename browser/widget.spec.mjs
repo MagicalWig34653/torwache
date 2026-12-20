@@ -1,0 +1,237 @@
+import { test, expect } from "@playwright/test";
+import { fixture } from "./fixture.mjs";
+
+let host;
+test.beforeEach(async () => { host = await fixture(); });
+test.afterEach(async () => { await host.close(); });
+
+const field = '[name="cf-turnstile-response"]';
+const running = "Sicherheitsprüfung läuft …";
+const done = "Sicherheitsprüfung abgeschlossen.";
+const retry = "Die Sicherheitsprüfung klappt gerade nicht. Ihre Eingaben bleiben erhalten, wir versuchen es gleich noch einmal.";
+const failure = "Die Sicherheitsprüfung ist nicht möglich. Bitte rufen Sie uns an oder schreiben Sie uns eine E-Mail.";
+const message = "Wann beginnt die nächste Gartenführung?";
+
+async function fill(page) {
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#email")).toBeFocused();
+  await page.keyboard.type("alex@example.org");
+  await page.keyboard.press("Tab");
+  await page.keyboard.insertText(message);
+}
+
+async function submit(page) {
+  await expect(page.getByRole("button")).toBeEnabled();
+  // On macOS WebKit, Option-Tab includes controls skipped by standard Tab.
+  const fullKeyboard = process.platform === "darwin" && page.context().browser().browserType().name() === "webkit";
+  await page.keyboard.press(fullKeyboard ? "Alt+Tab" : "Tab");
+  await expect(page.getByRole("button")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#result")).toContainText("angekommen");
+}
+
+async function shot(page, name) {
+  if (process.env.SHOTS && test.info().project.name === "chromium") await page.screenshot({path: process.env.SHOTS + "/" + name + ".png", fullPage:true});
+}
+
+for (const width of [1280, 390]) for (const scheme of ["light", "dark"]) {
+  const name = width + "-" + scheme;
+  test("drop-in " + name, async ({ page, browserName, request }) => {
+    await page.setViewportSize({width, height: 844});
+    await page.emulateMedia({colorScheme:scheme});
+    if (browserName === "chromium" && width === 390) {
+      const session = await page.context().newCDPSession(page);
+      await session.send("Emulation.setCPUThrottlingRate", {rate:4});
+      await session.send("Network.enable");
+      await session.send("Network.emulateNetworkConditions", {
+        offline:false, latency:100, downloadThroughput:64000, uploadThroughput:32000,
+      });
+    }
+    const errors = [];
+    page.on("pageerror", e => errors.push(e.message));
+    const script = page.waitForResponse(r => r.url().endsWith("/api.js"));
+    await page.goto(host.url);
+    expect((await script).status()).toBe(200);
+    expect((await request.post(host.url + "/contact")).status()).toBe(412);
+    const status = page.locator(".cf-turnstile [role=status]");
+    await expect(status).toHaveAttribute("aria-live","polite");
+    await expect(status).toBeEmpty();
+    await expect(page.locator(field)).toHaveValue("");
+    await shot(page, name + "-empty");
+    const challenge = page.waitForRequest("**/v1/challenge");
+    await fill(page);
+    expect((await challenge).postDataJSON()).toMatchObject({sitekey:host.sitekey, action:"contact", automation:true});
+    await status.filter({hasText:running}).waitFor();
+    await shot(page, name + "-running");
+    await expect(status).toHaveText(done);
+    expect(await status.ariaSnapshot()).toContain(done);
+    await expect(page.locator(field)).toHaveValue(/.+/);
+    await shot(page, name + "-ready");
+    await submit(page);
+    await expect(status).toBeHidden();
+    await shot(page, name + "-success");
+    expect(errors).toEqual([]);
+  });
+}
+
+test("explicit execution, reset, callbacks and time after sleep", async ({page}) => {
+  await page.clock.install();
+  await page.goto(host.url + "/explicit");
+  await expect(page.locator(field)).toHaveCount(0);
+  const id = await page.evaluate(sitekey => {
+    window.calls = [];
+    return turnstile.render(".cf-turnstile", {
+      sitekey, execution:"execute", callback: token => calls.push(token),
+      "expired-callback": () => calls.push("expired"),
+      "error-callback": () => calls.push("error"),
+    });
+  }, host.sitekey);
+  await fill(page);
+  await expect(page.locator(field)).toHaveValue("");
+  await page.evaluate(id => {
+    turnstile.execute(id);
+    turnstile.reset(id);
+    turnstile.execute(".cf-turnstile");
+  }, id);
+  const token = page.locator(field);
+  await expect(token).toHaveValue(/.+/);
+  const first = await token.inputValue();
+  expect(await page.evaluate(() => calls)).toEqual([first]);
+  await page.clock.fastForward(241000);
+  await expect(token).toHaveValue("");
+  await expect(token).toHaveValue(/.+/);
+  const second = await token.inputValue();
+  expect(second).not.toEqual(first);
+  await page.clock.setSystemTime(new Date(Date.now() + 700000));
+  await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
+  await expect(token).toHaveValue("");
+  await expect(token).toHaveValue(/.+/);
+  expect(await page.evaluate(() => calls)).toEqual([first,"expired",second,"expired",await token.inputValue()]);
+  await page.evaluate(() => turnstile.reset());
+  await expect(token).toHaveValue("");
+  await host.stop();
+  await page.evaluate(() => turnstile.execute());
+  await expect(page.locator(".cf-turnstile")).toHaveText(retry);
+  expect(await page.evaluate(() => calls.at(-1))).toEqual("error");
+});
+
+test("service outage, retry, recovery on input and failed submission", async ({page}) => {
+  test.setTimeout(60000);
+  await page.setViewportSize({width:390,height:844});
+  await page.emulateMedia({colorScheme:"dark"});
+  await page.goto(host.url);
+  await host.stop();
+  await fill(page);
+  const status = page.locator(".cf-turnstile");
+  await expect(status).toHaveText(retry);
+  await shot(page, "retry");
+  await expect(status).toHaveText(failure, {timeout:35000});
+  await shot(page, "failure");
+  await host.start();
+  await page.keyboard.type(" ");
+  await expect(page.getByRole("button")).toBeEnabled();
+  await expect(status).toHaveText(done);
+  await shot(page, "recovered");
+  await host.stop();
+  await page.getByRole("button").click();
+  await expect(page.locator("#result")).toContainText("nicht angenommen");
+  await expect(page.locator("#message")).toHaveValue(message + " ");
+  await expect(status).toHaveText(retry);
+  await shot(page, "submit-failure");
+  await host.start();
+  await page.locator("#message").focus();
+  await submit(page);
+  await expect(status).toBeHidden();
+  await shot(page, "resubmitted");
+});
+
+test("contact alternatives without scripts", async ({browser}) => {
+  const page = await browser.newPage({javaScriptEnabled:false, viewport:{width:640,height:844}});
+  await page.goto(host.url);
+  await expect(page.getByText(/Ohne JavaScript/)).toBeVisible();
+  await shot(page, "no-script");
+  await expect(page.locator("a[href^='tel:']")).toBeVisible();
+  await expect(page.locator("a[href^='mailto:']")).toBeVisible();
+  await page.close();
+});
+
+test("shared protocol vector in the real worker", async ({page}) => {
+  const {vector} = host;
+  await page.goto(host.url + "/vector");
+  const solution = page.waitForRequest("**/vector/solve");
+  await fill(page);
+  expect((await solution).postDataJSON()).toEqual({challenge:vector.challenge,nonce:vector.nonce});
+});
+
+test("siteverify accepts multipart form data and reports replay", async ({request,page}) => {
+  await page.goto(host.url);
+  await fill(page);
+  await expect(page.locator(field)).toHaveValue(/.+/);
+  const multipart = {secret:"local-test-secret-only",response:await page.locator(field).inputValue()};
+  const check = () => request.post(host.api + "/turnstile/v0/siteverify", {multipart}).then(r => r.json());
+  expect(await check()).toEqual({success:true,"error-codes":[],hostname:"127.0.0.1",action:"contact"});
+  expect(await check()).toEqual({success:false,"error-codes":["timeout-or-duplicate"]});
+});
+
+test("guest route, quick silent check and layout at narrow widths", async ({page}) => {
+  await page.goto(host.url + "/explicit");
+  await page.setViewportSize({width:320,height:844});
+  await page.addStyleTag({content:"html {font-size:200%}"});
+  await page.evaluate(async ({api,sitekey}) => {
+    const script = document.createElement("script");
+    script.src = "/guest.js?render=explicit";
+    script.dataset.apiBase = api + "/v1/";
+    await new Promise((resolve, reject) => {
+      script.onerror = reject;
+      script.onload = resolve;
+      document.head.appendChild(script);
+    });
+    turnstile.render(".cf-turnstile", {sitekey});
+  }, {api:host.api,sitekey:"sk_guest_0002"});
+  await expect(page.locator(field)).toHaveValue(/.+/);
+  await expect(page.locator(".cf-turnstile [role=status]")).toBeEmpty();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+test("retry due while hidden resumes on return, reset clears pending text", async ({page}) => {
+  await page.goto(host.url + "/explicit");
+  await host.stop();
+  await page.evaluate(sitekey => {
+    turnstile.render(".cf-turnstile", {sitekey, execution:"execute"});
+    turnstile.execute();
+  }, host.sitekey);
+  const status = page.locator(".cf-turnstile [role=status]");
+  await expect(status).toHaveText(retry);
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", {configurable:true, value:true});
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await host.start();
+  await page.waitForTimeout(2300);
+  await expect(page.locator(field)).toHaveValue("");
+  await page.evaluate(() => {
+    delete document.hidden;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(status).toHaveText(done);
+  await page.evaluate(() => { turnstile.reset(); turnstile.execute(); });
+  await status.filter({hasText:running}).waitFor();
+  await page.evaluate(() => turnstile.reset());
+  await expect(status).toBeEmpty();
+  await expect(page.locator(field)).toHaveValue("");
+  await shot(page, "reset");
+});
+
+test("submitted hidden forms stop refreshing", async ({page}) => {
+  await page.clock.install();
+  await page.goto(host.url);
+  await fill(page);
+  await submit(page);
+  const requests = [];
+  page.on("request", r => requests.push(r.url()));
+  await page.clock.fastForward(241000);
+  await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
+  await expect(page.locator(field)).toHaveValue("");
+  await page.waitForTimeout(100);
+  expect(requests).toEqual([]);
+});
