@@ -504,6 +504,11 @@ Die Statistik ist Teil von Torwache selbst und in beiden Betriebsarten gleich:
 - **Ohne IP und ohne Inhalte:** nur Zahlen. Wer einzelne Anfragen protokolliert, tut das im Gastsystem und übernimmt von Torwache nur
   den Grund; so wird nichts doppelt gezählt.
 - **Für Menschen und Agenten gleich:** dieselben Zahlen in der Oberfläche (Gastsystem oder PWA) und per MCP, je Funktion genau ein Weg.
+- **Gleiche Kennzahlen wie der Angriffs-Einblick im Formular-Backend (Karte 74ECA104):** „angenommen“ und „abgewiesen“ mit
+  Grund. Nutzt das Formular-Backend Torwache, liest der Angriffs-Einblick die abgewiesenen Prüfungen aus dieser Statistik und
+  zählt sie nicht selbst; es gibt keine zweite Zählung und keine doppelte Funktion.
+- **Umgesetzt (Paket 6):** Stunden 14 Tage, Tage 13 Monate, `Guard::statistics` und `Store` im Kern; das Newsletter-System
+  zeigt sie je Eingangsweg (Kurz-Konzept „Schutz vor automatischen Anmeldungen“ im Newsletter-Repository).
 
 ### Eigenbetrieb: Datenbank, PWA, API
 

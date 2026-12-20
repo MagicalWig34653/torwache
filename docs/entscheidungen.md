@@ -165,6 +165,12 @@ Grund: Befunde 1 bis 3 und 5 der Abnahme. Ein Sitekey ist öffentlich, er muss n
 Entscheidung: Zählen, Stunden- und Tageswerte, Aufbewahrung (14 Tage, 13 Monate) und Summen (`passed`, `rejected`, `totals`, `series`) liegen im Kern (`Guard::statistics`, `Guard::prune`). Der `Store` hält nur Zeilen (`add`, `counts`, `forget_counts`). Eine Prüfung ohne lesbares Token zählt für die Einbindung, deren Secret sie nennt, wenn es genau eine ist. `secret_file` ist im Kern optional und nur im Dienst Pflicht.
 Grund: Dienst und Gastsystem zeigen dieselben Zahlen ohne zweite Rechnung; Bots senden oft gar kein Token und sollen trotzdem beim Eingangsweg als abgewiesen erscheinen. Ein Gastsystem hält Secrets in der eigenen Datenbank.
 
+## 2026-12-20: Gleiche Kennzahlen wie der Angriffs-Einblick (Abnahme f-bd5ad120)
+
+Torwache zählt „angenommen“ und „abgewiesen“ mit Grund; der Angriffs-Einblick im Formular-Backend (Karte 74ECA104) liest die
+abgewiesenen Prüfungen daraus, sobald das Formular-Backend Torwache nutzt, und zählt sie nicht selbst. Verweis in
+KONZEPT.md Abschnitt 15, „Statistik“.
+
 ## 2026-12-20: Betriebsdateien aus main und Hostwechsel nach dem Start
 Entscheidung: Ein Export speist Tests und Branch `deploy`. Der Workflow hängt bei geändertem Inhalt einen Commit an den bisherigen Stand an. `set-host.sh` ruft für die Beispielwebsite die vorhandene MCP-Verwaltung im Container auf.
 Grund: Server können per Fast-Forward aktualisieren. Die Startdatei wird nur einmal importiert und Swarm erlaubt keine nachträgliche Änderung einer Config.
