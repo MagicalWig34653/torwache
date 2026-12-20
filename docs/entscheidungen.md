@@ -120,3 +120,11 @@ Grund: Abschnitt 9 kennt bei der Prüfung nur Secret und Antwort. Beide Wege ver
 ## 2026-12-20: Beginn und Erneuerung
 Entscheidung: Automatisch gefundene Widgets im Formular starten bei der ersten Benutzung. Ein ausdrücklicher Aufruf von `render` startet sofort, mit `execution: "execute"` erst auf Abruf. Bei der Erneuerung wird das Feld geleert und der Ablauf-Callback ausgelöst.
 Grund: Das verbindet Abschnitt 7 und 8. Der Formularserver erhält auch nach langer Pause ein frisches Token und die Seite kann den Versand bis dahin sperren.
+
+## 2026-12-20: Ein Stack für Compose und Swarm
+Entscheidung: Eine Stack-Datei mit dateibasierten Secrets und einer Konfiguration. Der Healthcheck gehört zum Image. Kein veröffentlichter Port, eine Instanz auf einem markierten Swarm-Knoten, lokale Daten auf einem Volume.
+Grund: Beide Betriebsarten prüfen denselben Dienst. Die Verbrauchsliste darf beim Update weder parallel beschrieben werden noch auf einem anderen Knoten fehlen.
+
+## 2026-12-20: Lokaler Start ohne externe Abfragen
+Entscheidung: Das Startbeispiel nutzt ein lokal gebautes Image und schaltet die drei Listenquellen ausdrücklich aus. Der Dienst selbst behält seine Standardquellen.
+Grund: Der erste Start braucht weder ein veröffentlichtes Paket noch ausgehende Verbindungen zu Listendiensten.

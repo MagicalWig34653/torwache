@@ -1,0 +1,39 @@
+version: "3.8"
+services:
+  torwache:
+    image: ${TORWACHE_IMAGE:-torwache:local}
+    environment:
+      TORWACHE_LIST_TOR: "${TORWACHE_LIST_TOR:-off}"
+      TORWACHE_LIST_SPAMHAUS_DROP: "${TORWACHE_LIST_SPAMHAUS_DROP:-off}"
+      TORWACHE_LIST_DATACENTER: "${TORWACHE_LIST_DATACENTER:-off}"
+      TORWACHE_PROXIES: "${TORWACHE_PROXIES:-}"
+    configs:
+      - source: settings
+        target: /etc/torwache/torwache.toml
+    secrets:
+      - torwache_key
+      - contact_secret
+    volumes:
+      - data:/var/lib/torwache
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.labels.torwache == true
+      update_config:
+        order: stop-first
+      rollback_config:
+        order: stop-first
+      restart_policy:
+        condition: any
+
+volumes:
+  data:
+configs:
+  settings:
+    file: ./torwache.toml
+secrets:
+  torwache_key:
+    file: ./secrets/torwache_key
+  contact_secret:
+    file: ./secrets/contact_secret
