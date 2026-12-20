@@ -14,12 +14,14 @@ use sha2::{Digest, Sha256};
 /// Standalone script, also served by hosts embedding the library.
 pub const WIDGET: &str = include_str!("../widget/api.js");
 
+mod browser;
 mod guard;
 pub mod ip_list;
 mod rate;
 pub mod settings;
 mod statistics;
 
+pub use browser::BrowserAnswer;
 pub use guard::{Guard, Issued, ListStatus, Rejection, Request, SECRET_MIN, Settings};
 pub use statistics::{
     Count, DAY_MS, HOUR_MS, IntegrationStatistics, Resolution, Slot, Statistics, StatisticsError,

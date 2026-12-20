@@ -48,8 +48,9 @@ ruft `Guard` direkt auf, ohne Netzwerk. `secret_file` entfällt dort, das Gastsy
 let integrations = settings::resolve_all(&serde_json::from_value(config)?, &[])?;
 let settings = Settings::new(integrations, |name, _| Ok(secret_of(name)))?;
 let guard = Guard::new(key, settings, &[], Box::new(store));
-let issued = guard.challenge(&request, origin, ip, now_ms)?;     // Route des Widgets
-let token = guard.solve(&issued.challenge, nonce, ip, now_ms)?;  // Route des Widgets
+// Routen des Widgets: Körper rein, Status, JSON und Retry-After raus, wie beim Dienst
+let answer = guard.browser_challenge(&body, origin, ip, now_ms);  // POST …/v1/challenge
+let answer = guard.browser_solve(&body, ip, now_ms);              // POST …/v1/solve
 let passed = guard.verify(secret, token, "signup", now_ms)?;     // beim Absenden
 let numbers = guard.statistics(&StatisticsQuery::default(), now_ms)?;
 guard.flush()?; guard.prune(now_ms)?;                            // regelmäßig

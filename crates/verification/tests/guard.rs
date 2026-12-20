@@ -386,3 +386,63 @@ fn statistics_with_history_come_from_the_core() {
         StatisticsError::UnknownIntegration("nobody".into())
     );
 }
+
+#[test]
+fn the_browser_answers_come_from_the_core() {
+    let guard = guard();
+    let origin = Some("https://www.example.org");
+    let ask = |body: &str, origin| {
+        guard.browser_challenge(body.as_bytes(), origin, ip("198.51.100.7"), T)
+    };
+
+    let issued = ask(r#"{"sitekey": "sk_signup", "action": "signup"}"#, origin);
+    assert_eq!(issued.status, 200);
+    let body: serde_json::Value = serde_json::from_str(&issued.body).unwrap();
+    assert_eq!(
+        (body["bits"].as_u64(), body["min_age_ms"].as_u64()),
+        (Some(10), Some(1500))
+    );
+    let challenge = body["challenge"].as_str().unwrap();
+    let nonce = (0..)
+        .find(|&n| verification::leading_zero_bits(challenge, n) >= 10)
+        .unwrap();
+    let solved = guard.browser_solve(
+        format!(r#"{{"challenge": "{challenge}", "nonce": {nonce}}}"#).as_bytes(),
+        ip("198.51.100.7"),
+        T + 2000,
+    );
+    assert_eq!(solved.status, 200);
+    let token: serde_json::Value = serde_json::from_str(&solved.body).unwrap();
+    assert!(
+        guard
+            .verify(SECRET, token["token"].as_str().unwrap(), "signup", T + 3000)
+            .is_ok()
+    );
+
+    let reason = |a: verification::BrowserAnswer| (a.status, a.body, a.retry_after_s);
+    let code = |c: &str| format!(r#"{{"reason":"{c}"}}"#);
+    assert_eq!(
+        reason(ask("no json", origin)),
+        (400, code("bad_request"), None)
+    );
+    assert_eq!(
+        reason(ask(r#"{"sitekey": "sk_nobody", "action": "a"}"#, origin)),
+        (400, code("bad_sitekey"), None)
+    );
+    assert_eq!(
+        reason(ask(
+            r#"{"sitekey": "sk_signup", "action": "a"}"#,
+            Some("https://evil.example")
+        )),
+        (403, code("bad_origin"), None)
+    );
+    assert_eq!(
+        reason(guard.browser_solve(b"{}", ip("198.51.100.7"), T)),
+        (400, code("bad_request"), None)
+    );
+    ask(r#"{"sitekey": "sk_signup", "action": "a"}"#, origin);
+    ask(r#"{"sitekey": "sk_signup", "action": "a"}"#, origin);
+    let limited = ask(r#"{"sitekey": "sk_signup", "action": "a"}"#, origin);
+    assert_eq!((limited.status, limited.body), (429, code("rate_limited")));
+    assert!(limited.retry_after_s.is_some());
+}
