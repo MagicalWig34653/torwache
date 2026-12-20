@@ -151,7 +151,8 @@ test("English status follows the language of the enclosing form", async ({page})
 });
 
 test("explicit execution, reset, callbacks and time after sleep", async ({page}) => {
-  await page.clock.install();
+  const opened = Date.now();
+  await page.clock.setFixedTime(new Date(opened));
   await page.goto(host.url + "/explicit");
   await expect(page.locator(field)).toHaveCount(0);
   const id = await page.evaluate(sitekey => {
@@ -173,12 +174,13 @@ test("explicit execution, reset, callbacks and time after sleep", async ({page})
   await expect(token).toHaveValue(/.+/);
   const first = await token.inputValue();
   expect(await page.evaluate(() => calls)).toEqual([first]);
-  await page.clock.fastForward(241000);
+  await page.clock.setFixedTime(new Date(opened + 241000));
+  await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
   await expect(token).toHaveValue("");
   await expect(token).toHaveValue(/.+/);
   const second = await token.inputValue();
   expect(second).not.toEqual(first);
-  await page.clock.setSystemTime(new Date(Date.now() + 700000));
+  await page.clock.setFixedTime(new Date(opened + 700000));
   await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
   await expect(token).toHaveValue("");
   await expect(token).toHaveValue(/.+/);
@@ -342,8 +344,8 @@ test("submitted hidden forms stop refreshing", async ({page}) => {
   const requests = [];
   page.on("request", r => requests.push(r.url()));
   await page.clock.fastForward(241000);
-  await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
   await expect(page.locator(field)).toHaveValue("");
+  await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
   await page.waitForTimeout(100);
   expect(requests).toEqual([]);
 });
