@@ -1,0 +1,198 @@
+//! Statistics per integration with history (KONZEPT.md section 15): numbers only, never an
+//! address. The core counts and sums; the host only keeps rows in its [`crate::Store`].
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+pub const HOUR_MS: u64 = 3_600_000;
+pub const DAY_MS: u64 = 24 * HOUR_MS;
+
+/// Width of one time slot of the history.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Resolution {
+    Hour,
+    Day,
+}
+
+impl Resolution {
+    pub const ALL: [Resolution; 2] = [Resolution::Hour, Resolution::Day];
+
+    pub fn width_ms(self) -> u64 {
+        match self {
+            Resolution::Hour => HOUR_MS,
+            Resolution::Day => DAY_MS,
+        }
+    }
+
+    /// How long slots are kept: by hour 14 days, by day 13 months.
+    pub fn kept_ms(self) -> u64 {
+        match self {
+            Resolution::Hour => 14 * DAY_MS,
+            Resolution::Day => 396 * DAY_MS,
+        }
+    }
+
+    /// The name a host can store, `hour` or `day`.
+    pub fn key(self) -> &'static str {
+        match self {
+            Resolution::Hour => "hour",
+            Resolution::Day => "day",
+        }
+    }
+
+    /// Start of the slot that contains `time_ms`.
+    pub fn slot(self, time_ms: u64) -> u64 {
+        time_ms - time_ms % self.width_ms()
+    }
+}
+
+/// How often something happened to one integration within one slot. Rows with the same
+/// integration, name, resolution and time add up.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Count {
+    pub integration: String,
+    pub name: String,
+    pub resolution: Resolution,
+    /// Start of the slot.
+    pub time_ms: u64,
+    pub count: u64,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StatisticsQuery {
+    /// One integration, or all.
+    pub integration: Option<String>,
+    /// Milliseconds since 1970; the default is one day back, or 30 days for `day`.
+    pub from: Option<u64>,
+    pub to: Option<u64>,
+    pub resolution: Option<Resolution>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Statistics {
+    pub from: u64,
+    pub to: u64,
+    pub resolution: Resolution,
+    pub integrations: BTreeMap<String, IntegrationStatistics>,
+}
+
+#[derive(Debug, Default, Serialize)]
+pub struct IntegrationStatistics {
+    /// Checks that let the visitor through, switched-off ways included.
+    pub passed: u64,
+    /// Checks that turned the visitor away, for any reason.
+    pub rejected: u64,
+    /// Every count by name (codes of section 3 and the counters of the signals).
+    pub totals: BTreeMap<String, u64>,
+    /// Oldest first; slots without anything are left out.
+    pub series: Vec<Slot>,
+    /// `None` for an integration that no longer exists.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub active: Option<bool>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub removed: bool,
+}
+
+#[derive(Debug, Default, Serialize)]
+pub struct Slot {
+    pub time: u64,
+    pub passed: u64,
+    pub rejected: u64,
+    pub counts: BTreeMap<String, u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StatisticsError {
+    UnknownIntegration(String),
+    Storage(String),
+}
+
+impl std::fmt::Display for StatisticsError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            StatisticsError::UnknownIntegration(name) => {
+                write!(f, "there is no integration \"{name}\"")
+            }
+            StatisticsError::Storage(message) => f.write_str(message),
+        }
+    }
+}
+
+impl std::error::Error for StatisticsError {}
+
+/// Passed and rejected among `counts`: a check is `verification`, passing is `ok`; a
+/// switched-off way (`unchecked`) always passes.
+fn verdicts(counts: &BTreeMap<String, u64>) -> (u64, u64) {
+    let of = |name: &str| counts.get(name).copied().unwrap_or_default();
+    let ok = of("ok");
+    (ok + of("unchecked"), of("verification").saturating_sub(ok))
+}
+
+/// The time span of a query, `from` at the start of a slot.
+pub(crate) fn span(query: &StatisticsQuery, now_ms: u64) -> (Resolution, u64, u64) {
+    let resolution = query.resolution.unwrap_or(Resolution::Hour);
+    let back = match resolution {
+        Resolution::Hour => DAY_MS,
+        Resolution::Day => 30 * DAY_MS,
+    };
+    let from = resolution.slot(query.from.unwrap_or(now_ms.saturating_sub(back)));
+    (resolution, from, query.to.unwrap_or(now_ms + 1))
+}
+
+/// Sums the rows per integration. `active` names every integration that exists, with its
+/// switch; `"-"` (requests that name no integration) is left out.
+pub(crate) fn sum(
+    counts: Vec<Count>,
+    active: &BTreeMap<String, bool>,
+    wanted: Option<&str>,
+) -> Result<BTreeMap<String, IntegrationStatistics>, StatisticsError> {
+    let is_wanted = |name: &str| wanted.is_none_or(|w| w == name);
+    if let Some(name) = wanted
+        && !active.contains_key(name)
+        && !counts.iter().any(|c| c.integration == name)
+    {
+        return Err(StatisticsError::UnknownIntegration(name.into()));
+    }
+    let mut slots: BTreeMap<String, BTreeMap<u64, Slot>> = active
+        .keys()
+        .filter(|name| is_wanted(name))
+        .map(|name| (name.clone(), BTreeMap::new()))
+        .collect();
+    for c in counts
+        .into_iter()
+        .filter(|c| c.integration != "-" && is_wanted(&c.integration))
+    {
+        let slot = slots
+            .entry(c.integration)
+            .or_default()
+            .entry(c.time_ms)
+            .or_insert_with(|| Slot {
+                time: c.time_ms,
+                ..Slot::default()
+            });
+        *slot.counts.entry(c.name).or_default() += c.count;
+    }
+    Ok(slots
+        .into_iter()
+        .map(|(name, slots)| {
+            let mut shown = IntegrationStatistics {
+                active: active.get(&name).copied(),
+                removed: !active.contains_key(&name),
+                ..IntegrationStatistics::default()
+            };
+            for mut slot in slots.into_values() {
+                (slot.passed, slot.rejected) = verdicts(&slot.counts);
+                shown.passed += slot.passed;
+                shown.rejected += slot.rejected;
+                for (what, count) in &slot.counts {
+                    *shown.totals.entry(what.clone()).or_default() += count;
+                }
+                shown.series.push(slot);
+            }
+            (name, shown)
+        })
+        .collect())
+}

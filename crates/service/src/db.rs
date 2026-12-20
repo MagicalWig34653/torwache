@@ -9,15 +9,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
-use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use verification::{Count, Reason, Store};
+use verification::{Count, Reason, Resolution, Store};
 
-pub const HOUR_MS: u64 = 3_600_000;
-pub const DAY_MS: u64 = 24 * HOUR_MS;
-/// How long numbers are kept: by hour for 14 days, by day for 13 months.
-const HOURS_KEPT_MS: u64 = 14 * DAY_MS;
-const DAYS_KEPT_MS: u64 = 396 * DAY_MS;
 /// Version of the layout below, kept in `user_version`.
 const VERSION: i64 = 1;
 
@@ -35,38 +29,6 @@ CREATE TABLE numbers (
     PRIMARY KEY (resolution, time_ms, integration, name)
 ) WITHOUT ROWID;
 ";
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Resolution {
-    Hour,
-    Day,
-}
-
-impl Resolution {
-    pub fn width_ms(self) -> u64 {
-        match self {
-            Resolution::Hour => HOUR_MS,
-            Resolution::Day => DAY_MS,
-        }
-    }
-
-    fn key(self) -> &'static str {
-        match self {
-            Resolution::Hour => "hour",
-            Resolution::Day => "day",
-        }
-    }
-}
-
-/// How often something happened to one integration within one hour or day.
-#[derive(Debug, PartialEq, Eq)]
-pub struct Number {
-    pub integration: String,
-    pub name: String,
-    pub time_ms: u64,
-    pub count: u64,
-}
 
 struct State {
     connection: Connection,
@@ -125,20 +87,17 @@ impl State {
     fn add(&mut self, counts: &[Count]) -> rusqlite::Result<()> {
         let transaction = self.connection.transaction()?;
         for c in counts {
-            for resolution in [Resolution::Hour, Resolution::Day] {
-                let time_ms = c.hour_ms - c.hour_ms % resolution.width_ms();
-                transaction.execute(
-                    "INSERT INTO numbers VALUES (?1, ?2, ?3, ?4, ?5)
-                     ON CONFLICT DO UPDATE SET count = count + excluded.count",
-                    params![
-                        resolution.key(),
-                        signed(time_ms),
-                        c.integration,
-                        c.name,
-                        signed(c.count)
-                    ],
-                )?;
-            }
+            transaction.execute(
+                "INSERT INTO numbers VALUES (?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT DO UPDATE SET count = count + excluded.count",
+                params![
+                    c.resolution.key(),
+                    signed(c.time_ms),
+                    c.integration,
+                    c.name,
+                    signed(c.count)
+                ],
+            )?;
         }
         transaction.commit()
     }
@@ -165,6 +124,49 @@ impl Store for Db {
     fn add(&self, counts: &[Count]) -> Result<(), String> {
         self.lock()
             .add(counts)
+            .map_err(|e| format!("database: {e}"))
+    }
+
+    fn counts(
+        &self,
+        resolution: Resolution,
+        from_ms: u64,
+        to_ms: u64,
+    ) -> Result<Vec<Count>, String> {
+        let state = self.lock();
+        let text = |e: rusqlite::Error| format!("database: {e}");
+        let mut statement = state
+            .connection
+            .prepare(
+                "SELECT integration, name, time_ms, count FROM numbers
+                 WHERE resolution = ?1 AND time_ms >= ?2 AND time_ms < ?3",
+            )
+            .map_err(text)?;
+        let rows = statement
+            .query_map(
+                params![resolution.key(), signed(from_ms), signed(to_ms)],
+                |row| {
+                    Ok(Count {
+                        integration: row.get(0)?,
+                        name: row.get(1)?,
+                        resolution,
+                        time_ms: u64::try_from(row.get::<_, i64>(2)?).unwrap_or_default(),
+                        count: u64::try_from(row.get::<_, i64>(3)?).unwrap_or_default(),
+                    })
+                },
+            )
+            .map_err(text)?;
+        rows.collect::<Result<_, _>>().map_err(text)
+    }
+
+    fn forget_counts(&self, resolution: Resolution, before_ms: u64) -> Result<(), String> {
+        self.lock()
+            .connection
+            .execute(
+                "DELETE FROM numbers WHERE resolution = ?1 AND time_ms < ?2",
+                params![resolution.key(), signed(before_ms)],
+            )
+            .map(drop)
             .map_err(|e| format!("database: {e}"))
     }
 }
@@ -292,55 +294,9 @@ impl Db {
         .map_err(|e| format!("database: {e}"))
     }
 
-    /// The numbers of the time slots that start in `from_ms..to_ms`, oldest first.
-    pub fn numbers(
-        &self,
-        from_ms: u64,
-        to_ms: u64,
-        resolution: Resolution,
-    ) -> Result<Vec<Number>, String> {
-        let state = self.lock();
-        let text = |e: rusqlite::Error| format!("database: {e}");
-        let mut statement = state
-            .connection
-            .prepare(
-                "SELECT integration, name, time_ms, count FROM numbers
-                 WHERE resolution = ?1 AND time_ms >= ?2 AND time_ms < ?3
-                 ORDER BY time_ms, integration, name",
-            )
-            .map_err(text)?;
-        let rows = statement
-            .query_map(
-                params![resolution.key(), signed(from_ms), signed(to_ms)],
-                |row| {
-                    Ok(Number {
-                        integration: row.get(0)?,
-                        name: row.get(1)?,
-                        time_ms: u64::try_from(row.get::<_, i64>(2)?).unwrap_or_default(),
-                        count: u64::try_from(row.get::<_, i64>(3)?).unwrap_or_default(),
-                    })
-                },
-            )
-            .map_err(text)?;
-        rows.collect::<Result<_, _>>().map_err(text)
-    }
-
-    /// Forgets what has expired: used tokens and old numbers.
+    /// Forgets used tokens that can no longer be valid. Old numbers go through the guard.
     pub fn prune(&self, now_ms: u64) {
-        let mut state = self.lock();
-        let result = state.forget_expired(now_ms).and_then(|()| {
-            for (resolution, kept) in [
-                (Resolution::Hour, HOURS_KEPT_MS),
-                (Resolution::Day, DAYS_KEPT_MS),
-            ] {
-                state.connection.execute(
-                    "DELETE FROM numbers WHERE resolution = ?1 AND time_ms < ?2",
-                    params![resolution.key(), signed(now_ms.saturating_sub(kept))],
-                )?;
-            }
-            Ok(())
-        });
-        if let Err(e) = result {
+        if let Err(e) = self.lock().forget_expired(now_ms) {
             eprintln!("database: {e}");
         }
     }

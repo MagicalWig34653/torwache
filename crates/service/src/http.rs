@@ -19,7 +19,7 @@ use serde_json::json;
 use verification::settings::Network;
 use verification::{Confirmation, Reason};
 
-use crate::{Rejection, Request, Service};
+use crate::Service;
 
 const MAX_REQUEST: usize = 16 * 1024;
 
@@ -134,12 +134,16 @@ fn visitor(proxies: &[Network], peer: IpAddr, headers: &HeaderMap) -> IpAddr {
     ip
 }
 
-#[derive(Deserialize)]
-struct ChallengeBody {
-    sitekey: String,
-    action: String,
-    #[serde(default)]
-    automation: bool,
+fn answer(a: verification::BrowserAnswer) -> Response {
+    let status = StatusCode::from_u16(a.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+    let mut response =
+        (status, [(header::CONTENT_TYPE, "application/json")], a.body).into_response();
+    if let Some(seconds) = a.retry_after_s {
+        response
+            .headers_mut()
+            .insert(header::RETRY_AFTER, HeaderValue::from(seconds));
+    }
+    response
 }
 
 async fn challenge(
@@ -148,37 +152,9 @@ async fn challenge(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    let b: ChallengeBody = match parse(&body) {
-        Ok(b) => b,
-        Err(response) => return response,
-    };
-    let request = Request {
-        sitekey: &b.sitekey,
-        action: &b.action,
-        automation: b.automation,
-    };
     let origin = headers.get(header::ORIGIN).and_then(|o| o.to_str().ok());
     let ip = visitor(&app.proxies, peer.ip(), &headers);
-    match app.service.challenge(&request, origin, ip, now_ms()) {
-        Ok(i) => {
-            Json(json!({ "challenge": i.challenge, "bits": i.bits, "min_age_ms": i.min_age_ms }))
-                .into_response()
-        }
-        Err(Rejection::UnknownSitekey) => reason(StatusCode::BAD_REQUEST, "bad_sitekey"),
-        Err(Rejection::BadOrigin) => reason(StatusCode::FORBIDDEN, "bad_origin"),
-        Err(Rejection::BadRequest) => reason(StatusCode::BAD_REQUEST, "bad_request"),
-        Err(Rejection::Rate { retry_after_s }) => (
-            [(header::RETRY_AFTER, retry_after_s.to_string())],
-            reason(StatusCode::TOO_MANY_REQUESTS, "rate_limited"),
-        )
-            .into_response(),
-    }
-}
-
-#[derive(Deserialize)]
-struct SolveBody {
-    challenge: String,
-    nonce: u64,
+    answer(app.service.browser_challenge(&body, origin, ip, now_ms()))
 }
 
 async fn solve(
@@ -187,15 +163,8 @@ async fn solve(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    let b: SolveBody = match parse(&body) {
-        Ok(b) => b,
-        Err(response) => return response,
-    };
     let ip = visitor(&app.proxies, peer.ip(), &headers);
-    match app.service.solve(&b.challenge, b.nonce, ip, now_ms()) {
-        Ok(token) => Json(json!({ "token": token })).into_response(),
-        Err(r) => reason(StatusCode::BAD_REQUEST, r.code()),
-    }
+    answer(app.service.browser_solve(&body, ip, now_ms()))
 }
 
 #[derive(Deserialize)]

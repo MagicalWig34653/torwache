@@ -27,7 +27,7 @@ fn without_a_setting_the_built_in_values_apply() {
     use Level::BuiltIn as B;
     let x = one(MINIMAL, "x");
     assert_eq!(x.sitekey, "sk_x");
-    assert_eq!(x.secret_file.to_str(), Some("/run/secrets/x"));
+    assert_eq!(x.secret_file.as_deref(), Some("/run/secrets/x".as_ref()));
     assert_eq!(x.min_age_on, setting(true, B));
     assert_eq!(x.min_age_ms, setting(1500, B));
     assert_eq!(x.pow_bits, setting(16, B));
@@ -161,10 +161,6 @@ fn required_fields_and_duplicate_sitekeys() {
         "sitekey",
     );
     fails(
-        "[integration.x]\nsitekey = \"k\"\nhosts = [\"h\"]",
-        "secret_file",
-    );
-    fails(
         "[integration.x]\nsitekey = \"k\"\nsecret_file = \"/s\"",
         "hosts",
     );
@@ -172,6 +168,12 @@ fn required_fields_and_duplicate_sitekeys() {
     fails("[defaults]\nsecret_file = \"/s\"", "secret_file");
     let second = MINIMAL.replace("integration.x", "integration.y");
     fails(&format!("{MINIMAL}{second}"), "sk_x");
+}
+
+#[test]
+fn a_host_system_keeps_the_secret_itself() {
+    let all = load("[integration.x]\nsitekey = \"k\"\nhosts = [\"h\"]", ALL).unwrap();
+    assert_eq!(all["x"].secret_file, None);
 }
 
 #[test]

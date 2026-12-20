@@ -111,6 +111,7 @@ fn an_operator_manages_integrations_and_statistics_and_both_survive_a_restart() 
         (json!({"secret_file": "/dev/null"}), "not a file"),
         (json!({"colour": "red"}), "colour"),
         (json!({"hosts": null}), "hosts is missing"),
+        (json!({"secret_file": null}), "secret_file is missing"),
         (json!({"sitekey": "sk_contact_0001"}), "used twice"),
         (json!({"ip_lists": {"tor": "raise"}}), "does not load"),
         (json!(["not", "an", "object"]), "object"),

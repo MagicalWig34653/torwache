@@ -49,15 +49,18 @@ pub fn system_error(e: &io::Error) -> String {
 
 /// The secret of an integration, from the file the operator keeps it in.
 fn read_secret(integration: &Integration) -> Result<Vec<u8>, String> {
-    let place = integration.secret_file.display();
+    let Some(path) = &integration.secret_file else {
+        return Err("secret_file is missing".into());
+    };
+    let place = path.display();
     let unreadable =
         |e: io::Error| format!("secret_file {place} is not readable: {}", system_error(&e));
-    let kind = std::fs::metadata(&integration.secret_file).map_err(unreadable)?;
+    let kind = std::fs::metadata(path).map_err(unreadable)?;
     // a device or a pipe would never end
     if !kind.is_file() {
         return Err(format!("secret_file {place} is not a file"));
     }
-    let content = std::fs::read(&integration.secret_file).map_err(unreadable)?;
+    let content = std::fs::read(path).map_err(unreadable)?;
     if content.trim_ascii_end().len() < SECRET_MIN {
         return Err(format!(
             "secret_file {place}: the secret has fewer than {SECRET_MIN} characters"
@@ -223,8 +226,7 @@ impl Service {
 
     /// Regular upkeep: forgets what has expired and writes what was counted.
     pub fn maintain(&self, now_ms: u64) {
-        self.guard.prune(now_ms);
-        if let Err(e) = self.guard.flush() {
+        if let Err(e) = self.guard.flush().and_then(|()| self.guard.prune(now_ms)) {
             eprintln!("{e}");
         }
         self.db.prune(now_ms);

@@ -10,7 +10,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard};
 use crate::ip_list::{ListError, Loaded};
 use crate::rate::Rates;
 use crate::settings::{Integration, IpList, Mode, Signal};
-use crate::{ChallengeSpec, Confirmation, Count, Reason, SigningKey, Store};
+use crate::statistics::{self, Count, Resolution, Statistics, StatisticsError, StatisticsQuery};
+use crate::{ChallengeSpec, Confirmation, Reason, SigningKey, Store};
 
 /// Additional bits from `raise_at` on.
 const RATE_EXTRA_BITS: u8 = 2;
@@ -19,7 +20,6 @@ const MAX_EXTRA_BITS: u8 = 6;
 /// A shorter secret of an operator's server is refused.
 pub const SECRET_MIN: usize = 16;
 const ACTION_MAX: usize = 64;
-const HOUR_MS: u64 = 3_600_000;
 
 pub struct Request<'a> {
     pub sitekey: &'a str,
@@ -94,6 +94,18 @@ impl Settings {
 
     pub fn integrations(&self) -> &BTreeMap<String, Integration> {
         &self.integrations
+    }
+
+    /// The one integration with this secret; none if several share it.
+    fn owner_of(&self, key: &SigningKey, secret: &str) -> Option<&str> {
+        let mut owners = self
+            .secrets
+            .values()
+            .filter(|(_, s)| key.equal(secret.as_bytes(), s));
+        match (owners.next(), owners.next()) {
+            (Some((name, _)), None) => Some(name),
+            _ => None,
+        }
     }
 
     fn by_sitekey(&self, sitekey: &str) -> Option<(&String, &Integration)> {
@@ -262,8 +274,7 @@ impl Guard {
     }
 
     fn count(&self, integration: &str, what: &'static str, now_ms: u64) {
-        let hour_ms = now_ms - now_ms % HOUR_MS;
-        let key = (integration.to_string(), what, hour_ms);
+        let key = (integration.to_string(), what, Resolution::Hour.slot(now_ms));
         *lock(&self.pending).entry(key).or_default() += 1;
     }
 
@@ -274,12 +285,26 @@ impl Guard {
         if pending.is_empty() {
             return Ok(());
         }
-        let counts: Vec<Count> = pending
-            .iter()
-            .map(|((integration, name, hour_ms), &count)| Count {
-                integration: integration.clone(),
-                name,
-                hour_ms: *hour_ms,
+        // every hour also adds to its day
+        let mut slots: BTreeMap<(&str, &str, Resolution, u64), u64> = BTreeMap::new();
+        for ((integration, name, hour_ms), &count) in &pending {
+            for resolution in Resolution::ALL {
+                let key = (
+                    integration.as_str(),
+                    *name,
+                    resolution,
+                    resolution.slot(*hour_ms),
+                );
+                *slots.entry(key).or_default() += count;
+            }
+        }
+        let counts: Vec<Count> = slots
+            .into_iter()
+            .map(|((integration, name, resolution, time_ms), count)| Count {
+                integration: integration.into(),
+                name: name.into(),
+                resolution,
+                time_ms,
                 count,
             })
             .collect();
@@ -480,8 +505,13 @@ impl Guard {
             now_ms,
         );
         let what = result.as_ref().map_or_else(|r| r.code(), |_| "ok");
-        self.count(*name.borrow(), "verification", now_ms);
-        self.count(*name.borrow(), what, now_ms);
+        // a request without a readable token still belongs to the way its secret names
+        let name = match *name.borrow() {
+            "-" => settings.owner_of(&self.key, secret).unwrap_or("-"),
+            known => known,
+        };
+        self.count(name, "verification", now_ms);
+        self.count(name, what, now_ms);
         result
     }
 
@@ -532,8 +562,40 @@ impl Guard {
             .collect()
     }
 
-    /// Forgets expired rate windows and with them the IPs in them.
-    pub fn prune(&self, now_ms: u64) {
+    /// Sums and history per integration. What is counted but not yet stored is stored first.
+    pub fn statistics(
+        &self,
+        query: &StatisticsQuery,
+        now_ms: u64,
+    ) -> Result<Statistics, StatisticsError> {
+        let (resolution, from, to) = statistics::span(query, now_ms);
+        self.flush().map_err(StatisticsError::Storage)?;
+        let counts = self
+            .store
+            .counts(resolution, from, to)
+            .map_err(StatisticsError::Storage)?;
+        let active = self
+            .settings()
+            .integrations
+            .iter()
+            .map(|(name, i)| (name.clone(), i.active.value))
+            .collect();
+        let integrations = statistics::sum(counts, &active, query.integration.as_deref())?;
+        Ok(Statistics {
+            from,
+            to,
+            resolution,
+            integrations,
+        })
+    }
+
+    /// Forgets expired rate windows with the IPs in them, and history that is no longer kept.
+    pub fn prune(&self, now_ms: u64) -> Result<(), String> {
         lock(&self.rates).prune(now_ms);
+        for resolution in Resolution::ALL {
+            let before = now_ms.saturating_sub(resolution.kept_ms());
+            self.store.forget_counts(resolution, before)?;
+        }
+        Ok(())
     }
 }

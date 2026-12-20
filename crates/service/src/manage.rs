@@ -3,12 +3,13 @@
 
 use std::collections::BTreeMap;
 
-use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use verification::settings::{Integration, IpList, Level, Mode, Setting, Signal};
 
-use crate::db::{DAY_MS, Resolution};
+use verification::StatisticsError;
+pub use verification::StatisticsQuery;
+
 use crate::{Problems, Service, build};
 
 #[derive(Debug)]
@@ -26,16 +27,6 @@ impl Failure {
             Failure::NotFound(m) | Failure::Invalid(m) | Failure::Storage(m) => m,
         }
     }
-}
-
-#[derive(Deserialize, Default)]
-#[serde(deny_unknown_fields)]
-pub struct StatisticsQuery {
-    pub integration: Option<String>,
-    /// Milliseconds since 1970; the default is one day back, or 30 days for `day`.
-    pub from: Option<u64>,
-    pub to: Option<u64>,
-    pub resolution: Option<Resolution>,
 }
 
 fn missing(name: &str) -> Failure {
@@ -333,71 +324,10 @@ impl Service {
 
     /// Sums and history per integration. No addresses are ever part of it.
     pub fn statistics(&self, query: &StatisticsQuery, now_ms: u64) -> Result<Value, Failure> {
-        let resolution = query.resolution.unwrap_or(Resolution::Hour);
-        let back = match resolution {
-            Resolution::Hour => DAY_MS,
-            Resolution::Day => 30 * DAY_MS,
-        };
-        let from = query.from.unwrap_or(now_ms.saturating_sub(back));
-        let from = from - from % resolution.width_ms();
-        let to = query.to.unwrap_or(now_ms + 1);
-        self.guard.flush().map_err(Failure::Storage)?;
-        let numbers = self
-            .db
-            .numbers(from, to, resolution)
-            .map_err(Failure::Storage)?;
-
-        #[derive(Default)]
-        struct Sums {
-            totals: BTreeMap<String, u64>,
-            series: BTreeMap<u64, BTreeMap<String, u64>>,
+        match self.guard.statistics(query, now_ms) {
+            Ok(statistics) => Ok(json!(statistics)),
+            Err(StatisticsError::UnknownIntegration(name)) => Err(missing(&name)),
+            Err(StatisticsError::Storage(message)) => Err(Failure::Storage(message)),
         }
-        let wanted = |name: &str| query.integration.as_deref().is_none_or(|w| w == name);
-        let settings = self.settings();
-        let mut all: BTreeMap<String, Sums> = settings
-            .integrations()
-            .keys()
-            .filter(|name| wanted(name))
-            .map(|name| (name.clone(), Sums::default()))
-            .collect();
-        // "-" stands for requests that name no integration
-        for n in numbers
-            .into_iter()
-            .filter(|n| n.integration != "-" && wanted(&n.integration))
-        {
-            let sums = all.entry(n.integration).or_default();
-            *sums.totals.entry(n.name.clone()).or_default() += n.count;
-            sums.series
-                .entry(n.time_ms)
-                .or_default()
-                .insert(n.name, n.count);
-        }
-        if all.is_empty()
-            && let Some(name) = &query.integration
-        {
-            return Err(missing(name));
-        }
-        let integrations: Map<String, Value> = all
-            .into_iter()
-            .map(|(name, sums)| {
-                let series: Vec<Value> = sums
-                    .series
-                    .into_iter()
-                    .map(|(time, counts)| json!({"time": time, "counts": counts}))
-                    .collect();
-                let mut shown = json!({"totals": sums.totals, "series": series});
-                match settings.integrations().get(&name) {
-                    Some(i) => shown["active"] = i.active.value.into(),
-                    None => shown["removed"] = true.into(),
-                }
-                (name, shown)
-            })
-            .collect();
-        Ok(json!({
-            "from": from,
-            "to": to,
-            "resolution": resolution,
-            "integrations": integrations,
-        }))
     }
 }
