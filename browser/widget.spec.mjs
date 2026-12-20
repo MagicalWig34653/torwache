@@ -191,6 +191,33 @@ test("explicit execution, reset, callbacks and time after sleep", async ({page})
   expect(await page.evaluate(() => calls.at(-1))).toEqual("error");
 });
 
+test("three forms on one page: loaded on demand, getResponse, isExpired and remove as in Turnstile", async ({page}) => {
+  const errors = [];
+  page.on("pageerror", e => errors.push(e.message));
+  await page.goto(host.url + "/three");
+  expect(await page.evaluate(() => load())).toBe(true);
+  const ids = await page.evaluate(sitekey => ["#w1", "#w2", "#w3"].map(at => turnstile.render(at, {sitekey})), host.sitekey);
+  expect(new Set(ids).size).toBe(3);
+  for (const n of [1, 2, 3]) await expect(page.locator(`#w${n} ${field}`)).toHaveValue(/.+/);
+  const tokens = await page.evaluate(ids => ids.map(id => turnstile.getResponse(id)), ids);
+  for (const [i, n] of [1, 2, 3].entries()) expect(tokens[i]).toBe(await page.locator(`#w${n} ${field}`).inputValue());
+  expect(new Set(tokens).size).toBe(3);
+  expect(await page.evaluate(id => turnstile.isExpired(id), ids[0])).toBe(false);
+  expect(await page.evaluate(() => turnstile.getResponse())).toBe(tokens[0]);
+
+  await page.evaluate(id => turnstile.remove(id), ids[1]);
+  await expect(page.locator("#w2")).toBeEmpty();
+  expect(await page.evaluate(id => [turnstile.getResponse(id), turnstile.isExpired(id)], ids[1])).toEqual([undefined, undefined]);
+  await page.evaluate(id => { turnstile.execute(id); turnstile.reset(id); }, ids[1]);
+  await page.locator("#m2").fill("still no widget");
+  await expect(page.locator("#w2")).toBeEmpty();
+  // Rendering again into the same place gives a new widget, never a second one under an old id.
+  const again = await page.evaluate(sitekey => turnstile.render("#w2", {sitekey}), host.sitekey);
+  expect(ids).not.toContain(again);
+  await expect(page.locator(`#w2 ${field}`)).toHaveValue(/.+/);
+  expect(errors).toEqual([]);
+});
+
 test("service outage, retry, recovery on input and failed submission", async ({page}) => {
   test.setTimeout(60000);
   await page.setViewportSize({width:390,height:844});
