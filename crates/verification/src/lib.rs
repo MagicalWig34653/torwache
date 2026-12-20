@@ -1,4 +1,5 @@
-//! Verification library: challenge, solution, token, used list. No network.
+//! The core of torwache: challenge, solution, token, settings, rate, IP lists and counters.
+//! No network and no database of its own: a host system (or the service) brings a [`Store`].
 //!
 //! Challenge and token have the form `base64url(JSON).base64url(HMAC-SHA-256)`. The signature
 //! covers `"<kind>.<first part>"`, so that a challenge never counts as a token. All times are
@@ -13,11 +14,46 @@ use sha2::{Digest, Sha256};
 /// Standalone script, also served by hosts embedding the library.
 pub const WIDGET: &str = include_str!("../widget/api.js");
 
+mod guard;
 pub mod ip_list;
+mod rate;
 pub mod settings;
 mod used_list;
 
+pub use guard::{Counters, Guard, Issued, ListStatus, Rejection, Request, Settings};
 pub use used_list::UsedList;
+
+use std::sync::Mutex;
+
+/// What the host system keeps for the core.
+pub trait Store: Send + Sync {
+    /// Marks a challenge as used, in one step: it is accepted at most once. The mark must
+    /// survive a restart and may be forgotten after `until_ms`. A store that cannot tell what
+    /// was used before `challenge_ms` answers [`Reason::BeforeStart`]; one that cannot write
+    /// answers [`Reason::Unavailable`].
+    fn consume(
+        &self,
+        id: &str,
+        challenge_ms: u64,
+        until_ms: u64,
+        now_ms: u64,
+    ) -> Result<(), Reason>;
+}
+
+/// The small file of one instance.
+impl Store for Mutex<UsedList> {
+    fn consume(
+        &self,
+        id: &str,
+        challenge_ms: u64,
+        until_ms: u64,
+        now_ms: u64,
+    ) -> Result<(), Reason> {
+        self.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .consume(id, challenge_ms, until_ms, now_ms)
+    }
+}
 
 const CHALLENGE_VALID_MS: u64 = 300_000;
 const TOKEN_VALID_MS: u64 = 300_000;
@@ -67,6 +103,8 @@ pub struct ChallengeSpec<'a> {
 /// Details of an accepted token.
 #[derive(Debug)]
 pub struct Confirmation {
+    /// False if the integration is switched off: the answer is yes without a check.
+    pub checked: bool,
     pub hostname: String,
     pub action: String,
     /// When the token was issued.
@@ -183,7 +221,7 @@ impl SigningKey {
         secret: &[u8],
         action: impl Into<Option<&'a str>>,
         secret_of: impl Fn(&str) -> Option<&'s [u8]>,
-        used: &mut UsedList,
+        used: &dyn Store,
         now_ms: u64,
     ) -> Result<Confirmation, Reason> {
         let t: Token = self.read("token", token)?;
@@ -201,7 +239,14 @@ impl SigningKey {
             hostname: t.h,
             action: t.a,
             issued_ms: t.i,
+            checked: true,
         })
+    }
+
+    /// Host and action of a genuine token of this integration, without consuming it.
+    fn host_and_action(&self, token: &str, sitekey: &str) -> Option<(String, String)> {
+        let t: Token = self.read("token", token).ok()?;
+        (t.s == sitekey).then_some((t.h, t.a))
     }
 
     fn mac(&self, data: &[&[u8]]) -> Hmac<Sha256> {

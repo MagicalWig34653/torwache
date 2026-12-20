@@ -1,6 +1,8 @@
 //! Challenge, solution, token against the fixed vectors in `testvectors/protocol.json`.
 
 use serde_json::Value;
+use std::sync::Mutex;
+
 use verification::{ChallengeSpec, Reason, SigningKey, UsedList, leading_zero_bits};
 
 fn vectors() -> Value {
@@ -81,13 +83,13 @@ fn redeeming_follows_the_vectors() {
         let path = dir.path().join("used");
         // an existing, empty list: otherwise "before_start" would apply
         std::fs::write(&path, "torwache-used 1 0\n").unwrap();
-        let mut used = UsedList::open(&path, 10, number(case, "now_ms"));
+        let used = Mutex::new(UsedList::open(&path, 10, number(case, "now_ms")));
         let result = k.redeem(
             text(case, "token"),
             text(case, "secret").as_bytes(),
             text(case, "action"),
             |sitekey| (sitekey == "sk_test_0001").then_some(b"secret-contact".as_slice()),
-            &mut used,
+            &used,
             number(case, "now_ms"),
         );
         match case["reason"].as_str() {

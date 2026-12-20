@@ -3,6 +3,8 @@
 //! One address or network per line; `;` and `#` start a comment. A list is taken over only as a
 //! whole: a single bad line rejects it, and the caller keeps the last good one.
 
+use crate::settings::IpList;
+
 use std::net::IpAddr;
 
 use crate::settings::Network;
@@ -194,5 +196,59 @@ impl IpSet {
         };
         let after = ranges.partition_point(|r| r.0 <= address);
         after > 0 && address <= ranges[after - 1].1
+    }
+}
+
+/// An older list no longer counts.
+const STALE_AFTER_MS: u64 = 7 * 24 * HOUR_MS;
+const HOUR_MS: u64 = 3_600_000;
+
+impl IpList {
+    /// The name in settings, counters, `healthz`, logs and on the volume.
+    pub fn name(self) -> &'static str {
+        match self {
+            IpList::Tor => "tor",
+            IpList::SpamhausDrop => "spamhaus_drop",
+            IpList::Datacenter => "datacenter",
+        }
+    }
+
+    /// With fewer entries a download is not taken over.
+    fn min_entries(self) -> usize {
+        match self {
+            IpList::Tor => 200,
+            IpList::SpamhausDrop => 500,
+            IpList::Datacenter => 5_000,
+        }
+    }
+}
+
+/// A list in use and when it was fetched.
+pub(crate) struct Loaded {
+    pub set: IpSet,
+    pub fetched_ms: u64,
+}
+
+impl Loaded {
+    pub fn is_fresh(&self, now_ms: u64) -> bool {
+        now_ms.saturating_sub(self.fetched_ms) <= STALE_AFTER_MS
+    }
+
+    pub fn age_hours(&self, now_ms: u64) -> u64 {
+        now_ms.saturating_sub(self.fetched_ms) / HOUR_MS
+    }
+
+    /// Checks new content against the list in use. A stale list no longer limits the size.
+    pub fn accept(
+        list: IpList,
+        files: &[&str],
+        current: Option<&Loaded>,
+        now_ms: u64,
+    ) -> Result<Self, ListError> {
+        let previous = current.filter(|c| c.is_fresh(now_ms)).map(|c| c.set.len());
+        Ok(Self {
+            set: IpSet::check(files, list.min_entries(), previous)?,
+            fetched_ms: now_ms,
+        })
     }
 }
