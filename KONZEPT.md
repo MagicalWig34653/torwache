@@ -1,6 +1,6 @@
 # torwache: Konzept für einen eigenen Turnstile-Ersatz in Rust
 
-Stand 15.12.2026, Fassung 5. **Im Bau:** Paket 1 (Bibliothek `verification`), Paket 2 (Dienst) und Paket 3 (IP-Listen, Abschnitt 13) sind fertig und getestet;
+Stand 20.12.2026, Fassung 5 mit **Nachtrag „Einbettung und Eigenbetrieb“** (Abschnitt 15). **Im Bau:** Paket 1 (Bibliothek `verification`), Paket 2 (Dienst) und Paket 3 (IP-Listen, Abschnitt 13) sind fertig und getestet;
 Widget und Image sind noch nicht gebaut. Die Entscheidungen in Abschnitt 14 sind getroffen. Zahlen zum neuen Dienst sind Festlegungen oder Vorschläge, keine Messwerte.
 
 Öffentliches Repository: <https://github.com/MagicalWig34653/torwache>
@@ -21,6 +21,7 @@ Abschnitt 5 zu IP-Listen).
 - Eigene API unter `/v1/`; dazu eine schmale Turnstile-Umstiegsschicht.
 - Neustart und Ablauf führen zu keiner Ablehnung durch alte Tokens; beim Update bleibt eine kurze Ausfalllücke (Abschnitt 7).
 - Entscheidungen (beschlossen am 07.12.2026): Abschnitt 14.
+- **Nachtrag 20.12.2026:** ein Kern für zwei Betriebsarten, eingebettet (zuerst im Newsletter-System, Pilot) und eigenständig mit eigener Datenbank, Management-PWA und API; Schalter und Statistik je Eingangsweg (Abschnitt 15).
 
 ## 1. Bedrohungsmodell
 
@@ -73,7 +74,7 @@ Altes verdrängt. Aufgaben selbst werden nicht gespeichert (signiert, zustandslo
 - `action` trennt Formulare, damit ein Token des Kontaktformulars nicht für ein anderes Formular gilt.
 - Fehlergründe sind feste Kennungen (`expired`, `used`, `bad_signature`, `wrong_action`, `rate_limited`, `bad_secret`, `before_start` für den Fall ohne Verbrauchsdatei, `too_early` für zu früh gelöste Aufgaben bei `/v1/solve`, dazu `bad_solution`, `bad_sitekey`, `bad_origin`, `bad_request`, `unavailable`); keine Details über Signale.
 - `GET /healthz`; Zähler je Ergebnis und Website, ohne IP.
-- Verwaltung in Version 1 nur über Konfigurationsdatei und Secrets, keine Oberfläche. Die Einstellungen je Einbindung stehen in Abschnitt 6.
+- Verwaltung bis zum Eigenbetrieb über Konfigurationsdatei und Secrets. Die Einstellungen je Einbindung stehen in Abschnitt 6; Management-PWA, API und Datenbank im Eigenbetrieb in Abschnitt 15.
 
 ## 4. Signale: was taugt, was ist Theater
 
@@ -232,7 +233,7 @@ Zähler (nur im Speicher und in den Zählerpfaden, nicht in der Datei). Es gibt 
 
 ### Wo wird es eingestellt, und was sieht man?
 
-- **Version 1: Konfigurationsdatei** auf dem Volume des Dienstes (Abschnitt 3 und 11), keine Oberfläche. Neu laden per Signal an den Dienst, ohne
+- **Bis zum Eigenbetrieb: Konfigurationsdatei** auf dem Volume des Dienstes (Abschnitt 3 und 11), keine Oberfläche. Neu laden per Signal an den Dienst, ohne
   Neustart und damit ohne Update-Lücke (Entscheidung 11).
 - **Kontrolle:** `torwache check <file>` (nur prüfen, nichts ändern) und `torwache show <integration>` mit **Herkunft** je Wert, damit klar ist, was geerbt
   und was eigen ist:
@@ -252,7 +253,7 @@ exempt_ips              none                    built-in
 
 - **Zähler** je Einbindung und Mechanismus (Treffer, erschwert, abgelehnt) über die nicht öffentlichen Zählerpfade; `GET /healthz` zeigt je
   Einbindung nur `ok` oder `weakened`.
-- **Später, nur auf Wunsch:** eine kleine Verwaltungsseite für den Betreiber mit derselben Tabelle (Wert, Herkunft, Zähler der letzten 7 Tage), einem Schalter
+- **Im Eigenbetrieb (Abschnitt 15, ersetzt Entscheidung 7):** die Management-PWA. Frühere Fassung: eine kleine Verwaltungsseite für den Betreiber mit derselben Tabelle (Wert, Herkunft, Zähler der letzten 7 Tage), einem Schalter
   je Zeile und einer Vorschau „was ändert sich“ vor dem Speichern. Sie schreibt in dieselbe Datei. Da sie sichtbar ist, gelten dafür Tastatur, VoiceOver,
   hell und dunkel (Entscheidung 7).
 
@@ -384,6 +385,8 @@ Nicht angeboten: sichtbare Varianten, `cData`, Idempotenzschlüssel, reCAPTCHA-E
 
 ## 10. Anbindung an einen Formular-Server
 
+Ruht (Nachtrag 20.12.2026, Abschnitt 15): später, der Weg ist offen. Die Punkte unten bleiben als Vorlage stehen.
+
 - Anbieter je Formular wählbar (`turnstile`, `own`, `off`); ohne Angabe bleibt alles wie bisher.
 - Die Adresse des Dienstes setzt nur der Betreiber, nie das Formular (sonst wäre sie ein Weg für Server-Side Request Forgery).
 - Der Server prüft zusätzlich `hostname` und `action`, mit kurzer Frist (Vorschlag 10 s).
@@ -418,7 +421,7 @@ Bau freigegeben am 07.12.2026, je Stufe eine Abnahme. Fertig sind die Pakete 1 b
 3. IP-Listen: Laden, Prüfen, Zählen.
 4. Widget samt Umstiegsschicht und Browsertests.
 5. Image und Stack.
-6. Anbindung im Formular-Server, mit E2E.
+6. Anbindung im Formular-Server, mit E2E. **Ruht:** später, Weg offen. Die neue Reihenfolge ab Paket 4 steht in Abschnitt 15.
 
 ## 14. Entscheidungen
 
@@ -431,8 +434,93 @@ Bau freigegeben am 07.12.2026, je Stufe eine Abnahme. Fertig sind die Pakete 1 b
 5. Ausnahmen von „nie abgelehnt“ (Abschnitt 7): kurze Update-Lücke, Verlust der Verbrauchsdatei, Rate je IP. **Empfehlung:** hinnehmen.
    Alternative: bei Ausfall ungeprüft annehmen (keine Ablehnung, aber Spam während der Lücke).
 6. Ebene der Einstellungen: je Einbindung (`sitekey`) oder zusätzlich je `action` innerhalb einer Website? **Empfehlung:** nur je Einbindung; wer zwei Formulare einer Website verschieden schützen will, nimmt zwei `sitekey`.
-7. Einstellungen in Version 1 nur per Datei und Befehl `show`, oder gleich mit Verwaltungsseite? **Empfehlung:** nur Datei; Seite erst, wenn Erfahrung zeigt, dass sie gebraucht wird.
+7. Einstellungen in Version 1 nur per Datei und Befehl `show`, oder gleich mit Verwaltungsseite? **Empfehlung:** nur Datei; Seite erst, wenn Erfahrung zeigt, dass sie gebraucht wird. **Ersetzt (Lino, 20.12.2026):** Management-PWA mit API im Eigenbetrieb (Abschnitt 15).
 8. Dürfen IP-Listen je Einbindung auch **sperren**? **Empfehlung:** nein in Version 1; erst nach Wochen mit Zählerwerten und eigener Entscheidung (Grundsatz „neue Signale zählen zuerst“, Abschnitt 7).
 9. Ausnahmeliste eigener Adressen je Einbindung (z. B. Büro) und Sperrliste? **Empfehlung:** Ausnahmeliste ja, Sperrliste nein. Dazu: Quellen und Takt der IP-Listen bleiben Sache des Dienstes; eine Einbindung wählt nur den Modus je Liste, keine eigenen Quellen. **Empfehlung:** so lassen.
 10. Schutzgrenzen: Grundlage nicht abschaltbar, Werte nur in festen Bereichen, Abschalten von Mindestalter oder Rate erlaubt mit Warnung und `weakened` in `healthz`? **Empfehlung:** ja. Alternative: Abschalten ganz verbieten.
 11. Einstellung wirksam per Neuladen ohne Neustart? **Empfehlung:** ja, mit Rückfall auf die letzte gute Datei. Alternative: nur Neustart, dann mit Update-Lücke.
+
+## 15. Nachtrag: Einbettung und Eigenbetrieb (20.12.2026)
+
+**Vorgabe (Lino, 20.12.2026):** Torwache kommt als eingebautes Modul in eigene Systeme (zuerst das Newsletter-System) **und** läuft
+auch ganz eigenständig, mit eigener Datenbank, Branch `deploy`, Management-PWA und API. Das Newsletter-System ist Pilot und erster
+Einsatzfall; Kern, Schnittstelle und Statistiken werden zuerst dafür geschnitten, der Eigenbetrieb darf danach kommen.
+Der Einbau in den Formular-Server (Abschnitt 10) kommt später, der Weg ist offen.
+
+### Ein Kern, zwei Betriebsarten
+
+Beide Betriebsarten nutzen **denselben Kern** (Crate `verification`): Aufgabe, Lösung, Token, Einstellungen je Einbindung (Abschnitt 6),
+Rate, IP-Listen und Statistik. Rate und IP-Listen liegen heute im Dienst und ziehen dafür in den Kern um (Paket 6). Es gibt keine zweite Logik; was sich unterscheidet, ist nur, wer speichert und wer anzeigt.
+
+| | Eingebettet (Meilenstein 1: Newsletter) | Eigenständig (Meilenstein 2) |
+|---|---|---|
+| Wer ruft den Kern auf | das Gastsystem direkt als Rust-Bibliothek | der Dienst `torwache` (Abschnitt 3) |
+| Speicher (Verbrauchsliste, Statistik, Einstellungen) | Datenbank des Gastsystems | eigene Datenbank (Vorschlag: SQLite auf dem Volume, eine Instanz bleibt) |
+| Einstellungen und Statistik ansehen und ändern | Oberfläche und MCP des Gastsystems | Management-PWA, API und MCP von Torwache |
+| Widget | liefert das Gastsystem unter einer eigenen Route aus (Dateien liegen im Crate) | liefert der Dienst aus (Abschnitt 11) |
+| Betrieb | mit dem Gastsystem, kein eigener Container | Image und Stack, Branch `deploy` (Paket 5) |
+
+**Stabile Schnittstelle:** Der Kern bietet wenige Funktionen mit festen Typen, versioniert nach SemVer; das Gastsystem bindet einen
+festen Stand (Git-Tag) ein. Speicher und Uhr gibt das Gastsystem über eine Schnittstelle (Trait) mit; so bleibt der Kern ohne Netzwerk
+und ohne eigene Datenbank. Skizze (Namen vorläufig):
+
+```rust
+let guard = Guard::new(settings, store, clock)?;
+guard.challenge(&ChallengeRequest { sitekey, action, origin, client_ip })?;
+guard.solve(&SolveRequest { challenge, nonce, client_ip })?;
+guard.verify(&VerifyRequest { secret, token, action })?;
+guard.stats(&StatsQuery { integration, from, to })?;
+```
+
+Die Fehlergründe sind dieselben festen Kennungen wie in Abschnitt 3. Die IP-Listen lädt der Kern in beiden Betriebsarten gleich
+(Abschnitt 5); die Quellen bleiben Sache des Betreibers.
+
+### Schalter je Eingangsweg
+
+Ein **Eingangsweg** ist eine Stelle, über die Besucher etwas absenden, beim Newsletter-System zum Beispiel die Anmeldung.
+Jeder Eingangsweg ist **eine eigene Einbindung** (eigener `sitekey`, eigene Hosts, Abschnitt 6); dazu kommt je Einbindung der Schalter
+`active` (`on`/`off`, Standard `on`). So ist Torwache je Eingangsweg einzeln ein- und ausschaltbar, und alle Einstellungen aus Abschnitt 6
+(Mindestalter, Rate, IP-Listen, Ausnahmen) gelten je Weg, mit Vererbung von den Standardwerten.
+
+| Eingangsweg | Woran erkannt | Was Torwache dort tut |
+|---|---|---|
+| Formular auf der **Kundendomain** | `Origin` ist eine eingetragene Kundendomain | Widget auf der Kundenseite, volle Prüfung |
+| **Direkte System-URL** (Seite des Gastsystems) | `Origin` ist die Adresse des Gastsystems | Widget auf der eigenen Seite, volle Prüfung |
+| **SDK im Browser** (Skript auf einer Kundenseite) | eigener `sitekey` des SDK | das SDK lädt das Widget, volle Prüfung |
+| **SDK oder API vom Server** des Kunden | kein Besucher-Browser, Zugang per API-Schlüssel | nicht möglich: eine Rechenaufgabe ohne Browser schützt nichts; Schutz über den API-Schlüssel des Gastsystems |
+
+- `active = off` heißt ehrlich aus: Das Gastsystem verlangt dort kein Token, die Statistik zeigt den Weg als „aus“. Entscheidung 10
+  (Grundlage nicht abschaltbar, `weakened`) gilt für eingeschaltete Wege.
+- Nur der Betreiber legt Eingangswege an; eine neue Kundendomain ist ein neuer Host oder eine neue Einbindung, nie eine Angabe aus dem Formular.
+
+### Statistik
+
+Die Statistik ist Teil von Torwache selbst und in beiden Betriebsarten gleich:
+
+- **Zahlen je Einbindung (Eingangsweg):** Aufgaben ausgegeben, gelöst, Prüfungen, bestanden, abgewiesen **je Grund** (feste Kennungen,
+  Abschnitt 3), erschwert je Mechanismus und IP-Liste (die heutigen Zähler `_hit`, `_raised`, `_solve_hit`).
+- **Verlauf:** Vorschlag Stundenwerte 14 Tage, Tageswerte 13 Monate. Gespeichert im Speicher des Gastsystems bzw. in der eigenen Datenbank;
+  bisher liegen die Zähler nur im Arbeitsspeicher.
+- **Ohne IP und ohne Inhalte:** nur Zahlen. Wer einzelne Anfragen protokolliert, tut das im Gastsystem und übernimmt von Torwache nur
+  den Grund; so wird nichts doppelt gezählt.
+- **Für Menschen und Agenten gleich:** dieselben Zahlen in der Oberfläche (Gastsystem oder PWA) und per MCP, je Funktion genau ein Weg.
+
+### Eigenbetrieb: Datenbank, PWA, API
+
+- **Entscheidung 7 ist ersetzt** (Abschnitt 14): Statt „nur Datei“ gibt es im Eigenbetrieb eine **Management-PWA** für Menschen, eine API
+  und MCP. Die PWA zeigt je Einbindung Wert, Herkunft, Schalter und Statistik (wie `show` in Abschnitt 6) mit Vorschau vor dem Speichern;
+  Anmeldung per Passkey. Tastatur, VoiceOver, hell und dunkel gelten (Abschnitt 8). **Die Oberfläche geht vor dem Bau als Review an Lino.**
+- **Eigene Datenbank** statt Dateien: Einstellungen, Verbrauchsliste und Statistik. Abschnitt 2 („keine Datenbank“) gilt bis dahin weiter.
+  Mit der Datenbank wird die Konfigurationsdatei einmal übernommen und dann entfernt, samt `check` und Neuladen per Signal; einen zweiten Weg
+  zum Ändern gibt es nicht. Geheimnisse bleiben Docker-Secrets.
+- **Branch `deploy`:** enthält nur, was der Server zum Start braucht (Stack-Datei, Beispielwerte), ohne Verlauf; das Image entsteht aus `main`.
+- Weiter gilt: eine Instanz, kein Deploy und kein neues GHCR-Paket ohne Linos Ja.
+
+### Reihenfolge
+
+1. **Paket 4:** Widget samt Umstiegsschicht und Browsertests. Neu: Die Adresse des Widgets ist einstellbar, damit ein Gastsystem es selbst ausliefern kann.
+2. **Paket 5:** Image und Stack, Branch `deploy` (die Form des Eigenbetriebs, noch ohne Datenbank).
+3. **Paket 6 (neu):** Einbettung: stabile Schnittstelle, Speicher-Schnittstelle, Schalter `active`, Statistik mit Verlauf.
+4. **Meilenstein 1, Newsletter-Pilot:** Einbau ins Newsletter-System (Einstellungen, Schalter je Eingangsweg, Statistik). Eigenes Konzept mit Review an Lino.
+5. **Paket 7 (neu), Meilenstein 2:** Eigenbetrieb mit eigener Datenbank, Management-PWA (Review an Lino), API und MCP.
+6. **Formular-Server:** später, der Weg ist offen.
