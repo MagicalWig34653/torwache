@@ -210,7 +210,7 @@ fn a_list_not_loaded_without_entry_or_with_off_is_off() {
     }
 }
 
-/// The full wording, as the operator later sees it through `torwache check`.
+/// The full wording, as the operator sees it when the start or a change is refused.
 #[test]
 fn error_texts_are_english_and_free_of_rust_notation() {
     let with = |addition: &str| {

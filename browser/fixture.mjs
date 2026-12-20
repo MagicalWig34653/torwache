@@ -38,8 +38,9 @@ pow = { bits = 10 }
     child = spawn(fileURLToPath(new URL("../target/debug/torwache", import.meta.url)), [], {
       env: {
         TORWACHE_CONFIG: join(dir, "config"), TORWACHE_KEY_FILE: join(dir, "key"),
-        TORWACHE_USED_FILE: join(dir, "used"), TORWACHE_LIST_DIR: join(dir, "lists"),
-        TORWACHE_ADDRESS: address, TORWACHE_COUNTERS_ADDRESS: "127.0.0.1:0",
+        TORWACHE_DB_FILE: join(dir, "torwache.db"), TORWACHE_LIST_DIR: join(dir, "lists"),
+        // no token file there: the widget tests need no management
+        TORWACHE_ADDRESS: address, TORWACHE_ADMIN_TOKEN_FILE: join(dir, "admin_token"),
         TORWACHE_LIST_TOR: "off", TORWACHE_LIST_SPAMHAUS_DROP: "off", TORWACHE_LIST_DATACENTER: "off",
       }
     });

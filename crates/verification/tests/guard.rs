@@ -131,6 +131,8 @@ fn a_host_system_runs_the_whole_flow_with_its_own_store() {
         (of("challenge"), of("solved"), of("ok"), of("used")),
         (1, 1, 1, 1)
     );
+    // every check of a token, accepted or not
+    assert_eq!(of("verification"), 2);
     let counts = store.counts.lock().unwrap();
     assert!(counts.iter().all(|c| c.hour_ms == T - T % 3_600_000));
 }

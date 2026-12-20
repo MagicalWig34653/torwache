@@ -480,6 +480,7 @@ impl Guard {
             now_ms,
         );
         let what = result.as_ref().map_or_else(|r| r.code(), |_| "ok");
+        self.count(*name.borrow(), "verification", now_ms);
         self.count(*name.borrow(), what, now_ms);
         result
     }

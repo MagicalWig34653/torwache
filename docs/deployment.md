@@ -46,18 +46,19 @@ mkdir -m 700 secrets && (
   set -e
   umask 077
   openssl rand -hex 32 > secrets/torwache_key
+  openssl rand -hex 32 > secrets/admin_token
   openssl rand -hex 32 > secrets/contact_secret
-  chmod 444 secrets/torwache_key secrets/contact_secret
+  chmod 444 secrets/torwache_key secrets/admin_token secrets/contact_secret
 )
 ```
 
 Die Dateien müssen für die Container-UID 10001 lesbar sein. Das private Verzeichnis schützt sie
 auf dem Host. Nie in Git aufnehmen oder ins Log schreiben. Bewahre den Signaturschlüssel nur
 bei Torwache auf. Der Formularserver braucht eine sichere Kopie von `contact_secret`.
-Für den ersten Test kann `torwache.toml` unverändert bleiben. Danach `hosts` auf den eigenen
-Website-Host ohne Schema und Pfad setzen und denselben öffentlichen `sitekey` wie im
-[Widget](../README.md) verwenden. Für jede weitere Website ein eigenes Secret erzeugen und
-in beiden Dateien eintragen.
+`admin_token` öffnet die Verwaltung und gehört nur dir. `torwache.toml` wird beim ersten Start einmal
+in die Datenbank übernommen. Setze darum vorher `hosts` auf den eigenen Website-Host ohne Schema und
+Pfad; im [Widget](../README.md) steht derselbe öffentliche `sitekey`. Für den ersten Test kann die Datei
+unverändert bleiben.
 
 ## Compose
 
@@ -98,15 +99,33 @@ Swarm übernimmt die Dateien beim Start als Secrets und Config. Für Änderungen
 unter `secrets` bzw. `configs` verwenden und im Dienst die bisherigen Zielpfade beibehalten.
 Mit `docker stack rm guard` stoppen.
 
+## Verwalten
+
+Nach dem ersten Start ändert man Einbindungen über die [Verwaltungs-API oder MCP](../README.md#verwaltung),
+nicht mehr in der Datei. Sie hören nur im Container. Lesen geht direkt dort:
+
+```sh
+docker compose -f stack.yml exec torwache sh -c \
+  'wget -qO- --header="Authorization: Bearer $(cat /run/secrets/admin_token)" http://127.0.0.1:8081/admin/v1/integrations'
+```
+
+Zum Ändern braucht es `PATCH` oder MCP. Setze dafür vor dem Start `export TORWACHE_ADMIN_ADDRESS=0.0.0.0:8081`
+und verbinde nur einen Zugang, dem du vertraust (etwa einen Proxy mit TLS und Zugriffsschutz), mit dem Netz
+des Stacks. Der Port wird auch dann nicht veröffentlicht.
+
+Für eine weitere Website das Secret erzeugen, im Stack unter `secrets` eintragen (Datei und Dienst), neu starten
+und die Einbindung mit `secret_file: /run/secrets/<name>` anlegen.
+
 ## Updates und Netzwerk
 
-- Ein lokales Volume unter `/var/lib/torwache` enthält verbrauchte Tokens und Listenkopien.
+- Ein lokales Volume unter `/var/lib/torwache` enthält die Datenbank (Einbindungen, verbrauchte Tokens,
+  Zahlen) und Listenkopien. Für eine Sicherung den Dienst stoppen und das Volume kopieren.
   Eine Replik beibehalten, den Knoten und den Projekt- bzw. Stacknamen beibehalten.
   Beim Update stoppt der alte Container zuerst. Der Dienst ist kurz unerreichbar.
   Für jede neue Version einen eigenen lokalen Tag bauen, `TORWACHE_IMAGE` auf diesen Tag
   exportieren und den Startbefehl wiederholen.
 - Den TLS-Reverse-Proxy mit dem Standardnetz des Stacks verbinden und an `http://torwache:8080`
   weiterleiten. Nur die tatsächlichen Proxy-Adressen in `TORWACHE_PROXIES` exportieren.
-  Der Proxy muss eingehende `X-Forwarded-For`-Werte ersetzen. Port 8081 bleibt intern.
+  Der Proxy muss eingehende `X-Forwarded-For`-Werte ersetzen. Den Verwaltungsport 8081 nicht öffentlich weiterleiten.
 - Für die eingebauten [Listenquellen](../README.md#ip-listen) die drei `TORWACHE_LIST_*`-Zeilen
   im Stack entfernen. Für eigene Quellen vor dem Start die entsprechenden HTTPS-Adressen exportieren.

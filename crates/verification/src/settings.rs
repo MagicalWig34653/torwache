@@ -16,7 +16,7 @@ pub enum IpList {
     Datacenter,
 }
 
-/// Where a value comes from (for `torwache show`).
+/// Where a value comes from, so that an operator sees what is inherited.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Level {
     BuiltIn,
