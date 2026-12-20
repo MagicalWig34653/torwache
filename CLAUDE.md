@@ -5,17 +5,19 @@ und `docs/entscheidungen.md` (zuerst lesen, neue Entscheidungen dort nachtragen)
 
 ## Leitplanken
 - Das Repository ist **öffentlich**: nichts Kundenspezifisches, keine Geheimnisse, nur erfundene Namen
-  (`example.org`). Der Schlüssel in `testvektoren/` ist ein reiner Testwert.
+  (`example.org`). Der Schlüssel in `testvectors/` ist ein reiner Testwert.
 - Kein Deploy. Ein neues GHCR-Paket nur mit ausdrücklichem Ja.
 - Kein fremder Code. IP-Listen nie ins Repository oder Image.
-- Test zuerst. Die Vektoren in `testvektoren/` gelten für Rust und Widget gemeinsam.
+- Test zuerst. Die Vektoren in `testvectors/` gelten für Rust und Widget gemeinsam.
+
+- Code ist nur Englisch (Namen, Schlüssel, Logs, Kommentare); Deutsch nur in Doku und Besuchertexten.
 
 ## Aufbau
-- `crates/pruefung`: Bibliothek ohne Netzwerk: Aufgabe, Lösung, Token (`lib.rs`), Verbrauchsliste
-  (`liste.rs`), Einstellungen je Einbindung (`einstellungen.rs`), IP-Listen prüfen und nachschlagen (`ip_list.rs`).
-- `crates/dienst`: Programm `torwache`: Kern mit gestellter Uhr (`lib.rs`), Rate (`rate.rs`), HTTP (`http.rs`),
-  `zeige.rs`, IP-Listen laden und ablegen (`ip_lists.rs`), Start und Signale (`main.rs`). Bedienung in `README.md`.
-- `beispiel/torwache.toml`: Beispiel, das der Dienst jetzt lädt; der Fehlalarm-Test läuft mit jeder Beispieldatei.
+- `crates/verification`: Bibliothek ohne Netzwerk: Aufgabe, Lösung, Token (`lib.rs`), Verbrauchsliste
+  (`used_list.rs`), Einstellungen je Einbindung (`settings.rs`), IP-Listen prüfen und nachschlagen (`ip_list.rs`).
+- `crates/service`: Programm `torwache`: Kern mit gestellter Uhr (`lib.rs`), Rate (`rate.rs`), HTTP (`http.rs`),
+  `show.rs`, IP-Listen laden und ablegen (`ip_lists.rs`), Start und Signale (`main.rs`). Bedienung in `README.md`.
+- `example/torwache.toml`: Beispiel, das der Dienst jetzt lädt; der Fehlalarm-Test läuft mit jeder Beispieldatei.
 
 Noch offen: Widget mit Browsertests (Paket 4), Image (Paket 5).
 

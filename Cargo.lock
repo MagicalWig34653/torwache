@@ -191,20 +191,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dienst"
-version = "0.1.0"
-dependencies = [
- "axum",
- "getrandom 0.4.4",
- "pruefung",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "ureq",
-]
-
-[[package]]
 name = "digest"
 version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -536,19 +522,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "pruefung"
-version = "0.1.0"
-dependencies = [
- "base64",
- "hmac",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "toml",
-]
-
-[[package]]
 name = "quote"
 version = "1.0.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -705,6 +678,20 @@ dependencies = [
  "itoa",
  "ryu",
  "serde",
+]
+
+[[package]]
+name = "service"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "getrandom 0.4.4",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "ureq",
+ "verification",
 ]
 
 [[package]]
@@ -960,6 +947,19 @@ name = "utf8-zero"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b8c0a043c9540bae7c578c88f91dda8bd82e59ae27c21baca69c8b191aaf5a6e"
+
+[[package]]
+name = "verification"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "hmac",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "toml",
+]
 
 [[package]]
 name = "wasi"

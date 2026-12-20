@@ -76,3 +76,15 @@ Grund: Abschnitt 5 verlangt Aufgaben und Lösungen je Liste und das Alter; neue 
 ## 2026-12-20: Ein Name je Liste, Zähler einheitlich
 Entscheidung: Die Listen heißen überall wie in der Konfigurationsdatei (`tor`, `spamhaus_drop`, `rechenzentren`): Zähler, `healthz` (unter `ip_listen`), `TORWACHE_LIST_*`, Log, Ablage. Alle Zählernamen enden auf `_hit`, `_raised`, `_solve_hit`; `automation_treffer`, `automation_erschwert`, `rate_erschwert` heißen jetzt `automation_hit`, `automation_raised`, `rate_raised`. Ersetzt die Namen aus dem Eintrag „IP-Listen: Zahlen und `healthz`“.
 Grund: Befund der Abnahme; noch liest niemand die alten Namen (kein Image, kein Deploy).
+Überholt am 20.12. (nächste Einträge): `rechenzentren` und `ip_listen` heißen `datacenter` und `ip_lists`; „ein Name je Liste“ gilt weiter.
+
+## 2026-12-20: Alle Namen englisch, deutsche Konzeptnamen überholt
+Entscheidung (Regel „Code nur Englisch“, Lino 18.12.): Konfiguration, Umgebung, Befehle, API, Zähler, Dateien, Module und Testvektoren heißen englisch. Alle deutschen Namen in früheren Einträgen sind überholt; es gibt keine Alt-Namen als zweiten Weg (kein Image, kein Release, kein Deploy).
+`[standard]` → `[defaults]`, `[einbindung.x]` → `[integration.x]`, `secret_datei` → `secret_file`, `mindestalter.sekunden` → `min_age.seconds`, `modus` → `mode` (`an`/`aus` → `on`/`off`, `zaehlen`/`erschweren` → `count`/`raise`), `fenster_s` → `window_s`, `erschweren_ab` → `raise_at`, `ablehnen_ab` → `reject_at`, `zuschlag_bits` → `extra_bits`, `ip_listen.rechenzentren` → `ip_lists.datacenter`, `ausnahme_ips` → `exempt_ips`.
+`TORWACHE_{KONFIG,SCHLUESSEL_DATEI,VERBRAUCH_DATEI,ADRESSE,ZAEHLER_ADRESSE,PROXYS,LIST_RECHENZENTREN}` → `TORWACHE_{CONFIG,KEY_FILE,USED_FILE,ADDRESS,COUNTERS_ADDRESS,PROXIES,LIST_DATACENTER}`; Standardpfade `torwache_key`, `/var/lib/torwache/used`.
+`pruefe`/`zeige` → `check`/`show`, `/zaehler` → `/counters`, `abweichend` → `weakened`, Crates `pruefung`/`dienst` → `verification`/`service`, `beispiel/` → `example/`, `testvektoren/` → `testvectors/`. Signatur läuft über `challenge.` statt `aufgabe.`, Verbrauchsdatei beginnt mit `torwache-used 1`.
+Grund: Vor dem ersten Release, damit keine deutschen Namen veröffentlicht werden.
+
+## 2026-12-20: Ausgaben des Programms englisch
+Entscheidung: Log, Fehlertexte, Hilfe und die Tabelle von `show` sind englisch. Deutsch bleiben Doku und später die Texte für Besucher.
+Grund: Konfigurationsfehler stehen im Log; eine Sprache für das ganze Programm.
