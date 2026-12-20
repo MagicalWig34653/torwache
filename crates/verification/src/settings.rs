@@ -91,7 +91,8 @@ pub struct Integration {
     /// Off: nothing is checked for this way in; the settings stay.
     pub active: Setting<bool>,
     pub sitekey: String,
-    pub secret_file: PathBuf,
+    /// Where the stand-alone service reads the secret; a host system keeps it itself.
+    pub secret_file: Option<PathBuf>,
     pub hosts: Setting<Vec<String>>,
     pub min_age_on: Setting<bool>,
     pub min_age_ms: Setting<u64>,
@@ -412,10 +413,7 @@ fn resolve(
     let integration = Integration {
         active: on(pick(OnOff::On, defaults.active, own.active)),
         sitekey: sitekey.ok_or_else(|| missing("sitekey"))?,
-        secret_file: own
-            .secret_file
-            .clone()
-            .ok_or_else(|| missing("secret_file"))?,
+        secret_file: own.secret_file.clone(),
         hosts,
         min_age_on: on(pick(OnOff::On, defaults.min_age.mode, own.min_age.mode)),
         min_age_ms: pick(

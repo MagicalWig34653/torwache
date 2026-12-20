@@ -18,8 +18,13 @@ mod guard;
 pub mod ip_list;
 mod rate;
 pub mod settings;
+mod statistics;
 
 pub use guard::{Guard, Issued, ListStatus, Rejection, Request, SECRET_MIN, Settings};
+pub use statistics::{
+    Count, DAY_MS, HOUR_MS, IntegrationStatistics, Resolution, Slot, Statistics, StatisticsError,
+    StatisticsQuery,
+};
 
 /// What the host system keeps for the core.
 pub trait Store: Send + Sync {
@@ -35,22 +40,29 @@ pub trait Store: Send + Sync {
         now_ms: u64,
     ) -> Result<(), Reason>;
 
-    /// Adds what was counted to the history of the integrations. A host without statistics
-    /// leaves this out.
+    /// Adds what was counted to the history: rows with the same integration, name, resolution
+    /// and time add up. A host without statistics leaves out this and the next two.
     fn add(&self, counts: &[Count]) -> Result<(), String> {
         let _ = counts;
         Ok(())
     }
-}
 
-/// How often something happened to one integration within one hour.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Count {
-    pub integration: String,
-    pub name: &'static str,
-    /// Start of the hour.
-    pub hour_ms: u64,
-    pub count: u64,
+    /// The rows of one resolution whose slot starts in `from_ms..to_ms`, in any order.
+    fn counts(
+        &self,
+        resolution: Resolution,
+        from_ms: u64,
+        to_ms: u64,
+    ) -> Result<Vec<Count>, String> {
+        let _ = (resolution, from_ms, to_ms);
+        Ok(Vec::new())
+    }
+
+    /// Forgets the rows of one resolution whose slot starts before `before_ms`.
+    fn forget_counts(&self, resolution: Resolution, before_ms: u64) -> Result<(), String> {
+        let _ = (resolution, before_ms);
+        Ok(())
+    }
 }
 
 const CHALLENGE_VALID_MS: u64 = 300_000;

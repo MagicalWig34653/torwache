@@ -5,7 +5,7 @@ einem Widget ohne Framework.
 
 **Stand: im Bau.** Fertig sind die Prüfbibliothek `crates/verification`, der Dienst `crates/service` mit eigener Datenbank,
 Verwaltungs-API, MCP und Statistik, das Widget sowie [Image und Stack für Compose und Swarm](docs/deployment.md).
-Offen: die Oberfläche (PWA) und der Einbau in Gastsysteme. Testen: `cargo test --workspace`.
+Offen: die Oberfläche (PWA); der erste Einbau in ein Gastsystem (Newsletter) läuft. Testen: `cargo test --workspace`.
 
 ## Dienst
 
@@ -38,6 +38,27 @@ Einbindungen, Vorgaben und Zahlen liegen in einer eigenen Datenbank (SQLite, ein
 | `POST /v1/solve` (Browser) | `challenge`, `nonce` | `token` |
 | `POST /v1/verify` (Server) | `secret`, `token`, `action` | `success`, `hostname`, `action`, `issued_at` oder `reason` |
 | `GET /healthz` | | je Einbindung `ok`, `weakened` (Mindestalter oder Rate aus), `off` oder `secret_missing`; unter `ip_lists` je Liste Stand, Alter, Einträge |
+
+## Eingebettet in ein Gastsystem
+
+Das Crate `verification` enthält den ganzen Ablauf; das Gastsystem bringt Einstellungen, Uhr und einen `Store` mit und
+ruft `Guard` direkt auf, ohne Netzwerk. `secret_file` entfällt dort, das Gastsystem gibt das Secret je Einbindung an.
+
+```rust
+let integrations = settings::resolve_all(&serde_json::from_value(config)?, &[])?;
+let settings = Settings::new(integrations, |name, _| Ok(secret_of(name)))?;
+let guard = Guard::new(key, settings, &[], Box::new(store));
+let issued = guard.challenge(&request, origin, ip, now_ms)?;     // Route des Widgets
+let token = guard.solve(&issued.challenge, nonce, ip, now_ms)?;  // Route des Widgets
+let passed = guard.verify(secret, token, "signup", now_ms)?;     // beim Absenden
+let numbers = guard.statistics(&StatisticsQuery::default(), now_ms)?;
+guard.flush()?; guard.prune(now_ms)?;                            // regelmäßig
+```
+
+Der `Store` verbraucht Tokens genau einmal (`consume`) und hält die Zahlen (`add`, `counts`, `forget_counts`): je Zeile
+Einbindung, Name, `hour` oder `day`, Beginn und Anzahl; gleiche Zeilen addieren sich. Was je Stunde und Tag gezählt,
+summiert und wie lange behalten wird, entscheidet der Kern. `statistics` liefert je Einbindung `passed` (angenommen,
+ausgeschaltete Wege eingeschlossen), `rejected` (abgewiesen, auch ohne Token), `totals` und `series`.
 
 ## Verwaltung
 

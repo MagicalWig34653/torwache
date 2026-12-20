@@ -7,9 +7,9 @@ pub mod program;
 use std::net::IpAddr;
 use std::path::PathBuf;
 
-use service::db::Resolution;
 use service::manage::StatisticsQuery;
 use service::{Issued, Paths, Rejection, Request, Service};
+use verification::Resolution;
 use verification::leading_zero_bits;
 use verification::settings::IpList;
 

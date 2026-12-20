@@ -3,8 +3,8 @@
 mod common;
 
 use common::*;
-use service::db::{Db, Resolution};
-use verification::{Count, Reason, Store};
+use service::db::Db;
+use verification::{Count, Reason, Resolution, Store};
 
 const HOUR: u64 = 3_600_000;
 const DAY: u64 = 24 * HOUR;
@@ -76,33 +76,49 @@ fn a_damaged_database_stops_the_start() {
 }
 
 #[test]
-fn numbers_are_kept_14_days_by_hour_and_13_months_by_day() {
+fn numbers_add_up_per_slot_and_can_be_forgotten() {
     let e = Env::new(CONFIG);
     let db = open(&e, 10, T);
     let day = T - T % DAY;
-    let count = |hour_ms, count| Count {
+    let count = |resolution, time_ms, count| Count {
         integration: "contact".into(),
-        name: "ok",
-        hour_ms,
+        name: "ok".into(),
+        resolution,
+        time_ms,
         count,
     };
-    db.add(&[count(day, 2)]).unwrap();
-    db.add(&[count(day, 1), count(day + HOUR, 4)]).unwrap();
+    db.add(&[
+        count(Resolution::Hour, day, 2),
+        count(Resolution::Day, day, 2),
+    ])
+    .unwrap();
+    db.add(&[
+        count(Resolution::Hour, day, 1),
+        count(Resolution::Hour, day + HOUR, 4),
+        count(Resolution::Day, day, 5),
+    ])
+    .unwrap();
 
-    let sums = |resolution, now: u64| {
-        db.prune(now);
-        db.numbers(0, u64::MAX / 2, resolution)
+    let sums = |resolution| {
+        let mut rows: Vec<_> = db
+            .counts(resolution, 0, u64::MAX / 2)
             .unwrap()
             .iter()
             .map(|n| (n.time_ms, n.count))
-            .collect::<Vec<_>>()
+            .collect();
+        rows.sort_unstable();
+        rows
     };
+    assert_eq!(sums(Resolution::Hour), [(day, 3), (day + HOUR, 4)]);
+    assert_eq!(sums(Resolution::Day), [(day, 7)]);
     assert_eq!(
-        sums(Resolution::Hour, day + 2 * HOUR),
-        [(day, 3), (day + HOUR, 4)]
+        db.counts(Resolution::Hour, day + HOUR, day + 2 * HOUR)
+            .unwrap()
+            .len(),
+        1
     );
-    assert_eq!(sums(Resolution::Day, day + 2 * HOUR), [(day, 7)]);
-    assert_eq!(sums(Resolution::Hour, day + 15 * DAY), []);
-    assert_eq!(sums(Resolution::Day, day + 395 * DAY), [(day, 7)]);
-    assert_eq!(sums(Resolution::Day, day + 398 * DAY), []);
+
+    db.forget_counts(Resolution::Hour, day + HOUR).unwrap();
+    assert_eq!(sums(Resolution::Hour), [(day + HOUR, 4)]);
+    assert_eq!(sums(Resolution::Day), [(day, 7)]);
 }

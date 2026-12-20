@@ -6,7 +6,10 @@ use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 
 use verification::settings::{self, IpList};
-use verification::{Count, Guard, Reason, Rejection, Request, Settings, SigningKey, Store};
+use verification::{
+    Count, Guard, Reason, Rejection, Request, Resolution, Settings, SigningKey, StatisticsError,
+    StatisticsQuery, Store,
+};
 
 const T: u64 = 1_800_000_000_000;
 const SECRET: &str = "secret-of-the-signup-form";
@@ -42,7 +45,8 @@ impl HostStore {
         let counts = self.counts.lock().unwrap();
         let ours = counts
             .iter()
-            .filter(|c| c.integration == integration && c.name == name);
+            .filter(|c| c.integration == integration && c.name == name)
+            .filter(|c| c.resolution == Resolution::Hour);
         ours.map(|c| c.count).sum()
     }
 }
@@ -56,8 +60,37 @@ impl Store for HostStore {
         }
     }
 
+    /// Adds up what has the same slot, as a database row with a key would.
     fn add(&self, counts: &[Count]) -> Result<(), String> {
-        self.counts.lock().unwrap().extend_from_slice(counts);
+        let mut kept = self.counts.lock().unwrap();
+        for c in counts {
+            let same = |k: &&mut Count| {
+                (&k.integration, &k.name, k.resolution, k.time_ms)
+                    == (&c.integration, &c.name, c.resolution, c.time_ms)
+            };
+            match kept.iter_mut().find(same) {
+                Some(k) => k.count += c.count,
+                None => kept.push(c.clone()),
+            }
+        }
+        Ok(())
+    }
+
+    fn counts(
+        &self,
+        resolution: Resolution,
+        from_ms: u64,
+        to_ms: u64,
+    ) -> Result<Vec<Count>, String> {
+        let kept = self.counts.lock().unwrap();
+        let wanted =
+            |c: &&Count| c.resolution == resolution && (from_ms..to_ms).contains(&c.time_ms);
+        Ok(kept.iter().filter(wanted).cloned().collect())
+    }
+
+    fn forget_counts(&self, resolution: Resolution, before_ms: u64) -> Result<(), String> {
+        let mut kept = self.counts.lock().unwrap();
+        kept.retain(|c| c.resolution != resolution || c.time_ms >= before_ms);
         Ok(())
     }
 }
@@ -134,7 +167,11 @@ fn a_host_system_runs_the_whole_flow_with_its_own_store() {
     // every check of a token, accepted or not
     assert_eq!(of("verification"), 2);
     let counts = store.counts.lock().unwrap();
-    assert!(counts.iter().all(|c| c.hour_ms == T - T % 3_600_000));
+    assert!(
+        counts
+            .iter()
+            .all(|c| c.time_ms == T - T % c.resolution.width_ms())
+    );
 }
 
 #[test]
@@ -258,5 +295,94 @@ fn one_computation_yields_at_most_one_acceptance() {
             .verify(SECRET, &late, "signup", T + 400_000)
             .unwrap_err(),
         Reason::Used
+    );
+}
+
+const HOUR: u64 = 3_600_000;
+const DAY: u64 = 24 * HOUR;
+
+#[test]
+fn statistics_with_history_come_from_the_core() {
+    let store = HostStore::default();
+    let guard = guard_with(&store);
+    let token = solve(
+        &guard,
+        "sk_signup",
+        "https://www.example.org",
+        "198.51.100.7",
+    );
+    guard.verify(SECRET, &token, "signup", T + 3000).unwrap();
+    guard
+        .verify(SECRET, &token, "signup", T + 3000)
+        .unwrap_err();
+    guard.verify(SECRET, "", "signup", T + HOUR).unwrap_err();
+    guard
+        .verify("secret-of-the-quiet-form", "", "signup", T)
+        .unwrap();
+
+    // the core flushes before it reads, so nothing counted is missing
+    let all = guard
+        .statistics(&StatisticsQuery::default(), T + 2 * HOUR)
+        .unwrap();
+    assert_eq!(all.resolution, Resolution::Hour);
+    assert_eq!(all.to, T + 2 * HOUR + 1);
+    assert_eq!(all.from, (T + 2 * HOUR - DAY) - (T + 2 * HOUR - DAY) % HOUR);
+    let signup = &all.integrations["signup"];
+    assert_eq!((signup.passed, signup.rejected), (1, 2));
+    assert_eq!(signup.totals["used"], 1);
+    assert_eq!(signup.totals["bad_signature"], 1);
+    assert_eq!(signup.active, Some(true));
+    let hours: Vec<_> = signup
+        .series
+        .iter()
+        .map(|s| (s.time, s.passed, s.rejected))
+        .collect();
+    let hour = T - T % HOUR;
+    assert_eq!(hours, [(hour, 1, 1), (hour + HOUR, 0, 1)]);
+    // a switched-off way lets everybody pass and says so
+    let quiet = &all.integrations["quiet"];
+    assert_eq!(
+        (quiet.passed, quiet.rejected, quiet.active),
+        (1, 0, Some(false))
+    );
+
+    let days = StatisticsQuery {
+        integration: Some("signup".into()),
+        resolution: Some(Resolution::Day),
+        ..StatisticsQuery::default()
+    };
+    let by_day = guard.statistics(&days, T + 2 * HOUR).unwrap();
+    assert_eq!(by_day.integrations.len(), 1);
+    assert_eq!(by_day.integrations["signup"].series.len(), 1);
+    assert_eq!(by_day.integrations["signup"].series[0].rejected, 2);
+
+    // hours are kept 14 days, days 13 months
+    guard.prune(T + 15 * DAY).unwrap();
+    let wide = |resolution| StatisticsQuery {
+        from: Some(0),
+        resolution: Some(resolution),
+        ..StatisticsQuery::default()
+    };
+    let later = guard
+        .statistics(&wide(Resolution::Hour), T + 15 * DAY)
+        .unwrap();
+    assert!(later.integrations["signup"].series.is_empty());
+    let later = guard
+        .statistics(&wide(Resolution::Day), T + 15 * DAY)
+        .unwrap();
+    assert_eq!(later.integrations["signup"].rejected, 2);
+    guard.prune(T + 398 * DAY).unwrap();
+    let later = guard
+        .statistics(&wide(Resolution::Day), T + 398 * DAY)
+        .unwrap();
+    assert_eq!(later.integrations["signup"].rejected, 0);
+
+    let nobody = StatisticsQuery {
+        integration: Some("nobody".into()),
+        ..StatisticsQuery::default()
+    };
+    assert_eq!(
+        guard.statistics(&nobody, T).unwrap_err(),
+        StatisticsError::UnknownIntegration("nobody".into())
     );
 }

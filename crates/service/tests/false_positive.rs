@@ -37,7 +37,7 @@ fn visitors_behind_one_ip(place: &str, toml: &str, restarts: bool) {
     std::fs::write(path("key"), [7u8; 32]).unwrap();
     let integrations = settings::load(&toml, ALL_LISTS).unwrap();
     for i in integrations.values() {
-        std::fs::write(&i.secret_file, SECRET_CONTACT).unwrap();
+        std::fs::write(i.secret_file.as_ref().unwrap(), SECRET_CONTACT).unwrap();
     }
     let start = |now| {
         let paths = Paths {
