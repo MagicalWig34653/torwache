@@ -4,7 +4,7 @@ Selbst betriebener Ersatz für Cloudflare Turnstile: ein kleiner Dienst in Rust 
 einem Widget ohne Framework.
 
 **Stand: im Bau.** Fertig sind die Prüfbibliothek `crates/verification`, der Dienst `crates/service` mit offenen IP-Listen und das Widget
-(Pakete 1 bis 4 aus dem Konzept). Noch kein Image. Testen: `cargo test --workspace`.
+sowie [Image und Stack für Compose und Swarm](docs/deployment.md) (Pakete 1 bis 5). Testen: `cargo test --workspace`.
 
 ## Dienst
 

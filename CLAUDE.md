@@ -21,7 +21,7 @@ und `docs/entscheidungen.md` (zuerst lesen, neue Entscheidungen dort nachtragen)
 - `crates/verification/widget/api.js`: Widget mit Worker, als `verification::WIDGET` im Dienst und für Gastsysteme.
 - `browser/`: Turnstile-Beispielseite und lokale Playwright-Tests gegen den echten Dienst (siehe README).
 
-Noch offen: Image (5), Einbettung (6), Newsletter-Pilot, Eigenbetrieb mit DB und PWA (7); Reihenfolge in `KONZEPT.md` Abschnitt 15.
+Noch offen: Einbettung (6), Newsletter-Pilot, Eigenbetrieb mit DB und PWA (7); Reihenfolge in `KONZEPT.md` Abschnitt 15.
 
 ## Prüfen
 ```sh
