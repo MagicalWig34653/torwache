@@ -2,6 +2,7 @@
 //! Die Uhr liefert der Aufrufer (Millisekunden seit 1970).
 
 pub mod http;
+pub mod ip_lists;
 mod rate;
 pub mod zeige;
 
@@ -10,13 +11,12 @@ use std::collections::{BTreeMap, HashMap};
 use std::io;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard};
 
-use pruefung::einstellungen::{self, Einbindung, IpListe, Modus};
+use pruefung::einstellungen::{self, Einbindung, IpListe, Modus, Signal};
 use pruefung::{Bestaetigung, Grund, Schluessel, Verbrauchsliste, Vorgabe};
 
-/// Die IP-Listen, die der Dienst lädt. Noch keine (Paket 3).
-pub const GELADEN: &[IpListe] = &[];
+use crate::ip_lists::Loaded;
 
 /// Verbrauchsliste höchstens so lang; ist sie voll, wird nichts Altes verdrängt.
 const VERBRAUCH_HOECHSTENS: usize = 100_000;
@@ -31,6 +31,8 @@ pub struct Pfade {
     pub konfig: PathBuf,
     pub schluessel: PathBuf,
     pub verbrauch: PathBuf,
+    /// Directory for the fetched IP lists.
+    pub lists: PathBuf,
 }
 
 pub struct Anfrage<'a> {
@@ -55,6 +57,32 @@ pub enum Ablehnung {
 }
 
 pub type Zaehler = BTreeMap<String, BTreeMap<&'static str, u64>>;
+
+/// One list in `healthz`.
+pub struct ListStatus {
+    pub name: &'static str,
+    /// `ok`, `stale` (no longer counted) or `missing`.
+    pub state: &'static str,
+    pub age_hours: Option<u64>,
+    pub entries: usize,
+}
+
+/// Counter names per list: hit on a challenge, raised difficulty, hit on a solution.
+fn list_counters(list: IpListe) -> [&'static str; 3] {
+    match list {
+        IpListe::Tor => ["tor_hit", "tor_raised", "tor_solve_hit"],
+        IpListe::SpamhausDrop => [
+            "spamhaus_drop_hit",
+            "spamhaus_drop_raised",
+            "spamhaus_drop_solve_hit",
+        ],
+        IpListe::Rechenzentren => [
+            "datacenter_hit",
+            "datacenter_raised",
+            "datacenter_solve_hit",
+        ],
+    }
+}
 
 /// Eine geprüfte Konfigurationsdatei samt Secrets.
 struct Konfig {
@@ -132,6 +160,11 @@ fn erlaubt(e: &Einbindung, host: &str) -> bool {
     e.hosts.wert.iter().any(|h| h.eq_ignore_ascii_case(host))
 }
 
+/// Die Ausnahmeliste nimmt von Rate und weichen Signalen aus.
+fn ausgenommen(e: &Einbindung, ip: IpAddr) -> bool {
+    e.ausnahme_ips.wert.iter().any(|netz| netz.enthaelt(ip))
+}
+
 /// Nach einem Absturz in einem anderen Faden geht es mit den Daten weiter.
 fn sperre<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
@@ -145,6 +178,8 @@ pub struct Dienst {
     liste: Mutex<Verbrauchsliste>,
     raten: Mutex<rate::Raten>,
     zaehler: Mutex<Zaehler>,
+    lists_dir: PathBuf,
+    lists: RwLock<Vec<(IpListe, Loaded)>>,
 }
 
 impl Dienst {
@@ -156,7 +191,13 @@ impl Dienst {
             .ok_or_else(|| format!("Signaturschlüssel {wo} ist kürzer als 32 Bytes"))?;
         let konfig = Konfig::lies(&pfade.konfig, geladen)?;
         let liste = Verbrauchsliste::oeffnen(&pfade.verbrauch, VERBRAUCH_HOECHSTENS, jetzt_ms);
+        let lists = geladen
+            .iter()
+            .filter_map(|&l| Some((l, ip_lists::restore(&pfade.lists, l)?)))
+            .collect();
         Ok(Self {
+            lists_dir: pfade.lists,
+            lists: RwLock::new(lists),
             konfig_pfad: pfade.konfig,
             geladen: geladen.to_vec(),
             schluessel,
@@ -179,6 +220,76 @@ impl Dienst {
             .read()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
+    }
+
+    /// Takes over new content of a list after the checks and stores it on the volume.
+    pub fn update_list(
+        &self,
+        list: IpListe,
+        files: &[String],
+        now_ms: u64,
+    ) -> Result<usize, String> {
+        let loaded = {
+            let lists = self.read_lists();
+            let current = lists.iter().find(|(l, _)| *l == list).map(|(_, c)| c);
+            ip_lists::accept(list, files, current, now_ms).map_err(|e| e.to_string())?
+        };
+        let entries = loaded.set.len();
+        // if the volume fails, the list still counts until the next restart
+        if let Err(e) = ip_lists::store(&self.lists_dir, list, files, now_ms) {
+            eprintln!("IP list {}: not stored: {e}", ip_lists::name(list));
+        }
+        let mut lists = self.lists.write().unwrap_or_else(PoisonError::into_inner);
+        lists.retain(|(l, _)| *l != list);
+        lists.push((list, loaded));
+        Ok(entries)
+    }
+
+    fn read_lists(&self) -> RwLockReadGuard<'_, Vec<(IpListe, Loaded)>> {
+        self.lists.read().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn fetched_ms(&self, list: IpListe) -> Option<u64> {
+        let lists = self.read_lists();
+        let found = lists.iter().find(|(l, _)| *l == list);
+        found.map(|(_, c)| c.fetched_ms)
+    }
+
+    /// Age and size of every list the service loads.
+    pub fn list_status(&self, now_ms: u64) -> Vec<ListStatus> {
+        let lists = self.read_lists();
+        self.geladen
+            .iter()
+            .map(|&list| {
+                let loaded = lists.iter().find(|(l, _)| *l == list).map(|(_, c)| c);
+                ListStatus {
+                    name: ip_lists::name(list),
+                    state: match loaded {
+                        None => "missing",
+                        Some(c) if c.is_fresh(now_ms) => "ok",
+                        Some(_) => "stale",
+                    },
+                    age_hours: loaded.map(|c| c.age_hours(now_ms)),
+                    entries: loaded.map_or(0, |c| c.set.len()),
+                }
+            })
+            .collect()
+    }
+
+    /// The lists an address is on, with what the integration does about each. Lists that are
+    /// off or stale do not appear.
+    fn list_hits(&self, e: &Einbindung, ip: IpAddr, now_ms: u64) -> Vec<(IpListe, Signal)> {
+        let lists = self.read_lists();
+        lists
+            .iter()
+            .filter(|(_, c)| c.is_fresh(now_ms) && c.set.contains(ip))
+            .map(|&(list, _)| match list {
+                IpListe::Tor => (list, e.tor),
+                IpListe::SpamhausDrop => (list, e.spamhaus_drop),
+                IpListe::Rechenzentren => (list, e.rechenzentren),
+            })
+            .filter(|(_, s)| s.modus.wert != Modus::Aus)
+            .collect()
     }
 
     fn zaehle(&self, einbindung: &str, was: &'static str) {
@@ -211,14 +322,22 @@ impl Dienst {
             return Err(Ablehnung::UngueltigeAnfrage);
         }
 
+        // soft signals do not add up: the largest surcharge applies
         let mut zuschlag = 0;
-        // Die Ausnahmeliste nimmt von Rate und weichen Signalen aus.
-        if !e.ausnahme_ips.wert.iter().any(|netz| netz.enthaelt(ip)) {
+        if !ausgenommen(e, ip) {
             if anfrage.automation && e.automation.modus.wert != Modus::Aus {
                 self.zaehle(name, "automation_treffer");
                 if e.automation.modus.wert == Modus::Erschweren {
                     self.zaehle(name, "automation_erschwert");
                     zuschlag = e.automation.zuschlag_bits.wert;
+                }
+            }
+            for (list, signal) in self.list_hits(e, ip, jetzt_ms) {
+                let [hit, raised, _] = list_counters(list);
+                self.zaehle(name, hit);
+                if signal.modus.wert == Modus::Erschweren {
+                    self.zaehle(name, raised);
+                    zuschlag = zuschlag.max(signal.zuschlag_bits.wert);
                 }
             }
             if e.rate_an.wert {
@@ -255,8 +374,15 @@ impl Dienst {
         })
     }
 
-    pub fn loese(&self, challenge: &str, nonce: u64, jetzt_ms: u64) -> Result<String, Grund> {
-        self.schluessel
+    pub fn loese(
+        &self,
+        challenge: &str,
+        nonce: u64,
+        ip: IpAddr,
+        jetzt_ms: u64,
+    ) -> Result<String, Grund> {
+        let token = self
+            .schluessel
             .loesen(challenge, nonce, jetzt_ms)
             .inspect_err(|grund| {
                 let konfig = self.konfig();
@@ -265,7 +391,21 @@ impl Dienst {
                     .sitekey_von(challenge)
                     .and_then(|s| konfig.secrets.get(&s));
                 self.zaehle(name.map_or("-", |(name, _)| name), grund.kennung());
-            })
+            })?;
+        let konfig = self.konfig();
+        let integration = self
+            .schluessel
+            .sitekey_von(challenge)
+            .and_then(|s| konfig.secrets.get(&s))
+            .and_then(|(name, _)| konfig.einbindungen.get_key_value(name));
+        if let Some((name, e)) = integration
+            && !ausgenommen(e, ip)
+        {
+            for (list, _) in self.list_hits(e, ip, jetzt_ms) {
+                self.zaehle(name, list_counters(list)[2]);
+            }
+        }
+        Ok(token)
     }
 
     /// Prüft ein Token für den Server des Betreibers und verbraucht es.

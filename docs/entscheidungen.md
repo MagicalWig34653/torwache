@@ -60,3 +60,15 @@ Grund: Zähler sind so ohne Proxy-Regel nicht öffentlich; die Datei bleibt bei 
 ## 2026-12-15: Fehlalarm-Budget prüft bisher den Dienst, noch keinen Browser
 Entscheidung: Die CI spielt den ehrlichen Ablauf gegen den Dienst (20 Besucher hinter einer IP, 15 Minuten, Neustart, Neuladen) mit den Standardwerten und jeder Beispieldatei. Chromium, Firefox und WebKit folgen mit dem Widget (Paket 4).
 Grund: Ohne Widget gibt es im Browser nichts zu prüfen.
+
+## 2026-12-20: IP-Listen: Quellen aus der Umgebung, Kopie auf dem Volume
+Entscheidung: Alle drei Listen werden ohne weitere Angabe von den Adressen aus KONZEPT.md Abschnitt 5 geladen; `TORWACHE_LIST_*` ersetzt die Adresse oder schaltet mit `off` ab. Nur `https`, `http` nur für den eigenen Rechner, keine Weiterleitungen, höchstens 10 MiB je Datei. Abruf mit `ureq` in einem eigenen Faden, nach Fehlern eine Stunde später. Die Dateien liegen wie geladen in `TORWACHE_LIST_DIR` (Spamhaus: ©-Zeile und Datum bleiben dabei).
+Grund: Wie beim Betrieb üblich (15.12.) stehen Dienst-Einstellungen in `TORWACHE_*`; Standard ist laut Abschnitt 6 „zählen“, das geht nur mit geladenen Listen.
+
+## 2026-12-20: IP-Listen: Prüfschwellen
+Entscheidung: Mindestens 200 (Tor), 500 (Spamhaus), 5000 (Rechenzentren) Einträge; jede Datei einer Liste braucht Einträge. Ist die bisherige Fassung älter als 7 Tage, gilt die Grenze „Größe höchstens um die Hälfte geändert“ nicht mehr.
+Grund: Zahlen lässt das Konzept offen (Stand heute: 1 351, 1 854, 54 761). Ohne die Ausnahme bliebe eine Liste nach einem echten Sprung für immer stehen.
+
+## 2026-12-20: IP-Listen: Zahlen und `healthz`
+Entscheidung: Zähler je Einbindung `<liste>_hit`, `<liste>_raised`, `<liste>_solve_hit` (`tor`, `spamhaus_drop`, `datacenter`); Stand, Alter und Einträge je Liste in `healthz` unter `ip_lists`, dieser Einbindungsname ist darum gesperrt.
+Grund: Abschnitt 5 verlangt Aufgaben und Lösungen je Liste und das Alter; neue Namen sind englisch.

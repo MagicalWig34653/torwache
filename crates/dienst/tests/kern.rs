@@ -175,9 +175,15 @@ fn mindestalter_gilt_und_laesst_sich_abschalten() {
     let d = u.dienst();
     let a = kontakt(&d, "198.51.100.1", false, T).unwrap();
     let nonce = rechne(&a.challenge, a.bits);
-    assert_eq!(d.loese(&a.challenge, nonce, ip("198.51.100.1"), T + 1499), Err(Grund::ZuFrueh));
+    assert_eq!(
+        d.loese(&a.challenge, nonce, ip("198.51.100.1"), T + 1499),
+        Err(Grund::ZuFrueh)
+    );
     assert_eq!(d.zaehler()["kontakt"]["too_early"], 1);
-    assert!(d.loese(&a.challenge, nonce, ip("198.51.100.1"), T + 1500).is_ok());
+    assert!(
+        d.loese(&a.challenge, nonce, ip("198.51.100.1"), T + 1500)
+            .is_ok()
+    );
     assert_eq!(d.gesund()["kontakt"], "ok");
 
     u.schreibe_konfig(&KONFIG.replace(
@@ -195,7 +201,7 @@ fn mindestalter_gilt_und_laesst_sich_abschalten() {
             ip("198.51.100.1"),
             T
         )
-            .is_ok()
+        .is_ok()
     );
 }
 
@@ -233,7 +239,9 @@ fn neue_werte_gelten_nur_fuer_neue_aufgaben() {
     ));
     d.lade_neu().unwrap();
     let nonce = rechne(&alt.challenge, alt.bits);
-    let t = d.loese(&alt.challenge, nonce, ip("198.51.100.1"), T + 2000).unwrap();
+    let t = d
+        .loese(&alt.challenge, nonce, ip("198.51.100.1"), T + 2000)
+        .unwrap();
     assert_eq!(annahme(&d, &t, T + 3000), Ok(()));
 }
 

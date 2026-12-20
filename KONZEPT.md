@@ -1,6 +1,6 @@
 # torwache: Konzept für einen eigenen Turnstile-Ersatz in Rust
 
-Stand 15.12.2026, Fassung 5. **Im Bau:** Paket 1 (Bibliothek `pruefung`) und Paket 2 (Dienst, Abschnitt 13) sind fertig und getestet; IP-Listen,
+Stand 15.12.2026, Fassung 5. **Im Bau:** Paket 1 (Bibliothek `pruefung`), Paket 2 (Dienst) und Paket 3 (IP-Listen, Abschnitt 13) sind fertig und getestet;
 Widget und Image sind noch nicht gebaut. Die Entscheidungen in Abschnitt 14 sind getroffen. Zahlen zum neuen Dienst sind Festlegungen oder Vorschläge, keine Messwerte.
 
 Öffentliches Repository: <https://github.com/MagicalWig34653/torwache>
@@ -409,7 +409,7 @@ Nicht angeboten: sichtbare Varianten, `cData`, Idempotenzschlüssel, reCAPTCHA-E
 
 ## 13. Pakete
 
-Bau freigegeben am 07.12.2026, je Stufe eine Abnahme. Fertig sind die Pakete 1 und 2.
+Bau freigegeben am 07.12.2026, je Stufe eine Abnahme. Fertig sind die Pakete 1 bis 3.
 
 1. Bibliothek `pruefung` mit Testvektoren, darunter die Auflösung der Einstellungen (Abschnitt 6).
 2. Dienst mit API, Raten und Konfiguration je Einbindung (Datei, Prüfen, Neuladen, `zeige`).

@@ -174,12 +174,18 @@ struct SolveAnfrage {
     nonce: u64,
 }
 
-async fn solve(State(z): State<Zustand>, koerper: Bytes) -> Response {
+async fn solve(
+    State(z): State<Zustand>,
+    ConnectInfo(gegenstelle): ConnectInfo<SocketAddr>,
+    kopf: HeaderMap,
+    koerper: Bytes,
+) -> Response {
     let a: SolveAnfrage = match lies(&koerper) {
         Ok(a) => a,
         Err(antwort) => return antwort,
     };
-    match z.dienst.loese(&a.challenge, a.nonce, jetzt_ms()) {
+    let ip = besucher(&z.proxys, gegenstelle.ip(), &kopf);
+    match z.dienst.loese(&a.challenge, a.nonce, ip, jetzt_ms()) {
         Ok(token) => Json(json!({ "token": token })).into_response(),
         Err(g) => grund(StatusCode::BAD_REQUEST, g.kennung()),
     }
@@ -226,5 +232,18 @@ async fn verify(State(z): State<Zustand>, koerper: Bytes) -> Response {
 }
 
 async fn healthz(State(z): State<Zustand>) -> impl IntoResponse {
-    Json(z.dienst.gesund())
+    let mut health = json!(z.dienst.gesund());
+    let lists: serde_json::Map<_, _> = z
+        .dienst
+        .list_status(jetzt_ms())
+        .into_iter()
+        .map(|l| {
+            let status = json!({"state": l.state, "age_hours": l.age_hours, "entries": l.entries});
+            (l.name.to_string(), status)
+        })
+        .collect();
+    if !lists.is_empty() {
+        health["ip_lists"] = lists.into();
+    }
+    Json(health)
 }

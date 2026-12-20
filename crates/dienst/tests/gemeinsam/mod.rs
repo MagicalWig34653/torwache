@@ -13,8 +13,8 @@ pub const ALL_LISTS: &[IpListe] = &[IpListe::Tor, IpListe::SpamhausDrop, IpListe
 
 /// A list that passes every check: `count` public addresses from 5.0.0.0 upwards plus `extra`.
 pub fn list_of(count: u32, extra: &[&str]) -> String {
-    let filler = (0..count)
-        .map(|i| format!("5.{}.{}.{}\n", i / 32_768, (i / 128) % 256, (i % 128) * 2));
+    let filler =
+        (0..count).map(|i| format!("5.{}.{}.{}\n", i / 32_768, (i / 128) % 256, (i % 128) * 2));
     filler
         .chain(extra.iter().map(|e| format!("{e}\n")))
         .collect()
@@ -136,5 +136,5 @@ pub fn token(d: &Dienst, jetzt: u64) -> String {
         ip("198.51.100.1"),
         jetzt + 2000,
     )
-        .unwrap()
+    .unwrap()
 }

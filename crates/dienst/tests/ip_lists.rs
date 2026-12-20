@@ -30,7 +30,13 @@ fn config() -> String {
     CONFIG.replace(", datacenter = \"x\"", "")
 }
 
-fn load(d: &Dienst, list: IpListe, entries: u32, extra: &[&str], now: u64) -> Result<usize, String> {
+fn load(
+    d: &Dienst,
+    list: IpListe,
+    entries: u32,
+    extra: &[&str],
+    now: u64,
+) -> Result<usize, String> {
     d.update_list(list, &[list_of(entries, extra)], now)
 }
 
@@ -138,8 +144,14 @@ fn a_bad_update_keeps_the_last_good_list_across_restarts() {
     load(&d, IpListe::Tor, 300, &[TOR_EXIT], T).unwrap();
     let error = load(&d, IpListe::Tor, 300, &["10.0.0.1"], T + HOUR).unwrap_err();
     assert!(error.contains("reserved"), "{error}");
-    assert!(load(&d, IpListe::Tor, 100, &[], T + HOUR).is_err(), "too few");
-    assert!(load(&d, IpListe::Tor, 700, &[], T + HOUR).is_err(), "size jump");
+    assert!(
+        load(&d, IpListe::Tor, 100, &[], T + HOUR).is_err(),
+        "too few"
+    );
+    assert!(
+        load(&d, IpListe::Tor, 700, &[], T + HOUR).is_err(),
+        "size jump"
+    );
     assert_eq!(bits(&d, TOR_EXIT, T + HOUR), 12);
 
     let d = u.service_with_lists(T + HOUR);

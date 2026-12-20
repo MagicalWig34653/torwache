@@ -580,10 +580,7 @@ fn ip_lists_are_loaded_counted_and_raise_only_where_set() {
         "ip_listen = { tor = \"erschweren\" }\nausnahme_ips = [\"9.9.9.0/24\"]",
     ));
     u.schreibe("verbrauch", "torwache-verbrauch 1 0\n");
-    let server = list_server(vec![(
-        "/tor",
-        list_of(300, &["8.8.8.8", "9.9.9.9"]),
-    )]);
+    let server = list_server(vec![("/tor", list_of(300, &["8.8.8.8", "9.9.9.9"]))]);
     let tor = format!("http://{server}/tor");
     let missing = format!("http://{server}/missing");
     let env = [
@@ -600,7 +597,10 @@ fn ip_lists_are_loaded_counted_and_raise_only_where_set() {
         anfrage(p.api, "POST", "/v1/challenge", &headers, &body)
     };
     let contact = ask(&p, "sk_kontakt_0001", ORIGIN_KONTAKT, "8.8.8.8");
-    assert_eq!((contact.status, contact.json()["bits"].clone()), (200, json!(12)));
+    assert_eq!(
+        (contact.status, contact.json()["bits"].clone()),
+        (200, json!(12))
+    );
     let partner = ask(&p, "sk_partner_0002", ORIGIN_PARTNER, "8.8.8.8");
     assert_eq!(partner.json()["bits"], 10);
     let exempt = ask(&p, "sk_kontakt_0001", ORIGIN_KONTAKT, "9.9.9.9");
@@ -655,5 +655,8 @@ fn list_sources_must_be_https() {
         .unwrap();
     assert!(!out.status.success());
     let error = String::from_utf8(out.stderr).unwrap();
-    assert!(error.contains("TORWACHE_LIST_TOR") && error.contains("https"), "{error}");
+    assert!(
+        error.contains("TORWACHE_LIST_TOR") && error.contains("https"),
+        "{error}"
+    );
 }

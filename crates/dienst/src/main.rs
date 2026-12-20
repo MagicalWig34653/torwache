@@ -8,9 +8,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use dienst::http::{self, jetzt_ms};
+use dienst::ip_lists::{self, Source};
 use dienst::zeige::zeige;
-use dienst::{Dienst, GELADEN, Pfade, pruefe_datei, systemfehler};
-use pruefung::einstellungen::Netz;
+use dienst::{Dienst, Pfade, pruefe_datei, systemfehler};
+use pruefung::einstellungen::{IpListe, Netz};
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::watch;
@@ -22,7 +23,8 @@ torwache zeige <einbindung> [datei]    Werte einer Einbindung mit Herkunft
 
 SIGHUP lädt die Konfigurationsdatei neu, SIGTERM beendet den Dienst.
 Umgebung: TORWACHE_ADRESSE, TORWACHE_ZAEHLER_ADRESSE, TORWACHE_KONFIG,
-TORWACHE_SCHLUESSEL_DATEI, TORWACHE_VERBRAUCH_DATEI, TORWACHE_PROXYS";
+TORWACHE_SCHLUESSEL_DATEI, TORWACHE_VERBRAUCH_DATEI, TORWACHE_PROXYS,
+TORWACHE_LIST_DIR, TORWACHE_LIST_TOR, TORWACHE_LIST_SPAMHAUS_DROP, TORWACHE_LIST_DATACENTER";
 
 fn umgebung(name: &str, sonst: &str) -> String {
     std::env::var(name).unwrap_or_else(|_| sonst.into())
@@ -32,15 +34,29 @@ fn konfig_pfad() -> PathBuf {
     umgebung("TORWACHE_KONFIG", "/etc/torwache/torwache.toml").into()
 }
 
+fn list_sources() -> Result<Vec<Source>, String> {
+    ip_lists::sources(|name| std::env::var(name).ok())
+}
+
+/// The lists the service would load: `pruefe` and `zeige` apply the same rules as the start.
+fn loaded_lists() -> Result<Vec<IpListe>, String> {
+    Ok(list_sources()?.iter().map(|s| s.list).collect())
+}
+
+fn zeige_einbindung(datei: &Path, name: &str) -> Result<(), String> {
+    zeige(datei, name, &loaded_lists()?).map(|t| print!("{t}"))
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let ergebnis = match args[..] {
         [] => starte(),
-        ["pruefe", datei] => pruefe_datei(Path::new(datei), GELADEN)
+        ["pruefe", datei] => loaded_lists()
+            .and_then(|lists| pruefe_datei(Path::new(datei), &lists))
             .map(|namen| println!("{datei} ist in Ordnung: {}", namen.join(", "))),
-        ["zeige", name] => zeige(&konfig_pfad(), name, GELADEN).map(|t| print!("{t}")),
-        ["zeige", name, datei] => zeige(Path::new(datei), name, GELADEN).map(|t| print!("{t}")),
+        ["zeige", name] => zeige_einbindung(&konfig_pfad(), name),
+        ["zeige", name, datei] => zeige_einbindung(Path::new(datei), name),
         _ => Err(HILFE.into()),
     };
     match ergebnis {
@@ -86,11 +102,14 @@ async fn starte() -> Result<(), String> {
         )
         .into(),
         verbrauch: umgebung("TORWACHE_VERBRAUCH_DATEI", "/var/lib/torwache/verbrauch").into(),
+        lists: umgebung("TORWACHE_LIST_DIR", "/var/lib/torwache/lists").into(),
     };
     if !pfade.verbrauch.exists() {
         eprintln!("Keine Verbrauchsdatei: Aufgaben von vor diesem Start werden abgelehnt.");
     }
-    let dienst = Arc::new(Dienst::start(pfade, GELADEN, jetzt_ms())?);
+    let sources = list_sources()?;
+    let loaded: Vec<IpListe> = sources.iter().map(|s| s.list).collect();
+    let dienst = Arc::new(Dienst::start(pfade, &loaded, jetzt_ms())?);
     warne(&dienst);
 
     let horche = |art| signal(art).map_err(|f| format!("Signal: {f}"));
@@ -113,6 +132,8 @@ async fn starte() -> Result<(), String> {
         .with_graceful_shutdown(bis_stopp(stopp));
     let server = tokio::spawn(async { tokio::join!(api.into_future(), zaehler.into_future()) });
     eprintln!("torwache lauscht auf {api_adresse}, Zähler auf {zaehler_adresse}");
+
+    ip_lists::keep_fresh(dienst.clone(), sources);
 
     let mut takt = tokio::time::interval(Duration::from_secs(10));
     loop {
