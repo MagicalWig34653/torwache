@@ -12,12 +12,13 @@ const retry = "Die Sicherheitsprüfung klappt gerade nicht. Ihre Eingaben bleibe
 const failure = "Die Sicherheitsprüfung ist nicht möglich. Bitte rufen Sie uns an oder schreiben Sie uns eine E-Mail.";
 const message = "Wann beginnt die nächste Gartenführung?";
 
-async function fill(page) {
+async function fill(page, delay = 0) {
   await page.keyboard.press("Tab");
   await expect(page.locator("#email")).toBeFocused();
-  await page.keyboard.type("alex@example.org");
+  await page.keyboard.type("alex@example.org", {delay});
   await page.keyboard.press("Tab");
-  await page.keyboard.insertText(message);
+  if (delay) await page.keyboard.type(message, {delay});
+  else await page.keyboard.insertText(message);
 }
 
 async function submit(page) {
@@ -49,6 +50,7 @@ for (const width of [1280, 390]) for (const scheme of ["light", "dark"]) {
     }
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));
+    const challenge = page.waitForRequest("**/v1/challenge", {timeout: 5000});
     const script = page.waitForResponse(r => r.url().endsWith("/api.js"));
     await page.goto(host.url);
     expect((await script).status()).toBe(200);
@@ -58,14 +60,15 @@ for (const width of [1280, 390]) for (const scheme of ["light", "dark"]) {
     await expect(status).toBeEmpty();
     await expect(page.locator(field)).toHaveValue("");
     await shot(page, name + "-empty");
-    const challenge = page.waitForRequest("**/v1/challenge");
-    await fill(page);
     expect((await challenge).postDataJSON()).toMatchObject({sitekey:host.sitekey, action:"contact", automation:true});
+    await expect(page.getByRole("button")).toHaveText("Senden nach der Prüfung möglich");
     await status.filter({hasText:running}).waitFor();
     await shot(page, name + "-running");
     await expect(status).toHaveText(done);
     expect(await status.ariaSnapshot()).toContain(done);
     await expect(page.locator(field)).toHaveValue(/.+/);
+    await shot(page, name + "-open");
+    await fill(page);
     await shot(page, name + "-ready");
     await submit(page);
     await expect(status).toBeHidden();
@@ -73,6 +76,77 @@ for (const width of [1280, 390]) for (const scheme of ["light", "dark"]) {
     expect(errors).toEqual([]);
   });
 }
+
+test("ready immediately after typing at normal speed", async ({page}) => {
+  const challenge = page.waitForRequest("**/v1/challenge", {timeout:5000});
+  await page.goto(host.url);
+  await challenge;
+  await fill(page, 85);
+  // No assertion retry or wait for the token after the final keystroke.
+  expect(await page.locator(field).inputValue()).not.toBe("");
+  expect(await page.getByRole("button").isEnabled()).toBe(true);
+  await shot(page, "typed");
+  await submit(page);
+});
+
+test("early native submit explains the next step and sends only on confirmation", async ({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  const posts = [];
+  page.on("request", r => { if (r.url() === host.url + "/contact") posts.push(r); });
+  await page.goto(host.url + "/native");
+  await expect(page.locator("script")).toHaveCount(1);
+  await fill(page);
+  const status = page.locator(".cf-turnstile [role=status]");
+  await shot(page, "native-before");
+  await page.getByRole("button").click();
+  expect(await status.innerText()).toBe("Noch nicht gesendet. Die Sicherheitsprüfung läuft …");
+  await shot(page, "native-early");
+  await expect(status).toHaveText("Sicherheitsprüfung abgeschlossen. Bitte senden Sie das Formular noch einmal.");
+  await expect(page.locator("#message")).toHaveValue(message);
+  await shot(page, "native-ready");
+  expect(posts).toHaveLength(0);
+  await page.getByRole("button").click();
+  await expect(page.getByText(/Vielen Dank/)).toBeVisible();
+  expect(posts).toHaveLength(1);
+  await shot(page, "native-success");
+});
+
+test("a hidden form starts on opening and renews only after use", async ({page}) => {
+  await page.clock.install();
+  await page.goto(host.url + "/explicit");
+  await page.evaluate(sitekey => {
+    document.querySelector("form").hidden = true;
+    turnstile.render(".cf-turnstile", {sitekey});
+  }, host.sitekey);
+  const token = page.locator(field);
+  await page.locator("form").evaluate(form => form.hidden = false);
+  await expect(token).toHaveValue(/.+/);
+  const challenges = [];
+  page.on("request", r => { if (r.url().endsWith("/challenge")) challenges.push(r); });
+  await page.clock.fastForward(241000);
+  await expect(token).toHaveValue("");
+  await page.evaluate(() => window.dispatchEvent(new Event("pageshow")));
+  await page.waitForTimeout(150);
+  expect(challenges).toHaveLength(0);
+  await fill(page);
+  await expect(token).toHaveValue(/.+/);
+  await page.clock.fastForward(241000);
+  await expect(token).toHaveValue("");
+  await expect(token).toHaveValue(/.+/);
+  expect(challenges).toHaveLength(2);
+});
+
+test("English status follows the language of the enclosing form", async ({page}) => {
+  await page.goto(host.url + "/explicit");
+  await page.evaluate(sitekey => {
+    document.querySelector("form").lang = "en-GB";
+    turnstile.render(".cf-turnstile", {sitekey});
+  }, host.sitekey);
+  const status = page.locator(".cf-turnstile [role=status]");
+  await expect(status).toHaveAttribute("lang", "en");
+  await expect(status).toHaveText("Security check in progress …");
+  await expect(status).toHaveText("Security check complete.");
+});
 
 test("explicit execution, reset, callbacks and time after sleep", async ({page}) => {
   await page.clock.install();
@@ -166,8 +240,8 @@ test("contact alternatives without scripts", async ({browser}) => {
 
 test("shared protocol vector in the real worker", async ({page}) => {
   const {vector} = host;
-  await page.goto(host.url + "/vector");
   const solution = page.waitForRequest("**/vector/solve");
+  await page.goto(host.url + "/vector");
   await fill(page);
   expect((await solution).postDataJSON()).toEqual({challenge:vector.challenge,nonce:vector.nonce});
 });

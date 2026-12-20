@@ -35,7 +35,7 @@
     <b id="rejected" role="status"></b>
     <div class="cf-turnstile" data-sitekey="1x00000000000000000000AA" data-action="contact"
          data-callback="ready" data-expired-callback="expired"></div>
-    <button disabled>Nachricht senden</button>
+    <button disabled>Senden nach der Prüfung möglich</button>
     <noscript><p>Ohne JavaScript können Sie uns telefonisch oder per E-Mail erreichen.</p></noscript>
   </form>
   <div id="result" role="status"></div>
@@ -58,9 +58,9 @@
   }
   function expired() {
     button.disabled = true;
+    button.textContent = "Senden nach der Prüfung möglich";
     if (retry) {
       rejected.textContent = "Ihre Nachricht wurde nicht angenommen.";
-      button.textContent = "Senden nach der Prüfung möglich";
       result.textContent = "";
     }
   }

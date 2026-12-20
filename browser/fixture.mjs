@@ -8,6 +8,12 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
 const page = readFileSync(new URL("contact.html", import.meta.url), "utf8");
+// A native form with no page script or callbacks, sharing the example's styling.
+const native = page.replace(/<script>[\s\S]*?<\/script>/, "")
+  .replace(/data-callback="ready" data-expired-callback="expired"/, "")
+  .replace(/<button disabled>.*?<\/button>/, "<button>Nachricht senden</button>");
+const receipt = native.replace(/<form[\s\S]*?<\/form>/, "<p>Vielen Dank! Ihre Nachricht ist angekommen.</p>")
+  .replace(/<script .*?<\/script>/, "");
 const vector = JSON.parse(readFileSync(new URL("../testvectors/protocol.json", import.meta.url)));
 const secret = "local-test-secret-only";
 const sitekey = "sk_contact_0001";
@@ -78,15 +84,16 @@ pow = { bits = 10 }
         });
         const verdict = await check.json();
         const accepted = verdict.success && verdict.hostname === "127.0.0.1" && verdict.action === "contact";
-        res.writeHead(!check.ok ? 503 : accepted ? 200 : 412).end();
+        if (check.ok && accepted) res.writeHead(200, {"Content-Type":"text/html; charset=utf-8"}).end(receipt);
+        else res.writeHead(check.ok ? 412 : 503).end();
       } catch {
         res.writeHead(503).end();
       }
-    } else if (req.url === "/" || req.url === "/explicit" || req.url === "/vector") {
+    } else if (req.url === "/" || req.url === "/native" || req.url === "/explicit" || req.url === "/vector") {
       const source = api + "/turnstile/v0/api.js" + (req.url === "/explicit" ? "?render=explicit" : "");
       res.writeHead(200, {"Content-Type":"text/html; charset=utf-8"});
       const html = req.url === "/vector" ? page.replace("<script src", `<script data-api-base="${url}/vector/" src`) : page;
-      res.end(html.replace("https://challenges.cloudflare.com/turnstile/v0/api.js", source)
+      res.end((req.url === "/native" ? native : html).replace("https://challenges.cloudflare.com/turnstile/v0/api.js", source)
         .replace("1x00000000000000000000AA", sitekey));
     } else res.writeHead(404).end();
   });

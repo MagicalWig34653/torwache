@@ -9,6 +9,25 @@
   const refreshAfter = 240000;
   const delays = [2000, 5000, 15000];
 
+  const messages = {
+    de: {
+      running: "Sicherheitsprüfung läuft …",
+      done: "Sicherheitsprüfung abgeschlossen.",
+      retry: "Die Sicherheitsprüfung klappt gerade nicht. Ihre Eingaben bleiben erhalten, wir versuchen es gleich noch einmal.",
+      unavailable: "Die Sicherheitsprüfung ist nicht möglich. Bitte rufen Sie uns an oder schreiben Sie uns eine E-Mail.",
+      blocked: "Noch nicht gesendet. Die Sicherheitsprüfung läuft …",
+      resubmit: "Sicherheitsprüfung abgeschlossen. Bitte senden Sie das Formular noch einmal.",
+    },
+    en: {
+      running: "Security check in progress …",
+      done: "Security check complete.",
+      retry: "The security check failed. Your entries are safe. We’ll try again shortly.",
+      unavailable: "The security check is unavailable. Please call or email us.",
+      blocked: "Not sent yet. Security check in progress …",
+      resubmit: "Security check complete. Please submit the form again.",
+    },
+  };
+
   // A blob lets a script from another origin start a worker without a second asset.
   function workerMain() {
     self.onmessage = async ({ data: { challenge, bits } }) => {
@@ -76,7 +95,7 @@
     return { token, issued };
   }
 
-  function render(target, options = {}, implicit = false) {
+  function render(target, options = {}) {
     const element = typeof target === "string" ? document.querySelector(target) : target;
     if (!element) throw Error("Missing widget container");
     for (const [id, widget] of widgets) if (widget.element === element) return id;
@@ -91,7 +110,8 @@
     field.type = "hidden";
     field.name = "cf-turnstile-response";
     const status = document.createElement("span");
-    status.lang = "de";
+    status.lang = /^en(-|$)/i.test(element.closest("[lang]")?.lang) ? "en" : "de";
+    const text = messages[status.lang];
     status.setAttribute("role", "status");
     status.setAttribute("aria-live", "polite");
     status.setAttribute("aria-atomic", "true");
@@ -103,7 +123,10 @@
       if (typeof fn === "function") fn(value);
     }
 
-    let started = false;
+    // Check once on opening. Only a form in use needs ongoing refreshes.
+    let started = !manual;
+    let engaged = !form || form.contains(document.activeElement);
+    let blocked = false;
     let active;
     let timer;
     let expires = 0;
@@ -111,13 +134,14 @@
     let retryAt = 0;
 
     async function attempt() {
-      if (document.hidden || form?.hidden || !element.isConnected || active || field.value) return;
+      if (document.hidden || !element.isConnected || active || field.value) return;
+      if (form && !form.getClientRects().length && getComputedStyle(form).display !== "contents") return;
       clearTimeout(timer);
       const controller = new AbortController();
       active = controller;
       const timeout = setTimeout(() => controller.abort(), 60000);
       const pending = setTimeout(() => {
-        if (!status.textContent) status.textContent = "Sicherheitsprüfung läuft …";
+        if (!status.textContent) status.textContent = text.running;
       }, 1000);
       let result;
       try {
@@ -126,9 +150,7 @@
         // A reset invalidates this entire attempt, including a late failure.
         if (active !== controller) return;
         const delay = delays[failures++];
-        status.textContent = delay
-          ? "Die Sicherheitsprüfung klappt gerade nicht. Ihre Eingaben bleiben erhalten, wir versuchen es gleich noch einmal."
-          : "Die Sicherheitsprüfung ist nicht möglich. Bitte rufen Sie uns an oder schreiben Sie uns eine E-Mail.";
+        status.textContent = delay ? text.retry : text.unavailable;
         if (delay) {
           retryAt = Date.now() + delay;
           timer = setTimeout(attempt, delay);
@@ -145,7 +167,8 @@
       field.value = result.token;
       expires = result.issued + refreshAfter;
       timer = setTimeout(resume, Math.max(0, expires - Date.now()));
-      if (status.textContent) status.textContent = "Sicherheitsprüfung abgeschlossen.";
+      if (status.textContent) status.textContent = blocked ? text.resubmit : text.done;
+      blocked = false;
       notify("callback", field.value);
     }
 
@@ -154,6 +177,7 @@
       if (field.value && Date.now() >= expires) {
         field.value = "";
         status.textContent = "";
+        started = engaged;
         notify("expired-callback");
       }
       if (failures > delays.length || (failures && Date.now() < retryAt)) return;
@@ -161,6 +185,7 @@
     }
 
     function execute() {
+      engaged = true;
       started = true;
       failures = 0;
       resume();
@@ -173,13 +198,23 @@
       field.value = "";
       status.textContent = "";
       failures = 0;
-      started = started && !manual;
+      blocked = false;
+      started = !manual;
       if (started) attempt();
     }
 
     function interact() {
+      engaged = true;
       if ((!started && !manual) || failures > delays.length) execute();
       else resume();
+    }
+
+    function guard(event) {
+      interact();
+      if (field.value || manual) return;
+      event.preventDefault();
+      blocked = true;
+      if (!failures) status.textContent = text.blocked;
     }
 
     widgets.set(id, { element, execute, reset });
@@ -187,12 +222,11 @@
     window.addEventListener("pageshow", resume);
     if (form) {
       for (const event of ["focusin", "input", "pointerdown"]) form.addEventListener(event, interact);
-      form.addEventListener("submit", event => {
-        interact();
-        if (!field.value && !manual) event.preventDefault();
-      }, true);
+      form.addEventListener("submit", guard, true);
+      // A dialog or hidden form may open long after the script has loaded.
+      new ResizeObserver(resume).observe(form);
     }
-    if (!manual && (!implicit || !form || form.contains(document.activeElement))) execute();
+    resume();
     return id;
   }
 
@@ -211,7 +245,7 @@
 
   function init() {
     if (source.searchParams.get("render") !== "explicit") {
-      document.querySelectorAll(".cf-turnstile").forEach(element => render(element, {}, true));
+      document.querySelectorAll(".cf-turnstile").forEach(element => render(element));
     }
     const onload = source.searchParams.get("onload");
     if (onload && typeof window[onload] === "function") window[onload]();

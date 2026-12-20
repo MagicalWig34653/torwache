@@ -107,8 +107,15 @@ Für einen neuen Einbau dieses Element ins Formular setzen und die Funktionen de
 <script src="https://guard.example.org/turnstile/v0/api.js" async defer></script>
 ```
 
-- Nach der ersten Benutzung des Formulars startet die Prüfung im Web Worker. Kurze Prüfungen bleiben unsichtbar.
-  `ready(token)` schaltet den Versand frei, `expired()` sperrt ihn während der Erneuerung nach vier Minuten.
+- **Empfohlen wie auf der [Beispielseite](browser/contact.html)** ist der automatische Start beim Öffnen
+  des Formulars. Der Web Worker beginnt vor der ersten Eingabe. Kurze Prüfungen bleiben unsichtbar.
+  `ready(token)` schaltet den Versand frei, `expired()` sperrt ihn nach vier Minuten wieder.
+  Bei einem begonnenen Formular im sichtbaren Tab erneuert das Widget das Token dann automatisch.
+  Bleibt das Formular unberührt, startet die nächste Prüfung erst bei Benutzung.
+- Auch ohne eigene Callbacks hält das Widget ein zu frühes Absenden im automatischen Modus an.
+  Die Statuszeile meldet sofort, dass noch nichts gesendet wurde, und bittet nach erfolgreicher Prüfung
+  um erneutes Absenden. Das Widget sendet keine Eingaben nachträglich von selbst.
+  Die Meldungen folgen der nächsten `lang`-Angabe (Englisch bei `en` oder z. B. `en-GB`, sonst Deutsch).
   Bei Ausfall versucht das Widget es nach 2, 5 und 15 Sekunden erneut, dann bei der nächsten Eingabe.
   Telefon und E-Mail als Alternative direkt auf der Seite anbieten, auch ohne JavaScript.
 - Für manuelle Einbindung `?render=explicit` verwenden. Nach dem Laden startet

@@ -118,8 +118,12 @@ Entscheidung: `siteverify` nimmt JSON und beide üblichen Formularformate an. Es
 Grund: Abschnitt 9 kennt bei der Prüfung nur Secret und Antwort. Beide Wege verwenden dieselbe Tokenprüfung und Verbrauchsliste.
 
 ## 2026-12-20: Beginn und Erneuerung
-Entscheidung: Automatisch gefundene Widgets im Formular starten bei der ersten Benutzung. Ein ausdrücklicher Aufruf von `render` startet sofort, mit `execution: "execute"` erst auf Abruf. Bei der Erneuerung wird das Feld geleert und der Ablauf-Callback ausgelöst.
-Grund: Das verbindet Abschnitt 7 und 8. Der Formularserver erhält auch nach langer Pause ein frisches Token und die Seite kann den Versand bis dahin sperren.
+Entscheidung nach Kartenvorgabe vom 13.12.: Beim Öffnen des Formulars löst das Widget sofort, auch vor der ersten Eingabe. Das präzisiert den Startzeitpunkt aus Abschnitt 8 und ersetzt die bisherige Entscheidung. Mit `execution: "execute"` startet es erst auf Abruf. Nach vier Minuten leert es das Feld und meldet den Ablauf. Nur bei begonnenem Formular im sichtbaren Tab erneuert es das Token automatisch (Abschnitt 7).
+Grund: Beim normalen Ausfüllen ist die Prüfung bis zum Absenden fertig. Unberührte Formulare erzeugen keine laufenden Anfragen.
+
+## 2026-12-20: Frühes Absenden ohne Seitenskript
+Entscheidung: Im automatischen Modus hält das Widget die Übermittlung ohne Token an. Es meldet, dass noch nichts gesendet wurde, und bittet nach der Prüfung um erneutes Absenden.
+Grund: Auch ohne Callback ist der nächste Schritt klar. Ein bewusstes zweites Absenden verhindert, dass die Seite später geänderte Daten ungefragt oder doppelt übermittelt.
 
 ## 2026-12-20: Ein Stack für Compose und Swarm
 Entscheidung: Eine Stack-Datei mit dateibasierten Secrets und einer Konfiguration. Der Healthcheck gehört zum Image. Kein veröffentlichter Port, eine Instanz auf einem markierten Swarm-Knoten, lokale Daten auf einem Volume.
