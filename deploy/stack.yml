@@ -33,7 +33,7 @@ volumes:
   data:
 configs:
   settings:
-    file: ./torwache.toml
+    file: ${TORWACHE_SETTINGS_FILE:-./torwache.toml}
 secrets:
   torwache_key:
     file: ./secrets/torwache_key
