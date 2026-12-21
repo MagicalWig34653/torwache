@@ -252,3 +252,11 @@ Bericht. Das Ziel ist fest der selbst gestartete Prozess. Besucheradressen gibt 
 eines lokalen Proxys, Listen nur mit erfundenen Einträgen. Der Test hält auch Schwächen fest, darunter
 abgewiesene Besucher am Anschluss eines Massenversenders. Wer das ändert, passt die Erwartung bewusst an.
 Grund: Der Betreiber soll selbst sehen, was der Schutz leistet, ohne dass ein Werkzeug gegen fremde Seiten entsteht.
+
+## 2026-12-21: Betrieb über Skripte im Branch `deploy` (Karte 9B6E4235)
+Entscheidung: `setup.sh`, `update.sh`, `backup.sh`, `restore.sh`, `healthcheck.sh` nach dem Muster newsletter-rs, ein Satz für Compose und Swarm, POSIX-sh ohne weitere Werkzeuge. `.env` hält Betriebsart und das festgehaltene Image (Digest oder Tag, nie `latest`); Sicherung heißt: Dienst kurz anhalten, Volume samt Schlüsseln packen. `update.sh` holt nur `deploy` mit Tiefe 1, hält bei Konflikten und eigenen Commits vor jeder Änderung an und verkleinert den Git-Ordner nur ohne Eigenes.
+Grund: Ein Weg je Vorgang statt Handbefehle in der Anleitung; ein Rückweg braucht ein Image, das sich nicht unter dem Namen ändert.
+
+## 2026-12-21: Startwerte in `settings.local.toml`, `torwache.toml` bleibt Beispiel
+Entscheidung: `setup.sh` schreibt die Startdatei mit dem Host als nicht versionierte Datei; die Übernahme eines alten Betriebs kopiert die bisherige. `stack.yml` liest `TORWACHE_SETTINGS_FILE`. Ergänzt „Betriebsdateien aus main und Hostwechsel nach dem Start“ (20.12.): `set-host.sh` bleibt der Weg nach dem Start.
+Grund: Eine versionierte Datei darf der Betreiber nicht ändern müssen, und Swarm lehnt einen geänderten Config-Inhalt ab; so kann das Beispiel sich ändern, ohne einen Betrieb zu brechen.
