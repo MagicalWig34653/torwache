@@ -1,14 +1,18 @@
-# Torwache starten
+# Torwache betreiben
 
-Im Verzeichnis dieses Branches das öffentliche Image laden und die [eigenen Schlüssel anlegen](docs/deployment.md#betriebsverzeichnis-und-eigene-schlüssel).
-Dann mit Compose starten oder der [Swarm-Anleitung](docs/deployment.md#swarm) folgen.
+Dieser Branch enthält nur die Betriebsdateien. Du brauchst Docker und Git.
+
+**Neu:**
 
 ```sh
-export TORWACHE_IMAGE=ghcr.io/magicalwig34653/torwache:latest
-docker pull "$TORWACHE_IMAGE"
-docker compose -f stack.yml up -d --pull never --wait
+git clone --depth 1 --single-branch --branch deploy https://github.com/MagicalWig34653/torwache.git torwache
+cd torwache
+./setup.sh --host www.example.org
 ```
 
-[Gesundheit prüfen](docs/deployment.md#compose) und [Website einrichten](docs/deployment.md#website-nach-dem-test-ändern).
-Dieser Branch enthält nur Betriebsdateien. Änderungen kommen aus
-[main](https://github.com/MagicalWig34653/torwache/tree/main). Mit `git pull --ff-only` nachziehen.
+**Aktualisieren:** `./update.sh` &nbsp; **Prüfen:** `./healthcheck.sh` &nbsp; **Sichern:** `./backup.sh`
+
+**Schon von Hand gestartet?** Einmal `git pull --ff-only`, dann `./update.sh` (nicht `setup.sh`).
+
+Alle Schritte, Rückweg, Swarm und Umzug: [Anleitung](docs/deployment.md). Änderungen kommen aus
+[main](https://github.com/MagicalWig34653/torwache/tree/main).
