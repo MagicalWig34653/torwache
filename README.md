@@ -103,7 +103,7 @@ Für einen neuen Einbau dieses Element ins Formular setzen und die Funktionen de
 
 ```html
 <div class="cf-turnstile" data-sitekey="sk_contact_0001" data-action="contact"
-     data-callback="ready" data-expired-callback="expired"></div>
+     data-status="visible" data-callback="ready" data-expired-callback="expired"></div>
 <script src="https://guard.example.org/turnstile/v0/api.js" async defer></script>
 ```
 
@@ -138,6 +138,50 @@ Für einen neuen Einbau dieses Element ins Formular setzen und die Funktionen de
   Standard ist `/v1/` am Skripthost. Am Skript legt etwa `data-api-base="https://guard.example.org/custom/v1/"`
   eine andere API-Adresse fest.
 
+### Statuszeile anpassen
+
+Mit `data-status` am Widget oder `status` bei `turnstile.render` wählen Sie die Anzeige je Formular.
+Die Option im JavaScript hat Vorrang. Bei einer erfolgreichen Prüfung unter einer Sekunde bleibt die Zeile wie bisher leer.
+
+| Wert | Während der Prüfung | Nach Abschluss |
+| --- | --- | --- |
+| `visible` (Standard, auch bei unbekanntem Wert) | sichtbar | sichtbar |
+| `hide-complete` | sichtbar | nur für Screenreader |
+| `screen-reader` | nur für Screenreader | nur für Screenreader |
+
+Fehler, erneute Versuche und die Bitte, noch einmal abzusenden, bleiben immer sichtbar.
+Das Widget behält die Live-Region mit `role="status"`. Bitte weder das Element noch seinen
+Container mit `display: none` oder `aria-hidden` ausblenden.
+
+Das [Newsletter-Beispiel](browser/newsletter.html) nutzt die eingebettete Skriptadresse
+und blendet die Zeile nach Abschluss aus. Den Beispielschlüssel durch den öffentlichen
+Schlüssel des jeweiligen Eingangswegs ersetzen. Der Server prüft die Aktion `signup`.
+
+```html
+<div class="cf-turnstile" data-sitekey="sk_contact_0001" data-action="signup"
+     data-status="hide-complete"></div>
+<script src="/protection/api.js" data-api-base="/protection/v1/" defer></script>
+```
+
+Bei manuellem Einbau geht beispielsweise
+`turnstile.render("#guard", {sitekey, action: "signup", status: "screen-reader"})`.
+Mit der Klasse `.torwache-status` lässt sich die Zeile im Stylesheet der Seite gestalten.
+Das folgende Beispiel nutzt eine eigene Farbvariable der Seite und fällt auf die Textfarbe zurück.
+
+```css
+.torwache-status {
+  color: var(--status-color, currentColor);
+  font-size: 0.95rem;
+}
+.torwache-status[data-state="running"] { font-weight: 600; }
+.torwache-status[data-state="unavailable"] { font-weight: 700; }
+```
+
+`data-state` unterscheidet `idle` (leer), `running`, `done`, `retry` (erneuter Versuch),
+`unavailable` (Ausfall), `blocked` (zu früh abgesendet) und `resubmit` (erneut absenden).
+
+### Formular prüfen und testen
+
 **Auf dem Formularserver** die Prüfadresse auf `POST /turnstile/v0/siteverify` am eigenen Dienst und das
 Secret umstellen. `secret` und `response` (Wert von `cf-turnstile-response`) als JSON, URL-kodierte Formulardaten
 oder Multipart senden. Das Secret bleibt auf dem Server. Nur annehmen, wenn `success` wahr ist **und**
@@ -148,9 +192,10 @@ HTTP 503 mit `internal-error` bedeutet, dass die Prüfung nicht verfügbar ist.
 
 **Browsertests:** Nach `cargo build -p service` im Verzeichnis `browser/` einmal `npm ci` und
 `npx playwright install chromium firefox webkit`, dann `npm test`. Formularserver und Dienst laufen lokal
-auf freien Ports, alle Listenquellen sind aus. Die Tests ersetzen im HTML nur Skriptadresse und Schlüssel,
-senden das echte Formular und prüfen die Antwort serverseitig. Mit `SHOTS=/tmp/widget npm test` schreibt
-Chromium Bilder der Zustände.
+auf freien Ports, alle Listenquellen sind aus. Die Tests senden das Kontaktformular und das
+Newsletter-Beispiel und prüfen die Antwort serverseitig. Mit `SHOTS=/tmp/widget npm test` schreibt
+Chromium Bilder der Zustände. Der [lokale Prüfbericht](berichte/torwache-bottest-2026-12-21/)
+beschreibt den zusätzlichen Durchlauf mit dem Release-Build und den Newsletter-Einstellungen.
 
 ## IP-Listen
 

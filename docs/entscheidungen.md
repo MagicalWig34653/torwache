@@ -222,3 +222,12 @@ Grund: Die Seite aus dem Vor-/Zurück-Speicher hält das verbrauchte Token (in C
 
 Entscheidung: `Integration::state(secret_missing, wrong_value)` kennt einen fünften Zustand `restricted` (Vorrang: fehlendes Secret vor `off` vor `restricted` vor `weakened`); es ist weiter die einzige Stelle. Der Dienst merkt sich beim Bauen der Einstellungen, welche Einbindung einen früher gespeicherten Wert falscher Form hat (ein falscher Host in den Standardwerten trifft jede Einbindung ohne eigene `hosts`). `healthz` zeigt den Zustand, die Übersicht (API und MCP, gleiche Funktion) zusätzlich `problem` mit deutschem Klartext: welcher Wert, wie beheben. Start wird nicht verweigert (Entscheidung F8DC9539).
 Grund: Bisher stand die Warnung nur einmal im Log; `healthz` sagte `ok`, Besucher bekamen still `bad_origin`. `healthz` bleibt ohne Werte (öffentlich), der Klartext steht nur in der Verwaltung.
+
+## 2026-12-21: Status je Widget und gemeinsame Live-Region
+
+Entscheidung: `data-status` bzw. die Render-Option `status` steuert die normale Fortschritts- und Abschlussmeldung.
+`visible` bleibt Standard, `hide-complete` blendet den Abschluss optisch aus, `screen-reader` beide Meldungen.
+Die vorhandene Live-Region bekommt die Klasse `torwache-status` und `data-state`. Hinweise zu Ausfall und
+erneutem Absenden bleiben sichtbar. Das Newsletter-Beispiel verwendet dieselbe Einbindung.
+Grund: Besucher müssen auch nach einem frühen Absenden wissen, ob die Nachricht angekommen ist.
+Eine Einstellung zur Darstellung gehört zur Seite und ändert weder die Prüfung noch die Serverkonfiguration.
