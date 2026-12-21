@@ -223,10 +223,12 @@ fn profile(strict: bool) -> Vec<Value> {
 
     let mut row = Row::default();
     let token = row.work(&p, "198.18.1.3").unwrap().token(&p, MIN_AGE);
+    // the first, regular use is not an attempt of the bot
+    assert_eq!(p.verify(&token).json()["success"], true);
     for _ in 0..20 {
         row.submit(&p, &token, SECRET_CONTACT, "contact");
     }
-    add("replay", row, 1, Some("used"), plain);
+    add("replay", row, 0, Some("used"), plain);
 
     for (name, address, secret, action, reason) in [
         (
@@ -296,7 +298,10 @@ fn profile(strict: bool) -> Vec<Value> {
 
 #[test]
 fn every_bot_class_ends_as_documented_in_both_profiles() {
-    let (standard, strict) = (profile(false), profile(true));
+    // each profile has its own process and database; the cost is CPU time per thread
+    let strict = std::thread::spawn(|| profile(true));
+    let standard = profile(false);
+    let strict = strict.join().unwrap();
     if let Some(path) = std::env::var_os("TORWACHE_BOT_REPORT") {
         let data = json!({"standard": standard, "strict": strict});
         std::fs::write(path, serde_json::to_vec_pretty(&data).unwrap()).unwrap();
