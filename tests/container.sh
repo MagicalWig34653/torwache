@@ -1,16 +1,17 @@
 #!/bin/sh
 # Run from the repository root with a locally loaded image.
 set -eu
-dir=$(mktemp -d "$HOME/torwache-test.XXXXXXXX")
+root=$(mktemp -d "$HOME/torwache-test.XXXXXXXX")
+dir="$root/export"
 export COMPOSE_PROJECT_NAME=torwache-test-$$
 compose() { docker compose -f "$dir/stack.yml" "$@"; }
 cleanup() {
     if [ "$?" -ne 0 ]; then compose logs || true; fi
     compose down -v || true
-    rm -rf "$dir"
+    rm -rf "$root"
 }
 trap cleanup EXIT
-cp deploy/stack.yml deploy/torwache.toml "$dir/"
+deploy/branch/export.sh "$dir"
 mkdir -m 700 "$dir/secrets"
 for name in torwache_key admin_token contact_secret; do
     openssl rand -hex 32 > "$dir/secrets/$name"
@@ -66,8 +67,10 @@ if compose exec -T torwache wget -qO- http://127.0.0.1:8081/admin/v1/integration
 fi
 admin /admin/v1/stats '' | grep '"challenge":1'
 tool set_integration '{"name":"contact","settings":{"pow":{"bits":17}}}' | grep -q '"saved":true'
+compose exec -T torwache sh -s -- forms.example.org < "$dir/set-host.sh"
 compose restart torwache
 compose up -d --pull never --wait --wait-timeout 60
 admin /admin/v1/integrations/contact '' | grep -q '"bits":{"from":"integration","value":17}'
 admin /admin/v1/stats '' | grep '"challenge":1'
+admin /admin/v1/integrations/contact '' | grep -q 'forms.example.org'
 echo "Management and statistics survive a restart"

@@ -28,6 +28,7 @@ jobs:
         with:
           name: digest-${{ runner.arch }}
           path: digest
+          retention-days: 1
   manifest:
     needs: image
     runs-on: ubuntu-24.04
