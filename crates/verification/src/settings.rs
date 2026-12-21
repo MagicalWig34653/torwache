@@ -229,6 +229,17 @@ pub fn resolve_all(
     file: &ConfigFile,
     loaded: &[IpList],
 ) -> Result<BTreeMap<String, Integration>, ConfigError> {
+    resolve_all_with(file, loaded, |_, error| Err(error))
+}
+
+/// Like [`resolve_all`], but the caller decides about a host or sitekey of the wrong form: it gets
+/// the name of the integration (empty for the defaults) and may accept settings stored before the
+/// form was checked.
+pub fn resolve_all_with(
+    file: &ConfigFile,
+    loaded: &[IpList],
+    mut wrong_form: impl FnMut(&str, ConfigError) -> Result<(), ConfigError>,
+) -> Result<BTreeMap<String, Integration>, ConfigError> {
     let defaults = &file.defaults;
     if defaults.sitekey.is_some() || defaults.secret_file.is_some() {
         return Err(ConfigError(
@@ -236,6 +247,7 @@ pub fn resolve_all(
         ));
     }
     check_section(defaults, "[defaults]", loaded)?;
+    check_form(defaults, "[defaults]").or_else(|e| wrong_form("", e))?;
 
     let mut sitekeys = HashSet::new();
     let mut result = BTreeMap::new();
@@ -247,6 +259,7 @@ pub fn resolve_all(
             )));
         }
         check_section(own, &place, loaded)?;
+        check_form(own, &place).or_else(|e| wrong_form(name, e))?;
         let integration = resolve(&place, defaults, own, loaded)?;
         if !sitekeys.insert(integration.sitekey.clone()) {
             return Err(ConfigError(format!(
@@ -331,17 +344,6 @@ fn check_section(s: &Section, place: &str, loaded: &[IpList]) -> Result<(), Conf
         in_range(place, &field, signal.extra_bits, 1..=6)?;
     }
     networks(place, s.exempt_ips.as_deref())?;
-    if let Some(hosts) = &s.hosts {
-        for host in hosts {
-            if !is_host_name(host) {
-                return Err(ConfigError(format!(
-                    "{place}: hosts: \"{}\" is not a host name. Write only the name, without \
-                     https:// and without a port (example: www.example.org)",
-                    host.trim()
-                )));
-            }
-        }
-    }
     for (list, field, signal) in [
         (IpList::Tor, "tor", &s.ip_lists.tor),
         (
@@ -364,6 +366,31 @@ fn check_section(s: &Section, place: &str, loaded: &[IpList]) -> Result<(), Conf
         }
     }
     Ok(())
+}
+
+/// Every host and the sitekey of one section, each written so that a browser can match it. All
+/// wrong values are named in one message.
+fn check_form(s: &Section, place: &str) -> Result<(), ConfigError> {
+    let mut wrong = Vec::new();
+    for host in s.hosts.iter().flatten().filter(|h| !is_host_name(h)) {
+        wrong.push(format!(
+            "{place}: hosts: \"{}\" is not a host name. Write only the name, without https:// and \
+             without a port (example: www.example.org)",
+            host.trim()
+        ));
+    }
+    if let Some(sitekey) = s.sitekey.as_ref().filter(|k| !is_sitekey(k)) {
+        wrong.push(format!(
+            "{place}: sitekey \"{}\" may only have letters, digits, \"_\" and \"-\" \
+             (example: sk_example-1)",
+            sitekey.trim()
+        ));
+    }
+    if wrong.is_empty() {
+        Ok(())
+    } else {
+        Err(ConfigError(wrong.join("; ")))
+    }
 }
 
 /// A host name as in the `Origin` of a browser: labels of letters, digits and hyphens, separated
@@ -428,15 +455,6 @@ fn resolve(
 ) -> Result<Integration, ConfigError> {
     let missing = |field: &str| ConfigError(format!("{place}: {field} is missing"));
     let sitekey = own.sitekey.clone().filter(|s| !s.is_empty());
-    if let Some(sitekey) = &sitekey
-        && !is_sitekey(sitekey)
-    {
-        return Err(ConfigError(format!(
-            "{place}: sitekey \"{}\" may only have letters, digits, \"_\" and \"-\" \
-             (example: sk_example-1)",
-            sitekey.trim()
-        )));
-    }
     let mut hosts = pick(vec![], defaults.hosts.clone(), own.hosts.clone());
     if hosts.value.is_empty() {
         return Err(missing("hosts"));

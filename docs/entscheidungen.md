@@ -207,3 +207,8 @@ Grund: Ein neuer Zustand oder ein neues Werkzeug soll an einer Stelle geändert 
 
 Entscheidung: `PATCH` nimmt nur `dry_run=true|false`, `DELETE` gar keinen Parameter; alles andere ergibt 400 und ändert nichts.
 Grund: Ein vertippter Vorschau-Wunsch hat vorher gespeichert oder gelöscht. MCP prüft das schon (`deny_unknown_fields`).
+
+## 2026-12-21: Gespeicherte falsche Hosts verhindern den Start nicht (Karte F8DC9539)
+
+Entscheidung: Die Formprüfung für `hosts` und `sitekey` gilt beim Ändern (nur für die geänderte Einbindung bzw. die Standardwerte) und beim Import der Startdatei. Für schon gespeicherte Zeilen gibt es beim Start nur eine Warnung mit Ort und Wert. Die Bibliothek prüft weiter streng (`resolve_all`); der Dienst nutzt `resolve_all_with`.
+Grund: v0.3.0 hat jeden Wert gespeichert; das Update darf nicht am Start scheitern, sonst ist auch die Verwaltung zum Reparieren weg.

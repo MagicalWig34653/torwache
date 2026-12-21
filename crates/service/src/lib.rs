@@ -81,11 +81,13 @@ fn unguessable() -> Vec<u8> {
 
 /// Checks and resolves the sections and reads the secrets. An unusable secret is an error for the
 /// integrations `strict` names; the others are kept out of service, so that one missing file
-/// never locks the operator out.
+/// never locks the operator out. The same holds for a host or sitekey of the wrong form, stored
+/// before it was checked: an error for `strict` (empty name: the defaults), else only a warning.
 fn build(
     sections: &BTreeMap<String, Value>,
     loaded: &[IpList],
     strict: impl Fn(&str) -> bool,
+    warn: bool,
 ) -> Result<(Settings, Problems), String> {
     let integrations: serde_json::Map<_, _> = sections
         .iter()
@@ -100,7 +102,19 @@ fn build(
         serde_json::json!({"defaults": defaults, "integration": integrations}),
     )
     .map_err(|e| e.to_string())?;
-    let all = settings::resolve_all(&file, loaded).map_err(|e| e.to_string())?;
+    let all = settings::resolve_all_with(&file, loaded, |name, error| {
+        if strict(name) {
+            return Err(error);
+        }
+        if warn {
+            eprintln!(
+                "warning: {}. Change it over the management API or MCP.",
+                manage::plain_place(error.to_string())
+            );
+        }
+        Ok(())
+    })
+    .map_err(|e| e.to_string())?;
     let mut problems = Problems::new();
     let settings = Settings::new(all, |name, i| {
         read_secret(i).or_else(|problem| {
@@ -188,7 +202,7 @@ impl Service {
                 paths.config.display()
             );
         }
-        let (settings, problems) = build(&db.sections()?, loaded, |_| false)?;
+        let (settings, problems) = build(&db.sections()?, loaded, |_| false, true)?;
         let guard = Guard::new(key, settings, loaded, Box::new(db.clone()));
         for &list in loaded {
             ip_lists::restore(&guard, &paths.lists, list);

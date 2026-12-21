@@ -191,7 +191,7 @@ pub(crate) fn lower_case_hosts(section: &mut Value) {
 
 /// The settings checker names the place as in the TOML file (`[integration.shop]`). Over the API
 /// or MCP nobody knows that notation.
-fn plain_place(message: String) -> String {
+pub(crate) fn plain_place(message: String) -> String {
     let rest = |prefix: &str| message.strip_prefix(prefix).map(str::to_string);
     if let Some(rest) = rest("[defaults]: ") {
         return format!("defaults: {rest}");
@@ -286,9 +286,13 @@ impl Service {
         if let Some(body) = &after {
             sections.insert(name.into(), body.clone());
         }
-        let (settings, new_problems) =
-            build(&sections, self.loaded_lists(), |changed| changed == name)
-                .map_err(|e| Failure::Invalid(plain_place(e)))?;
+        let (settings, new_problems) = build(
+            &sections,
+            self.loaded_lists(),
+            |changed| changed == name,
+            false,
+        )
+        .map_err(|e| Failure::Invalid(plain_place(e)))?;
         let mut answer = answer(&sections, &settings, &new_problems);
         answer["saved"] = (!dry_run).into();
         if !dry_run {
