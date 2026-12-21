@@ -110,12 +110,15 @@ pub struct Integration {
 
 impl Integration {
     /// The one place that says how an integration stands: `secret_missing` (the host cannot
-    /// read its secret), `off`, `weakened` (minimum age or rate off) or `ok`.
-    pub fn state(&self, secret_missing: bool) -> &'static str {
+    /// read its secret), `off`, `restricted` (a stored host or sitekey has the wrong form, so
+    /// visitors are turned away), `weakened` (minimum age or rate off) or `ok`.
+    pub fn state(&self, secret_missing: bool, wrong_value: bool) -> &'static str {
         if secret_missing {
             "secret_missing"
         } else if !self.active.value {
             "off"
+        } else if wrong_value {
+            "restricted"
         } else if !self.min_age_on.value || !self.rate_on.value {
             "weakened"
         } else {

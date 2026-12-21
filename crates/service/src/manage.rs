@@ -99,17 +99,17 @@ fn view(
     problems: &Problems,
     loaded: &[IpList],
 ) -> Value {
-    let problem = problems.get(name);
+    let (secret_missing, wrong_value) = problems.faults(name);
     let mut shown = json!({
         "name": name,
-        "state": i.state(problem.is_some()),
+        "state": i.state(secret_missing, wrong_value),
         "sitekey": i.sitekey,
         "secret_file": i.secret_file,
         "values": values(i, loaded),
         "own": own,
     });
-    if let Some(problem) = problem {
-        shown["problem"] = problem.as_str().into();
+    if let Some(problem) = problems.text(name) {
+        shown["problem"] = problem.into();
     }
     shown
 }

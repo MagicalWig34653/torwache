@@ -221,7 +221,7 @@ fn a_switched_off_integration_never_rejects_a_visitor() {
     guard.flush().unwrap();
     assert_eq!(store.sum("quiet", "unchecked"), 1);
     assert_eq!(
-        guard.health(|_| false),
+        guard.health(|_| (false, false)),
         BTreeMap::from([("signup".into(), "ok"), ("quiet".into(), "off")])
     );
 

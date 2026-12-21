@@ -70,7 +70,53 @@ fn read_secret(integration: &Integration) -> Result<Vec<u8>, String> {
 }
 
 /// Per integration: why its secret cannot be used.
-type Problems = BTreeMap<String, String>;
+/// What keeps an integration from working as written: a secret the host cannot read, and a stored
+/// host or sitekey of the wrong form (each by integration name, with the text for the operator).
+#[derive(Default)]
+pub(crate) struct Problems {
+    secret: BTreeMap<String, String>,
+    value: BTreeMap<String, String>,
+}
+
+impl Problems {
+    /// The faults for `Guard::health` and `Integration::state`.
+    fn faults(&self, name: &str) -> (bool, bool) {
+        (
+            self.secret.contains_key(name),
+            self.value.contains_key(name),
+        )
+    }
+
+    /// The text shown as `problem`: the secret first, as it wins in the state too.
+    fn text(&self, name: &str) -> Option<&str> {
+        self.secret
+            .get(name)
+            .or_else(|| self.value.get(name))
+            .map(String::as_str)
+    }
+}
+
+/// The text (German, for the operator) for a stored value of the wrong form: which value, and how
+/// to change it. `name` is empty for the defaults.
+fn wrong_value_text(name: &str, error: &str) -> String {
+    let detail = manage::plain_place(error.to_string());
+    let detail = detail.split_once(": ").map_or(detail.as_str(), |(_, d)| d);
+    let (what, how) = if name.is_empty() {
+        (
+            "Die Standardwerte",
+            "PATCH /admin/v1/defaults oder MCP set_defaults",
+        )
+    } else {
+        (
+            "Die Einbindung",
+            "PATCH /admin/v1/integrations/<Name> oder MCP set_integration",
+        )
+    };
+    format!(
+        "{what} enthält einen früher gespeicherten, falschen Wert ({detail}). Besucher werden \
+         abgewiesen, solange er so bleibt. Beheben: den Wert ändern, per {how}."
+    )
+}
 
 /// Stands in for an unusable secret, so that nothing matches it.
 fn unguessable() -> Vec<u8> {
@@ -89,6 +135,7 @@ fn build(
     strict: impl Fn(&str) -> bool,
     warn: bool,
 ) -> Result<(Settings, Problems), String> {
+    let mut wrong_values: Vec<(String, String)> = Vec::new();
     let integrations: serde_json::Map<_, _> = sections
         .iter()
         .filter(|(name, _)| !name.is_empty())
@@ -106,6 +153,7 @@ fn build(
         if strict(name) {
             return Err(error);
         }
+        wrong_values.push((name.into(), error.to_string()));
         if warn {
             eprintln!(
                 "warning: {}. Change it over the management API or MCP.",
@@ -115,13 +163,31 @@ fn build(
         Ok(())
     })
     .map_err(|e| e.to_string())?;
-    let mut problems = Problems::new();
+    let mut problems = Problems::default();
+    // a wrong host in the defaults reaches every integration that has no hosts of its own
+    for (from, error) in wrong_values {
+        let text = wrong_value_text(&from, &error);
+        for name in all.keys().filter(|name| {
+            if from.is_empty() {
+                sections
+                    .get(*name)
+                    .is_none_or(|own| own.get("hosts").is_none())
+            } else {
+                **name == from
+            }
+        }) {
+            problems
+                .value
+                .entry(name.clone())
+                .or_insert_with(|| text.clone());
+        }
+    }
     let settings = Settings::new(all, |name, i| {
         read_secret(i).or_else(|problem| {
             if strict(name) {
                 return Err(format!("[integration.{name}]: {problem}"));
             }
-            problems.insert(name.into(), problem);
+            problems.secret.insert(name.into(), problem);
             Ok(unguessable())
         })
     })?;
@@ -222,13 +288,13 @@ impl Service {
     /// Like [`Guard::health`], with `secret_missing` for an integration that cannot work.
     pub fn health(&self) -> BTreeMap<String, &'static str> {
         let problems = self.problems();
-        self.guard.health(|name| problems.contains_key(name))
+        self.guard.health(|name| problems.faults(name))
     }
 
     /// For the log: which integration protects less or does not work, and why.
     pub fn warnings(&self) -> Vec<String> {
         let mut warnings = self.guard.warnings();
-        for (name, problem) in &*self.problems() {
+        for (name, problem) in &self.problems().secret {
             warnings.push(format!(
                 "warning: [integration.{name}] does not work: {problem}"
             ));

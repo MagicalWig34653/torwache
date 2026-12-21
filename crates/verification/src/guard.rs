@@ -525,13 +525,16 @@ impl Guard {
         })
     }
 
-    /// The [`Integration::state`] of every integration; `secret_missing` says for which one the
-    /// host cannot read the secret.
-    pub fn health(&self, secret_missing: impl Fn(&str) -> bool) -> BTreeMap<String, &'static str> {
+    /// The [`Integration::state`] of every integration; `faults` says for which one the host
+    /// cannot read the secret (first) or holds a stored value of the wrong form (second).
+    pub fn health(&self, faults: impl Fn(&str) -> (bool, bool)) -> BTreeMap<String, &'static str> {
         self.settings()
             .integrations
             .iter()
-            .map(|(name, i)| (name.clone(), i.state(secret_missing(name))))
+            .map(|(name, i)| {
+                let (secret_missing, wrong_value) = faults(name);
+                (name.clone(), i.state(secret_missing, wrong_value))
+            })
             .collect()
     }
 

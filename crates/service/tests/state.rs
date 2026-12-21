@@ -1,4 +1,4 @@
-//! The state of an integration (`ok`, `weakened`, `off`, `secret_missing`) reads the same on every
+//! The state of an integration (`ok`, `weakened`, `restricted`, `off`, `secret_missing`) reads the same on every
 //! path, and the MCP tools are exactly the ones that are listed.
 
 mod common;
@@ -160,4 +160,100 @@ fn an_unknown_mcp_tool_is_an_error_and_every_listed_tool_is_known() {
         assert_eq!(answer["error"], Value::Null, "{name}: {answer}");
         assert!(answer["result"]["content"][0]["text"].is_string(), "{name}");
     }
+}
+
+/// A wrong host or sitekey stored before it was checked does not stop the start (see
+/// `database.rs`), but healthz and the overview must not say `ok` while visitors are turned away.
+#[test]
+fn a_wrong_stored_host_or_sitekey_reads_restricted_in_healthz_the_overview_and_mcp() {
+    let e = env();
+    let row = |sitekey: &str, hosts: Value, secret: &str| {
+        let mut row = json!({"sitekey": sitekey, "secret_file": e.path(secret)});
+        if !hosts.is_null() {
+            row["hosts"] = hosts;
+        }
+        row
+    };
+    let stored = vec![
+        (String::new(), json!({"hosts": ["*.example.org"]})),
+        (
+            "contact".into(),
+            row("a b", json!(["https://www.example.org"]), "contact_secret"),
+        ),
+        (
+            "inheriting".into(),
+            row("sk_inherit_0003", Value::Null, "contact_secret"),
+        ),
+        (
+            "partner".into(),
+            row(
+                "sk_partner_0002",
+                json!(["partner.example.org"]),
+                "partner_secret",
+            ),
+        ),
+    ];
+    drop(service::db::Db::open(&e.path("torwache.db"), 10, T, || Ok(stored)).unwrap());
+
+    let p = Program::start(&e, "");
+    let health = send(p.api, "GET", "/healthz", &[], "").json();
+    let overview = p.admin("GET", "/admin/v1/integrations", Value::Null).json();
+    let over_mcp = mcp(
+        &p,
+        json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+               "params": {"name": "list_integrations", "arguments": {}}}),
+    )
+    .json()["result"]["structuredContent"]
+        .clone();
+    assert_eq!(overview, over_mcp, "API and MCP show the same overview");
+    let find = |name: &str| {
+        overview["integrations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["name"] == name)
+            .unwrap()
+            .clone()
+    };
+    for (name, state) in [
+        ("contact", "restricted"),
+        ("inheriting", "restricted"),
+        ("partner", "ok"),
+    ] {
+        assert_eq!(health[name], state, "healthz {name}");
+        assert_eq!(find(name)["state"], state, "overview {name}");
+        let one = p
+            .admin(
+                "GET",
+                &format!("/admin/v1/integrations/{name}"),
+                Value::Null,
+            )
+            .json();
+        assert_eq!(one, find(name), "get_integration {name}");
+    }
+    // plain text: which value, and how to fix it
+    let problem = find("contact")["problem"].as_str().unwrap().to_string();
+    for part in ["https://www.example.org", "a b", "ändern"] {
+        assert!(problem.contains(part), "{part}: {problem}");
+    }
+    let problem = find("inheriting")["problem"].as_str().unwrap().to_string();
+    assert!(problem.contains("*.example.org"), "{problem}");
+    assert_eq!(find("partner").get("problem"), None);
+
+    // the repair clears it again
+    let a = p.admin(
+        "PATCH",
+        "/admin/v1/integrations/contact",
+        json!({"sitekey": "sk_contact_0001", "hosts": ["www.example.org"]}),
+    );
+    assert_eq!(a.status, 200, "{}", a.text);
+    let a = p.admin(
+        "PATCH",
+        "/admin/v1/defaults",
+        json!({"hosts": ["www.example.org"]}),
+    );
+    assert_eq!(a.status, 200, "{}", a.text);
+    let health = send(p.api, "GET", "/healthz", &[], "").json();
+    assert_eq!(health["contact"], "ok");
+    assert_eq!(health["inheriting"], "ok");
 }

@@ -37,7 +37,7 @@ Einbindungen, Vorgaben und Zahlen liegen in einer eigenen Datenbank (SQLite, ein
 | `POST /v1/challenge` (Browser) | `sitekey`, `action`, `automation` | `challenge`, `bits`, `min_age_ms` |
 | `POST /v1/solve` (Browser) | `challenge`, `nonce` | `token` |
 | `POST /v1/verify` (Server) | `secret`, `token`, `action` | `success`, `hostname`, `action`, `issued_at` oder `reason` |
-| `GET /healthz` | | je Einbindung `ok`, `weakened` (Mindestalter oder Rate aus), `off` oder `secret_missing`; unter `ip_lists` je Liste Stand, Alter, Einträge |
+| `GET /healthz` | | je Einbindung `ok`, `weakened` (Mindestalter oder Rate aus), `restricted` (früher gespeicherter falscher Host oder Sitekey; Klartext im Feld `problem` der Übersicht), `off` oder `secret_missing`; unter `ip_lists` je Liste Stand, Alter, Einträge |
 
 ## Eingebettet in ein Gastsystem
 
