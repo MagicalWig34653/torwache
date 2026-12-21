@@ -121,41 +121,8 @@ static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
             required: &[],
             run: |service, _, given| service.changes(&arguments::<ChangesQuery>(given)?),
         },
-        Tool {
-            name: "create_setup_link",
-            description: "A link for setting up one more passkey for the management page. Valid for 15 minutes, works once.",
-            properties: json!({}),
-            required: &[],
-            run: |service, _, given| {
-                let Nothing {} = arguments(given)?;
-                service.create_setup_link(http::now_ms())
-            },
-        },
-        Tool {
-            name: "list_passkeys",
-            description: "The passkeys that may sign in to the management page, with name, creation and last use.",
-            properties: json!({}),
-            required: &[],
-            run: |service, _, given| {
-                let Nothing {} = arguments(given)?;
-                service.passkeys()
-            },
-        },
-        Tool {
-            name: "remove_passkey",
-            description: "Takes a passkey away; its sessions end with it.",
-            properties: json!({"id": {"type": "string", "description": "Id from list_passkeys."}}),
-            required: &["id"],
-            run: |service, _, given| service.remove_passkey(&arguments::<PasskeyId>(given)?.id),
-        },
     ]
 });
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct PasskeyId {
-    id: String,
-}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

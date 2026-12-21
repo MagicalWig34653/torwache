@@ -148,10 +148,7 @@ fn an_unknown_mcp_tool_is_an_error_and_every_listed_tool_is_known() {
             "remove_integration",
             "set_defaults",
             "get_statistics",
-            "list_changes",
-            "create_setup_link",
-            "list_passkeys",
-            "remove_passkey"
+            "list_changes"
         ]
     );
     for name in names {

@@ -3,7 +3,9 @@
 
 use rusqlite::{OptionalExtension, TransactionBehavior, params};
 
-use super::{Db, signed};
+use serde_json::json;
+
+use super::{ACCESS_SECTION, Author, Db, record, signed};
 
 /// A setup link is good for 15 minutes.
 pub const SETUP_CODE_MS: u64 = 15 * 60_000;
@@ -32,6 +34,15 @@ pub struct SessionOwner {
     pub expires_ms: u64,
 }
 
+/// What taking a passkey away came to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Removal {
+    Removed,
+    Missing,
+    /// It is the only one.
+    Last,
+}
+
 fn text(e: rusqlite::Error) -> String {
     format!("database: {e}")
 }
@@ -54,15 +65,42 @@ fn passkey_of(row: &rusqlite::Row<'_>) -> rusqlite::Result<Passkey> {
 const PASSKEY_COLUMNS: &str = "id, label, public_key, sign_count, created_ms, last_used_ms";
 
 impl Db {
-    /// Keeps the digest of a new setup code.
-    pub fn add_setup_code(&self, code_hash: &str, expires_ms: u64) -> Result<(), String> {
-        self.lock()
-            .connection
+    /// Keeps the digest of a new setup code, and who made it, in one step.
+    pub fn add_setup_code(
+        &self,
+        code_hash: &str,
+        expires_ms: u64,
+        author: &Author,
+        now_ms: u64,
+    ) -> Result<(), String> {
+        let mut state = self.lock();
+        let transaction = state.connection.transaction().map_err(text)?;
+        transaction
             .execute(
                 "INSERT INTO setup_codes VALUES (?1, ?2)",
                 params![code_hash, signed(expires_ms)],
             )
-            .map(drop)
+            .map_err(text)?;
+        let after = json!({"what": "setup_link"}).to_string();
+        record(
+            &transaction,
+            now_ms,
+            author,
+            ACCESS_SECTION,
+            None,
+            Some(&after),
+        )
+        .map_err(text)?;
+        transaction.commit().map_err(text)
+    }
+
+    /// Whether anybody can sign in.
+    pub fn has_passkeys(&self) -> Result<bool, String> {
+        self.lock()
+            .connection
+            .query_row("SELECT EXISTS (SELECT 1 FROM passkeys)", [], |row| {
+                row.get(0)
+            })
             .map_err(text)
     }
 
@@ -80,8 +118,8 @@ impl Db {
             .map_err(text)
     }
 
-    /// Uses up the code, adds the passkey and opens its first session, all or nothing.
-    /// `false` if the code was not valid (any more).
+    /// Uses up the code, adds the passkey, notes it in the history and opens its first session,
+    /// all or nothing. `false` if the code was not valid (any more).
     pub fn register(
         &self,
         code_hash: &str,
@@ -122,6 +160,20 @@ impl Db {
                 params![session_hash, passkey.id, signed(now_ms)],
             )
             .map_err(text)?;
+        let after = json!({"what": "passkey", "label": passkey.label}).to_string();
+        let author = Author {
+            actor: format!("passkey:{}", passkey.label),
+            via: "api",
+        };
+        record(
+            &transaction,
+            now_ms,
+            &author,
+            ACCESS_SECTION,
+            None,
+            Some(&after),
+        )
+        .map_err(text)?;
         transaction.commit().map_err(text)?;
         Ok(true)
     }
@@ -151,21 +203,52 @@ impl Db {
         rows.map(|row| row.map_err(text)).collect()
     }
 
-    /// Takes a passkey away together with its sessions. `false` if there was none.
-    pub fn remove_passkey(&self, id: &str) -> Result<bool, String> {
+    /// Takes a passkey away together with its sessions, and notes it in the history. The last
+    /// one stays: without it nobody could sign in any more.
+    pub fn remove_passkey(
+        &self,
+        id: &str,
+        author: &Author,
+        now_ms: u64,
+    ) -> Result<Removal, String> {
         let mut state = self.lock();
         let transaction = state
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(text)?;
+        let label: Option<String> = transaction
+            .query_row("SELECT label FROM passkeys WHERE id = ?1", [id], |row| {
+                row.get(0)
+            })
+            .optional()
+            .map_err(text)?;
+        let Some(label) = label else {
+            return Ok(Removal::Missing);
+        };
+        let count: i64 = transaction
+            .query_row("SELECT COUNT(*) FROM passkeys", [], |row| row.get(0))
+            .map_err(text)?;
+        if count <= 1 {
+            return Ok(Removal::Last);
+        }
         transaction
             .execute("DELETE FROM sessions WHERE passkey_id = ?1", [id])
             .map_err(text)?;
-        let removed = transaction
+        transaction
             .execute("DELETE FROM passkeys WHERE id = ?1", [id])
             .map_err(text)?;
+        let before = json!({"what": "passkey", "label": label}).to_string();
+        record(
+            &transaction,
+            now_ms,
+            author,
+            ACCESS_SECTION,
+            Some(&before),
+            None,
+        )
+        .map_err(text)?;
         transaction.commit().map_err(text)?;
-        Ok(removed > 0)
+        Ok(Removal::Removed)
     }
 
     /// After a login: the new counter of the passkey and a new session, in one step. The

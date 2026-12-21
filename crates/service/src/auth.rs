@@ -1,5 +1,6 @@
 //! Signing in to the management with a passkey: setup links, the two ceremonies of WebAuthn
-//! and sessions. The HTTP side is in `admin`; MCP offers the links and the list of passkeys.
+//! and sessions. The HTTP side is in `admin`. Access is for people only: MCP has no part in it,
+//! and the admin token does not reach it (see `admin::Actor::person`).
 
 use std::collections::HashMap;
 use std::sync::PoisonError;
@@ -8,7 +9,8 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::Service;
-use crate::db::access::{Passkey, SETUP_CODE_MS, SessionOwner};
+use crate::db::Author;
+use crate::db::access::{Passkey, Removal, SETUP_CODE_MS, SessionOwner};
 use crate::manage::Failure;
 use crate::passkey::{self, Origin, b64};
 
@@ -117,18 +119,31 @@ impl Service {
     }
 
     /// A link for setting up one more passkey; valid for 15 minutes, once.
-    pub fn create_setup_link(&self, now_ms: u64) -> Result<Value, Failure> {
+    pub fn create_setup_link(&self, now_ms: u64, author: &Author) -> Result<Value, Failure> {
         let origin = self.origin_or_off()?;
         let code = b64(&random::<32>());
         let expires = now_ms + SETUP_CODE_MS;
         self.db
-            .add_setup_code(&digest(&code), expires)
+            .add_setup_code(&digest(&code), expires, author, now_ms)
             .map_err(storage)?;
         Ok(json!({
             "code": code,
             "url": format!("{}/setup?code={code}", origin.origin),
             "expires": expires,
         }))
+    }
+
+    /// The link for the very first passkey, made at start-up while nobody can sign in. `None`
+    /// if passkeys are off or somebody can sign in already; the program writes it to its log.
+    pub fn first_setup_link(&self, now_ms: u64) -> Result<Option<Value>, Failure> {
+        if self.origin.is_none() || self.db.has_passkeys().map_err(storage)? {
+            return Ok(None);
+        }
+        let author = Author {
+            actor: "start-up".into(),
+            via: "log",
+        };
+        self.create_setup_link(now_ms, &author).map(Some)
     }
 
     /// The first step of a registration: the options for the browser.
@@ -290,12 +305,42 @@ impl Service {
         Ok(json!({"passkeys": shown}))
     }
 
-    /// Takes a passkey away with its sessions.
-    pub fn remove_passkey(&self, id: &str) -> Result<Value, Failure> {
-        if self.db.remove_passkey(id).map_err(storage)? {
-            Ok(json!({"removed": id}))
-        } else {
-            Err(Failure::NotFound(format!("there is no passkey \"{id}\"")))
+    /// Takes a passkey away with its sessions. The last one cannot go.
+    pub fn remove_passkey(&self, id: &str, author: &Author, now_ms: u64) -> Result<Value, Failure> {
+        match self
+            .db
+            .remove_passkey(id, author, now_ms)
+            .map_err(storage)?
+        {
+            Removal::Removed => Ok(json!({"removed": id})),
+            Removal::Missing => Err(Failure::NotFound(format!("there is no passkey \"{id}\""))),
+            Removal::Last => Err(Failure::Invalid(
+                "this is the last passkey: it stays, or nobody could sign in any more".into(),
+            )),
         }
+    }
+
+    /// Who made a link and who gained or lost access, newest first.
+    pub fn access_changes(&self, limit: usize) -> Result<Value, Failure> {
+        let rows = self
+            .db
+            .changes(Some(crate::db::ACCESS_SECTION), limit)
+            .map_err(storage)?;
+        let shown: Vec<Value> = rows
+            .iter()
+            .map(|row| {
+                let seen = row.after.as_ref().or(row.before.as_ref());
+                json!({
+                    "id": row.id,
+                    "time": row.time_ms,
+                    "actor": row.actor,
+                    "via": row.via,
+                    "action": row.action,
+                    "what": seen.map(|v| v["what"].clone()),
+                    "label": seen.and_then(|v| v.get("label")),
+                })
+            })
+            .collect();
+        Ok(json!({"changes": shown}))
     }
 }

@@ -1,5 +1,5 @@
 //! Every number the core counts has a fixed code and a German text, so that an operator reads
-//! "Aufgabe zu früh gelöst" and never `too_early`.
+//! "Zu schnell abgeschickt" and never `too_early`.
 
 use std::collections::BTreeSet;
 
@@ -66,6 +66,54 @@ fn everything_the_guard_counts_is_described() {
     assert!(literals.len() > 10, "found only {literals:?}");
     for code in &literals {
         assert!(describe(code).is_some(), "the guard counts {code}");
+    }
+}
+
+/// The wording of the approved concept (section 5), word for word where it names one.
+#[test]
+fn the_reasons_read_as_the_concept_names_them() {
+    let text = |code: &str| describe(code).unwrap().text_de;
+    assert_eq!(text("too_early"), "Zu schnell abgeschickt");
+    assert_eq!(text("rate_limited"), "Zu viele Versuche von einer Adresse");
+    assert_eq!(text("used"), "Schon benutzt");
+    assert_eq!(text("expired"), "Abgelaufen");
+    // fakes, a wrong site or action and a wrong solution are all "Ungültig"
+    for code in [
+        "bad_signature",
+        "bad_origin",
+        "wrong_action",
+        "bad_solution",
+    ] {
+        assert!(text(code).starts_with("Ungültig"), "{code}: {}", text(code));
+    }
+}
+
+/// People read these texts, in a screen and in a mail: no word of the trade.
+#[test]
+fn the_texts_use_no_jargon() {
+    const JARGON: &[&str] = &[
+        "token",
+        "secret",
+        "signatur",
+        "origin",
+        "challenge",
+        "nonce",
+        "hash",
+        "server",
+        "rate",
+        "api",
+        "cookie",
+    ];
+    for name in NAMES {
+        let lower = name.text_de.to_lowercase();
+        for word in JARGON {
+            assert!(
+                !lower.contains(word),
+                "the text of {} uses \"{word}\": {}",
+                name.code,
+                name.text_de
+            );
+        }
     }
 }
 

@@ -460,6 +460,13 @@ impl Service {
                 "limit must be between 1 and {CHANGES_MAX}"
             )));
         }
+        if query
+            .integration
+            .as_deref()
+            .is_some_and(|n| n.starts_with('@'))
+        {
+            return Err(Failure::NotFound("there is no such integration".into()));
+        }
         let rows = self
             .db
             .changes(query.integration.as_deref(), limit)

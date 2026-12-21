@@ -96,6 +96,16 @@ async fn start() -> Result<(), String> {
     }
     let service = Arc::new(service);
     warn(&service);
+    if let Some(link) = service
+        .first_setup_link(now_ms())
+        .map_err(|f| f.message().to_string())?
+    {
+        // the operator's first way in; the people it sets up make the next links themselves
+        eprintln!(
+            "Nobody can sign in yet. First setup link (valid for 15 minutes, works once): {}",
+            link["url"].as_str().unwrap_or_default()
+        );
+    }
 
     let listen_for = |kind| signal(kind).map_err(|e| format!("signal: {e}"));
     let mut term = listen_for(SignalKind::terminate())?;

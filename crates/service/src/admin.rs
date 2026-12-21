@@ -75,6 +75,7 @@ pub fn router(service: Arc<Service>, token: TokenDigest) -> Router {
         .route("/admin/v1/stats", get(statistics))
         .route("/admin/v1/changes", get(changes))
         .route("/admin/v1/setup-links", post(setup_link))
+        .route("/admin/v1/access/changes", get(access_changes))
         .route("/admin/v1/passkeys", get(passkeys))
         .route(
             "/admin/v1/passkeys/{id}",
@@ -182,6 +183,22 @@ pub(crate) struct Actor {
 }
 
 impl Actor {
+    /// Access is for people who are signed in. The admin token is what assistants and scripts
+    /// hold, so it neither reads nor changes who may sign in (decision 4 of the concept).
+    fn person(&self) -> Result<(), Response> {
+        if self.kind == "session" {
+            return Ok(());
+        }
+        Err((
+            StatusCode::FORBIDDEN,
+            Json(
+                json!({"error": "access is managed by a person who is signed in on the \
+                                  management page, not with the admin token"}),
+            ),
+        )
+            .into_response())
+    }
+
     pub(crate) fn author(&self, via: &'static str) -> Author {
         Author {
             actor: self.name.clone(),
@@ -306,19 +323,61 @@ async fn changes(
     respond(run(service, move |s| s.changes(&query)).await)
 }
 
-async fn setup_link(State(service): State<Arc<Service>>) -> Response {
-    respond(run(service, |s| s.create_setup_link(http::now_ms())).await)
+async fn setup_link(
+    State(service): State<Arc<Service>>,
+    Extension(actor): Extension<Actor>,
+) -> Response {
+    if let Err(denied) = actor.person() {
+        return denied;
+    }
+    respond(
+        run(service, move |s| {
+            s.create_setup_link(http::now_ms(), &actor.author("api"))
+        })
+        .await,
+    )
 }
 
-async fn passkeys(State(service): State<Arc<Service>>) -> Response {
+async fn passkeys(
+    State(service): State<Arc<Service>>,
+    Extension(actor): Extension<Actor>,
+) -> Response {
+    if let Err(denied) = actor.person() {
+        return denied;
+    }
     respond(run(service, |s| s.passkeys()).await)
 }
 
 async fn remove_passkey(
     State(service): State<Arc<Service>>,
+    Extension(actor): Extension<Actor>,
     UrlPath(id): UrlPath<String>,
 ) -> Response {
-    respond(run(service, move |s| s.remove_passkey(&id)).await)
+    if let Err(denied) = actor.person() {
+        return denied;
+    }
+    respond(
+        run(service, move |s| {
+            s.remove_passkey(&id, &actor.author("api"), http::now_ms())
+        })
+        .await,
+    )
+}
+
+async fn access_changes(
+    State(service): State<Arc<Service>>,
+    Extension(actor): Extension<Actor>,
+    Query(query): Query<ChangesQuery>,
+) -> Response {
+    if let Err(denied) = actor.person() {
+        return denied;
+    }
+    respond(
+        run(service, move |s| {
+            s.access_changes(query.limit.unwrap_or(50).clamp(1, 500))
+        })
+        .await,
+    )
 }
 
 async fn whoami(Extension(actor): Extension<Actor>) -> Response {
