@@ -231,3 +231,15 @@ Die vorhandene Live-Region bekommt die Klasse `torwache-status` und `data-state`
 erneutem Absenden bleiben sichtbar. Das Newsletter-Beispiel verwendet dieselbe Einbindung.
 Grund: Besucher müssen auch nach einem frühen Absenden wissen, ob die Nachricht angekommen ist.
 Eine Einstellung zur Darstellung gehört zur Seite und ändert weder die Prüfung noch die Serverkonfiguration.
+
+## 2026-12-21: Lokaler Vergleich mit getrennten CPU-Messungen
+
+Entscheidung: `npm run check:local` verwendet die vorhandene Newsletter-Testseite und das
+Testprogramm des Dienstes im Release-Build. Je Profil werden drei Messungen pro Fall mit
+Einzelwerten und Median ausgegeben. Die Zeit im Browser wird getrennt von der CPU-Zeit
+einzelner Dienstentscheidungen berichtet. Rate und synthetische Listen prüft der Dienst
+im Prozess mit kontrollierter Uhr. Für die CPU-Uhr nutzt nur der Test die bereits im
+Abhängigkeitsbaum enthaltene Bibliothek `rustix`.
+Grund: Eine lokale Prüfung der Grenzen braucht weder fremde Adressen als Netzwerkziele
+noch Last auf dem Server. Die Kosten einer einzelnen Tokenprüfung und die einer
+Browser-Anmeldung beantworten unterschiedliche Fragen.

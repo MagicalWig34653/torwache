@@ -1,79 +1,105 @@
 # Lokaler Prüfbericht vom 21. Dezember 2026
 
-**Ergebnis.** Auf der Newsletter-Testseite nahm der Server in beiden Profilen die reguläre
-Anmeldung aus Chromium an. Ohne Antwort des Widgets lehnte die Testseite beide Anfragen mit
-HTTP 412 ab. Die strengere Einstellung beanspruchte in der Stichprobe mehr Browser-CPU.
-Die Messung reicht weder für eine Erkennungsquote noch für eine Änderung der Standardwerte.
+**Alle zwölf regulären Chromium-Anmeldungen kamen durch.** Die Testseite wies alle sechs
+Anfragen ohne Widget-Antwort mit HTTP 412 ab. Die strengere Einstellung erhöhte den
+Rechenaufwand. Eine Anmeldung war erst nach 5,7 Sekunden versandbereit. Für eine
+Verschärfung der Standardwerte ist diese Stichprobe zu klein.
 
-## Messung am Release-Build
+## Selbst ausführen
 
-Pro Profil lief eine neue Instanz auf dem eigenen Rechner mit eigener SQLite-Datenbank.
-Formular und Dienst lauschten auf freien Loopback-Ports. Die Testseite leitete die eingebetteten
-Widget-Aufrufe lokal weiter und prüfte das Ergebnis einschließlich Host und Aktion.
-Es wurden keine Nachrichten verschickt. Externe Listenquellen waren ausgeschaltet.
-Die Rate blieb aktiv, die Mindestzeit betrug 1,5 Sekunden. Umgebung war macOS auf ARM64,
-Chromium 159 mit Playwright 1.65.1, Fenster 390 × 844 CSS-Pixel.
-
-| Profil | Aufgabe laut Dienst | Ohne Token | Reguläre Anmeldung | Bis bereit | Browser-CPU bis bereit |
-| --- | ---: | --- | --- | ---: | ---: |
-| Standard, Automatisierung zählen | 16 Bit | abgewiesen, 412 | angenommen | 1.830 ms | 414 ms |
-| Strenger, 17 Bit und Automatisierung erschweren | 19 Bit | abgewiesen, 412 | angenommen | 2.315 ms | 2.363 ms |
-
-Je Profil eine Beobachtung. Die Zeit läuft ab Navigation bis zum gefüllten Antwortfeld.
-Die CPU-Zeit ist die Summe der Differenzen aus Chromiums Prozessstatistik im selben Zeitraum,
-einschließlich Seitenaufbau. Neu erschienene Prozesse zählen ab Start, inzwischen beendete
-Prozesse fehlen. Parallele Arbeit kann mehr CPU-Zeit als verstrichene Zeit beanspruchen.
-Server und anschließender Versand sind ausgenommen. Der Rechenaufwand schwankt je Aufgabe.
-Die beiden Zahlenpaare lassen sich daher nicht als durchschnittliche Kosten verallgemeinern.
-
-## Umfang und Grenzen
-
-Nur die ersten beiden Zeilen stammen aus der Release-Messung. Die übrigen Belege sind
-bestehende Funktionstests oder ausdrücklich als nicht gemessen gekennzeichnet.
-Für diese Fälle liegen keine CPU-Messungen pro Anmeldung vor.
-
-| Fall | Beobachtung und Beleg |
-| --- | --- |
-| HTTP ohne JavaScript | Die Testseite weist einen POST ohne Widget-Antwort ab. Das ist eine einzelne Negativprobe. |
-| Unverändertes Headless-Chromium | In beiden Profilen angenommen. Das strengere Profil gab eine aufwendigere Aufgabe aus. |
-| Stealth-Headless | Nicht simuliert. |
-| Nativer Löser ohne Browser | Kein eigenständiger Bot oder Leistungsvergleich. |
-| Erneute Tokenverwendung | Der [Diensttest](../../crates/service/tests/e2e.rs) bestätigt die Ablehnung mit `used`, auch nach Neustart. |
-| Weitergabe zwischen Formularen oder Sites | Die [Protokolltests](../../crates/verification/tests/flow.rs) bestätigen `wrong_action` und `bad_secret` für die jeweiligen Testvektoren. Kein vollständiger Transfer zwischen zwei Websites gemessen. |
-| Zu frühe Lösung | Der feste [Testvektor](../../testvectors/protocol.json) ergibt `too_early`. |
-| Viele Anmeldungen von einer IP | Der Diensttest zur Rate bestätigt HTTP 429 mit `rate_limited` bei abgesenkten Testgrenzen. Kein Massenversand. |
-| Verteilte Adressen und Listen | [Lokale Testlisten](../../crates/service/tests/ip_lists.rs) prüfen Zählen und Erschweren sowie gemeinsame Treffer für Tor, Rechenzentren und Spamhaus DROP. Keine verteilte Simulation. |
-| Menschenähnliches Timing | Der [Browsertest](../../browser/widget.spec.mjs) prüft die Versandbereitschaft nach normalem Tippen. Keine Messung einer Bot-Erkennung. |
-| Mischverkehr mit echten Menschen | Keine Teilnehmerstudie. Im [Fehlalarmtest](../../crates/service/tests/false_positive.rs) wurden mit den Standardwerten alle 160 simulierten regulären Vorgänge angenommen (20 Besucher × 4 Zeitpunkte × 2 Neustartvarianten). Daraus folgt keine reale Fehlalarmquote. |
-
-## Empfehlungen und Folgepunkte
-
-1. **Schutzwirkung getrennt von Rechenaufwand beurteilen.** Der reguläre automatisierte Browser
-   konnte sich auch im strengeren Profil anmelden. Das entspricht dem Verhalten von `raise`.
-   Eine erfolgreich abgeschlossene Prüfung allein belegt keine menschliche Eingabe.
-2. **Kosten auf schwächeren Geräten prüfen.** Vor einer Verschärfung wiederholte reguläre
-   Anmeldungen auf den Zielgeräten messen und Wartezeiten samt Abbrüchen auswerten.
-   Bis dahin die Standardwerte beibehalten.
-3. **Fehlalarme im Pilotbetrieb erfassen.** Die künstlichen Besucher decken keinen realen
-   Mischverkehr ab. Vor einer Entscheidung über strengere Listenregeln die Ablehnungsgründe
-   und erfolgreiche Wiederholungen getrennt betrachten.
-
-## Lokal nachprüfen
-
-Im Repository mit installierter Rust-Toolchain, Node und Playwright-Browsern ausführen.
-Die Installation der Abhängigkeiten kann Internetzugang benötigen. Die Prüfungen selbst
-brauchen keine externen Dienste.
+Auf macOS oder Linux mit Rust stable, Node 24 und npm im Repository starten.
+Die Installation der Abhängigkeiten kann Internetzugang benötigen.
 
 ```sh
-cargo build --locked --release -p service
-cargo test --locked --workspace
 cd browser
 npm ci
 npx playwright install chromium
-RELEASE_SIGNUP=1 npm test -- --project=chromium signup.spec.mjs
+npm run check:local
 ```
 
-Der [Anmeldetest](../../browser/signup.spec.mjs) startet und beendet beide Instanzen selbst.
-Er gibt die Messwerte für den aktuellen Lauf aus. Mit `SHOTS` als Zielordner entstehen
-zusätzlich Bilder vor und nach dem Absenden. Die [Testseite](../../browser/newsletter.html)
-verwendet das gemeinsame Widget unter den Pfaden der Newsletter-Einbettung.
+Der letzte Befehl baut den Release-Stand, prüft die lokalen Regeln und startet pro Profil
+einen eigenen Dienst mit eigener SQLite-Datenbank sowie die Testseite auf freien
+Loopback-Ports. Er beendet die Prozesse und entfernt die Testdatenbanken. Es werden
+keine Nachrichten verschickt und keine öffentlichen Listen geladen. Der Lauf hat kein
+konfigurierbares Ziel. Beim nächsten Lauf ersetzt Playwright den Inhalt von `browser/local-results/`.
+
+Öffnen Sie anschließend **`browser/local-results/report.html`** im Browser.
+Daneben liegen die Messwerte in `samples.json` und Bilder in Hell und Dunkel.
+Bei einer unerwarteten Antwort bricht der Test mit der betreffenden Prüfung ab.
+Nur ein vollständig bestandener Lauf eignet sich für den Vergleich.
+
+## Testseite mit lokalem Release-Dienst
+
+Drei Beobachtungen je Eingabeart und Profil, macOS auf ARM64, Chromium 159 mit
+Playwright 1.65.1 bei 390 × 844 CSS-Pixeln. Das [Formular](../../browser/newsletter.html)
+verwendet das eingebettete Widget und die Aktion `signup`. Die Rate ist aktiv und die
+Mindestzeit beträgt 1,5 Sekunden. Das Standardprofil zählt Automatisierung bei 16 Bit.
+Das strengere Profil beginnt bei 17 Bit und erhöht bei diesem Browser auf 19 Bit.
+
+| Eingabe | Standard · CPU / bis bereit | Strenger · CPU / bis bereit | Ergebnis |
+| --- | ---: | ---: | --- |
+| Direkt ausgefüllt | 303 / 1.573 ms | 1.616 / 1.572 ms | 3 von 3 je Profil angenommen |
+| Getippt mit 85 ms je Taste | 171 / 1.572 ms | 2.272 / 1.906 ms | 3 von 3 je Profil angenommen |
+| HTTP ohne JavaScript und Token | kein Browser | kein Browser | 3 von 3 je Profil abgewehrt, HTTP 412 |
+
+Die Tabelle zeigt jeweils den Median. Der [Browsertest](../../browser/signup.spec.mjs)
+misst ab Navigation bis zur ausgefüllten E-Mail-Adresse und vorliegenden Widget-Antwort.
+Die CPU-Zeit summiert die Prozesszeiten von Chromium einschließlich Seitenaufbau.
+Für zwischenzeitlich entstandene Prozesse zählt die Zeit seit Start, beendete Prozesse fehlen.
+Parallele Arbeit kann mehr CPU-Zeit verbrauchen als Zeit an der Uhr vergeht.
+Erst danach sendet der Test das Formular und prüft die Bestätigung. Wartezeit und
+Rechenaufwand schwanken bei jeder Aufgabe. Die [Einzelwerte](samples.json) enthalten
+weder Tokens noch Schlüssel.
+
+## Entscheidungen im lokalen Release-Prozess
+
+Der [Diensttest](../../crates/service/tests/policy_report.rs) verwendet dieselbe
+Dienstimplementierung mit SQLite und kontrollierter Uhr. Er prüft jeden Fall dreimal
+je Profil. Angegeben ist die mittlere der drei CPU-Zeiten des prüfenden Threads in
+Millisekunden. Sie umfasst nur den jeweiligen Aufruf im Dienst. Die Vorbereitung
+der Testdaten, die Berechnung einer gültigen Antwort und Netzwerkzeit sind ausgenommen.
+Werte unter 0,001 ms liegen nahe an der Auflösung der Messung.
+
+| Prüfung | Standard | Strenger | Ergebnis |
+| --- | ---: | ---: | --- |
+| Fehlendes Token | < 0,001 | < 0,001 | abgewehrt, `bad_signature` im Kern |
+| Gültiges Token nach abgelehnten Prüfungen | 0,047 | 0,072 | durchgekommen, genau einmal |
+| Andere Formularaktion | 0,002 | 0,003 | abgewehrt, `wrong_action` |
+| Secret einer anderen Einbindung | 0,001 | 0,002 | abgewehrt, `bad_secret` |
+| Erneute Verwendung | 0,010 | 0,007 | abgewehrt, `used` |
+| 1 ms vor dem Mindestalter | 0,003 | 0,002 | abgewehrt, `too_early` |
+| Rate, 40. Aufgabe | 0,002 | 0,002 | erschwert auf 18 bzw. 19 Bit |
+| Rate, 128. Aufgabe | < 0,001 | < 0,001 | abgewehrt, `rate_limited` |
+| Tor | 0,002 | 0,002 | gezählt bei 16 Bit bzw. erschwert auf 19 Bit |
+| Rechenzentrum | 0,002 | 0,003 | gezählt bei 16 Bit bzw. erschwert auf 19 Bit |
+| Spamhaus DROP | 0,002 | 0,002 | gezählt bei 16 Bit bzw. erschwert auf 19 Bit |
+
+Die Kontrollfälle prüfen die Bindung an Aktion und Secret sowie den einmaligen Verbrauch.
+Für das Mindestalter liegt eine feste Testeingabe vor. Der Dienst entscheidet über das
+Alter vor der Rechenprüfung. Die Rate wird durch lokale Aufrufe im Speicher geprüft.
+Die drei Listen werden mit synthetischen Testdaten gefüllt. Der Test prüft die Zähler
+und die ausgegebene Schwierigkeit in `count` und `raise`. „Gebremst“ im HTML-Bericht
+bezeichnet eine schwerere Aufgabe. Bei Rate und Listen wird keine vollständige
+Anmeldung gemessen.
+
+## Grenzen
+
+- Kein Stealth-Browser und kein eigenständiger nativer Bot. Der Rust-Test verwendet
+  die vorhandene Testhilfe zur Vorbereitung gültiger Tokens.
+- Kein Massenversand, kein verteilter Netzwerkverkehr und kein Wechsel zwischen echten Websites.
+- Die Tastatureingabe ist automatisiert. Für Mischverkehr mit echten Menschen liegt keine
+  Messung vor. Separat prüft der [Fehlalarmtest](../../crates/service/tests/false_positive.rs)
+  160 reguläre Vorgänge mit Standardwerten und simulierten Besuchern. Alle wurden angenommen.
+
+## Befunde und Empfehlungen
+
+1. **Eine erfolgreiche Prüfung belegt keine menschliche Eingabe.** Beide Profile nahmen
+   alle regulären Browseranmeldungen an, auch mit automatisierter Eingabe. Für die
+   Bewertung des Schutzes bestätigte Anmeldungen separat von gelösten Aufgaben zählen.
+2. **Lange Wartezeiten können im Median untergehen.** Bei direkter Eingabe lagen im
+   strengeren Profil zwei Werte bei 1.572 ms, einer bei 5.673 ms. Vor einer Änderung
+   auf schwächeren Geräten auch die langsamsten Vorgänge und Abbrüche erfassen.
+3. **Die Fehlalarmquote für geteilte Anschlüsse bleibt unbekannt.** Die Prüfung der
+   Rate belegt das Verhalten an den Grenzen. Wie viele echte Besucher diese Grenzen
+   erreichen, lässt sich daraus nicht ableiten. Im Pilotbetrieb die Ablehnungsgründe
+   und erfolgreiche Wiederholungen zusammen auswerten.

@@ -194,8 +194,12 @@ HTTP 503 mit `internal-error` bedeutet, dass die Prüfung nicht verfügbar ist.
 `npx playwright install chromium firefox webkit`, dann `npm test`. Formularserver und Dienst laufen lokal
 auf freien Ports, alle Listenquellen sind aus. Die Tests senden das Kontaktformular und das
 Newsletter-Beispiel und prüfen die Antwort serverseitig. Mit `SHOTS=/tmp/widget npm test` schreibt
-Chromium Bilder der Zustände. Der [lokale Prüfbericht](berichte/torwache-bottest-2026-12-21/)
-beschreibt den zusätzlichen Durchlauf mit dem Release-Build und den Newsletter-Einstellungen.
+Chromium Bilder der Zustände.
+
+**Lokaler Vergleich der Schutzregeln.** Nach der Installation im Verzeichnis `browser/` auf macOS
+oder Linux `npm run check:local` ausführen und `local-results/report.html` öffnen. Das baut den
+Release-Stand, startet die Testseite und den eigenen Dienst und vergleicht zwei Profile mit je
+drei Messungen pro Fall. [Prüfbericht mit Einzelwerten und Grenzen](berichte/torwache-bottest-2026-12-21/).
 
 ## IP-Listen
 

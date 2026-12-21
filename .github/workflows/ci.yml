@@ -26,6 +26,9 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium firefox webkit
           npm test
+      - name: Local release report
+        working-directory: browser
+        run: npm run check:local
   container:
     strategy:
       matrix:

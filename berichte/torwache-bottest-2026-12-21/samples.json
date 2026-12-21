@@ -1,0 +1,290 @@
+{
+  "standard": [
+    {
+      "name": "browser",
+      "outcome": "accepted",
+      "cpuMs": [
+        303,
+        112,
+        529
+      ],
+      "readyMs": [
+        1574,
+        1572,
+        1573
+      ],
+      "bits": 16
+    },
+    {
+      "name": "typing",
+      "outcome": "accepted",
+      "cpuMs": [
+        511,
+        171,
+        129
+      ],
+      "readyMs": [
+        1571,
+        1572,
+        1572
+      ],
+      "bits": 16
+    },
+    {
+      "bits": 0,
+      "cpuMs": [
+        0.004916,
+        0.00225,
+        0.00175
+      ],
+      "name": "action",
+      "outcome": "wrong_action"
+    },
+    {
+      "bits": 0,
+      "cpuMs": [
+        0.09175,
+        0.038583,
+        0.047333
+      ],
+      "name": "control",
+      "outcome": "accepted"
+    },
+    {
+      "bits": 16,
+      "cpuMs": [
+        0.002625,
+        0.001833,
+        0.002208
+      ],
+      "name": "datacenter",
+      "outcome": "count"
+    },
+    {
+      "bits": 0,
+      "cpuMs": [
+        0.009667,
+        0.006291,
+        0.012209
+      ],
+      "name": "duplicate",
+      "outcome": "used"
+    },
+    {
+      "bits": 0,
+      "cpuMs": [
+        0.003041,
+        0.0015,
+        0.002541
+      ],
+      "name": "early",
+      "outcome": "too_early"
+    },
+    {
+      "bits": 0,
+      "cpuMs": [
+        0.001375,
+        0.000667,
+        0.000666
+      ],
+      "name": "missing",
+      "outcome": "bad_signature"
+    },
+    {
+      "bits": 0,
+      "cpuMs": [
+        0.000375,
+        0.000292,
+        0.000291
+      ],
+      "name": "rate_limit",
+      "outcome": "rate_limited"
+    },
+    {
+      "bits": 18,
+      "cpuMs": [
+        0.001667,
+        0.001667,
+        0.001709
+      ],
+      "name": "rate_raise",
+      "outcome": "raise"
+    },
+    {
+      "bits": 0,
+      "cpuMs": [
+        0.0015,
+        0.001209,
+        0.001042
+      ],
+      "name": "site",
+      "outcome": "bad_secret"
+    },
+    {
+      "bits": 16,
+      "cpuMs": [
+        0.00225,
+        0.001792,
+        0.001875
+      ],
+      "name": "spamhaus_drop",
+      "outcome": "count"
+    },
+    {
+      "bits": 16,
+      "cpuMs": [
+        0.002375,
+        0.001917,
+        0.002417
+      ],
+      "name": "tor",
+      "outcome": "count"
+    }
+  ],
+  "strict": [
+    {
+      "name": "browser",
+      "outcome": "accepted",
+      "cpuMs": [
+        6359,
+        1616,
+        1236
+      ],
+      "readyMs": [
+        5673,
+        1572,
+        1572
+      ],
+      "bits": 19
+    },
+    {
+      "name": "typing",
+      "outcome": "accepted",
+      "cpuMs": [
+        2272,
+        2338,
+        1496
+      ],
+      "readyMs": [
+        1906,
+        1955,
+        1574
+      ],
+      "bits": 19
+    },
+    {
+      "bits": 0,
+      "cpuMs": [
+        0.002833,
+        0.00175,
+        0.005208
+      ],
+      "name": "action",
+      "outcome": "wrong_action"
+    },
+    {
+      "bits": 0,
+      "cpuMs": [
+        0.0725,
+        0.0335,
+        0.142625
+      ],
+      "name": "control",
+      "outcome": "accepted"
+    },
+    {
+      "bits": 19,
+      "cpuMs": [
+        0.002625,
+        0.001875,
+        0.0025
+      ],
+      "name": "datacenter",
+      "outcome": "raise"
+    },
+    {
+      "bits": 0,
+      "cpuMs": [
+        0.006625,
+        0.005833,
+        0.009708
+      ],
+      "name": "duplicate",
+      "outcome": "used"
+    },
+    {
+      "bits": 0,
+      "cpuMs": [
+        0.001666,
+        0.001416,
+        0.001875
+      ],
+      "name": "early",
+      "outcome": "too_early"
+    },
+    {
+      "bits": 0,
+      "cpuMs": [
+        0.000792,
+        0.000625,
+        0.002084
+      ],
+      "name": "missing",
+      "outcome": "bad_signature"
+    },
+    {
+      "bits": 0,
+      "cpuMs": [
+        0.000334,
+        0.000292,
+        0.000375
+      ],
+      "name": "rate_limit",
+      "outcome": "rate_limited"
+    },
+    {
+      "bits": 19,
+      "cpuMs": [
+        0.001708,
+        0.001625,
+        0.001666
+      ],
+      "name": "rate_raise",
+      "outcome": "raise"
+    },
+    {
+      "bits": 0,
+      "cpuMs": [
+        0.001541,
+        0.001125,
+        0.001542
+      ],
+      "name": "site",
+      "outcome": "bad_secret"
+    },
+    {
+      "bits": 19,
+      "cpuMs": [
+        0.002,
+        0.001708,
+        0.001792
+      ],
+      "name": "spamhaus_drop",
+      "outcome": "raise"
+    },
+    {
+      "bits": 19,
+      "cpuMs": [
+        0.002166,
+        0.001958,
+        0.002458
+      ],
+      "name": "tor",
+      "outcome": "raise"
+    }
+  ],
+  "form": {
+    "missing": 6,
+    "confirmed": 12
+  }
+}

@@ -2,7 +2,8 @@
   "name": "torwache-browser-tests",
   "private": true,
   "scripts": {
-    "test": "playwright test --workers=1"
+    "test": "playwright test --workers=1",
+    "check:local": "node --test report-checks.mjs && RELEASE_SIGNUP=1 npm test -- --project=chromium --output=local-results signup.spec.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1"

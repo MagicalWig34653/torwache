@@ -121,14 +121,27 @@
     status.setAttribute("aria-atomic", "true");
     element.append(field, status);
 
+    let restoredStyles;
     function announce(state) {
       // Keep actionable messages visible and the live region in the accessibility tree.
       const hidden = (state === "done" && presentation === "hide-complete") ||
         (presentation === "screen-reader" && (state === "running" || state === "done"));
       status.dataset.state = state;
-      status.style.cssText = hidden
-        ? "position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap"
-        : "";
+      const style = status.style;
+      if (hidden && !restoredStyles) {
+        restoredStyles = [];
+        const clip = {
+          position: "absolute", width: "1px", height: "1px",
+          "overflow-x": "hidden", "overflow-y": "hidden", "clip-path": "inset(50%)",
+        };
+        for (const [key, value] of Object.entries(clip)) {
+          restoredStyles.push([key, style.getPropertyValue(key), style.getPropertyPriority(key)]);
+          style.setProperty(key, value);
+        }
+      } else if (!hidden && restoredStyles) {
+        for (const property of restoredStyles) style.setProperty(...property);
+        restoredStyles = null;
+      }
       status.textContent = state === "idle" ? "" : text[state];
     }
 
