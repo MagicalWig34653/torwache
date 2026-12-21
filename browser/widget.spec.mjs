@@ -50,6 +50,16 @@ for (const width of [1280, 390]) for (const scheme of ["light", "dark"]) {
     }
     const errors = [];
     page.on("pageerror", e => errors.push(e.message));
+    await page.addInitScript(() => {
+      new MutationObserver((_, observer) => {
+        const line = document.querySelector(".cf-turnstile [role=status]");
+        const token = document.querySelector('[name="cf-turnstile-response"]');
+        if (line && token) {
+          window.whenCreated = {status: line.textContent, token: token.value};
+          observer.disconnect();
+        }
+      }).observe(document, {childList: true, subtree: true});
+    });
     const challenge = page.waitForRequest("**/v1/challenge", {timeout: 5000});
     const script = page.waitForResponse(r => r.url().endsWith("/api.js"));
     await page.goto(host.url);
@@ -57,8 +67,8 @@ for (const width of [1280, 390]) for (const scheme of ["light", "dark"]) {
     expect((await request.post(host.url + "/contact")).status()).toBe(412);
     const status = page.locator(".cf-turnstile [role=status]");
     await expect(status).toHaveAttribute("aria-live","polite");
-    await expect(status).toBeEmpty();
-    await expect(page.locator(field)).toHaveValue("");
+    // Status line and token start empty; checking the live page later would depend on machine speed.
+    expect(await page.evaluate(() => window.whenCreated)).toEqual({status: "", token: ""});
     await shot(page, name + "-empty");
     expect((await challenge).postDataJSON()).toMatchObject({sitekey:host.sitekey, action:"contact", automation:true});
     await expect(page.getByRole("button")).toHaveText("Senden nach der Prüfung möglich");
