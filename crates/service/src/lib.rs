@@ -146,7 +146,8 @@ fn import(path: &Path, loaded: &[IpList]) -> Result<Vec<(String, Value)>, String
     sections
         .into_iter()
         .map(|(name, body)| {
-            let body = serde_json::to_value(body).map_err(|e| fail(&e))?;
+            let mut body = serde_json::to_value(body).map_err(|e| fail(&e))?;
+            manage::lower_case_hosts(&mut body);
             Ok((name, body))
         })
         .collect()
