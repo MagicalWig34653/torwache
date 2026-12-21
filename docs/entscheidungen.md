@@ -252,3 +252,9 @@ Bericht. Das Ziel ist fest der selbst gestartete Prozess. Besucheradressen gibt 
 eines lokalen Proxys, Listen nur mit erfundenen Einträgen. Der Test hält auch Schwächen fest, darunter
 abgewiesene Besucher am Anschluss eines Massenversenders. Wer das ändert, passt die Erwartung bewusst an.
 Grund: Der Betreiber soll selbst sehen, was der Schutz leistet, ohne dass ein Werkzeug gegen fremde Seiten entsteht.
+
+## 2026-12-22: Formular-Server geprüft, Torwache braucht dafür keine Änderung (Karte 3A0B1591)
+
+Entscheidung: `siteverify` und Widget bleiben, wie sie sind. Ein Turnstile-Formular-Server braucht nur eine einstellbare
+Prüfadresse auf seiner Seite; dessen Umsetzung ist dort zu entscheiden.
+Grund: Lokal mit dem veröffentlichten Image und den Anfrageformen des Formular-Servers belegt (Formulardaten und JSON).
