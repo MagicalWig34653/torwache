@@ -69,7 +69,7 @@ Angegeben ist der Median aus CPU-Zeit und Zeit bis zur Versandbereitschaft.
 | Getarnt, getippt | 16 Bit, 596 / 1.574 ms | **17 Bit**, 482 / 1.574 ms |
 
 Das getarnte Chromium verbirgt `navigator.webdriver` und umgeht damit den Zuschlag für Automatisierung.
-Weitere Tarnung wäre wirkungslos, weil Torwache kein anderes Browsermerkmal auswertet.
+Weitere Tarnung ist dafür nicht nötig, weil Torwache kein anderes Browsermerkmal auswertet.
 Die CPU-Zeit summiert alle Prozesse von Chromium einschließlich Seitenaufbau.
 Quelle: [`browser/signup.spec.mjs`](../../browser/signup.spec.mjs).
 
