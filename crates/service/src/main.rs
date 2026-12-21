@@ -21,7 +21,7 @@ torwache    start the service
 Integrations and statistics are managed over the API and MCP on the management address, see
 README.md. SIGTERM stops the service.
 Environment: TORWACHE_ADDRESS, TORWACHE_ADMIN_ADDRESS, TORWACHE_ADMIN_TOKEN_FILE,
-TORWACHE_CONFIG (taken over once into a new database), TORWACHE_DB_FILE, TORWACHE_KEY_FILE,
+TORWACHE_ADMIN_ORIGIN, TORWACHE_CONFIG (taken over once into a new database), TORWACHE_DB_FILE, TORWACHE_KEY_FILE,
 TORWACHE_PROXIES, TORWACHE_LIST_DIR, TORWACHE_LIST_TOR, TORWACHE_LIST_SPAMHAUS_DROP,
 TORWACHE_LIST_DATACENTER";
 
@@ -89,7 +89,12 @@ async fn start() -> Result<(), String> {
     let token = admin::read_token(&token_file)?;
     let sources = list_sources()?;
     let loaded: Vec<IpList> = sources.iter().map(|s| s.list).collect();
-    let service = Arc::new(Service::start(paths, &loaded, now_ms())?);
+    let mut service = Service::start(paths, &loaded, now_ms())?;
+    match env_or("TORWACHE_ADMIN_ORIGIN", "").trim() {
+        "" => {}
+        origin => service = service.with_admin_origin(origin)?,
+    }
+    let service = Arc::new(service);
     warn(&service);
 
     let listen_for = |kind| signal(kind).map_err(|e| format!("signal: {e}"));

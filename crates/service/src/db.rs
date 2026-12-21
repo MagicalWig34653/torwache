@@ -12,8 +12,10 @@ use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde_json::Value;
 use verification::{Count, Reason, Resolution, Store};
 
+pub mod access;
+
 /// Version of the layout below, kept in `user_version`.
-const VERSION: i64 = 2;
+const VERSION: i64 = 3;
 
 const LAYOUT: &str = "
 CREATE TABLE meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
@@ -44,6 +46,29 @@ CREATE TABLE changes (
     after TEXT
 );
 CREATE INDEX changes_by_name ON changes (name, id);
+";
+
+/// What version 3 added: who may sign in (see `access`). `sessions` and `setup_codes` keep
+/// digests, never the secrets themselves.
+const ACCESS: &str = "
+CREATE TABLE passkeys (
+    id TEXT PRIMARY KEY,
+    label TEXT NOT NULL,
+    public_key BLOB NOT NULL,
+    sign_count INTEGER NOT NULL,
+    created_ms INTEGER NOT NULL,
+    last_used_ms INTEGER
+) WITHOUT ROWID;
+CREATE TABLE sessions (
+    token_hash TEXT PRIMARY KEY,
+    passkey_id TEXT NOT NULL,
+    created_ms INTEGER NOT NULL,
+    seen_ms INTEGER NOT NULL
+) WITHOUT ROWID;
+CREATE TABLE setup_codes (
+    code_hash TEXT PRIMARY KEY,
+    expires_ms INTEGER NOT NULL
+) WITHOUT ROWID;
 ";
 
 /// How long changes are kept: as long as the numbers by day.
@@ -257,6 +282,7 @@ fn create(
         .map_err(text)?;
     transaction.execute_batch(LAYOUT).map_err(text)?;
     transaction.execute_batch(HISTORY).map_err(text)?;
+    transaction.execute_batch(ACCESS).map_err(text)?;
     transaction
         .execute(
             "INSERT INTO meta VALUES ('not_before_ms', ?1)",
@@ -280,10 +306,13 @@ fn create(
     transaction.commit().map_err(text)
 }
 
-/// From the first layout: the history starts empty, nothing else changes.
-fn upgrade(connection: &mut Connection) -> rusqlite::Result<()> {
+/// From an older layout: what was added since starts empty, nothing else changes.
+fn upgrade(connection: &mut Connection, from: i64) -> rusqlite::Result<()> {
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    transaction.execute_batch(HISTORY)?;
+    if from < 2 {
+        transaction.execute_batch(HISTORY)?;
+    }
+    transaction.execute_batch(ACCESS)?;
     transaction.pragma_update(None, "user_version", VERSION)?;
     transaction.commit()
 }
@@ -317,7 +346,7 @@ impl Db {
             .map_err(|e| fail(&e))?;
         match version {
             0 => create(&mut connection, now_ms, initial)?,
-            1 => upgrade(&mut connection).map_err(|e| fail(&e))?,
+            1 | 2 => upgrade(&mut connection, version).map_err(|e| fail(&e))?,
             VERSION => {}
             _ => return Err(fail(&"written by a newer version of torwache")),
         }
@@ -460,6 +489,11 @@ impl Db {
         if let Err(e) = state.forget_expired(now_ms) {
             eprintln!("database: {e}");
         }
+        drop(state);
+        if let Err(e) = self.forget_access(now_ms) {
+            eprintln!("database: {e}");
+        }
+        let state = self.lock();
         let before = signed(now_ms.saturating_sub(HISTORY_KEPT_MS));
         if let Err(e) = state
             .connection

@@ -230,3 +230,40 @@ pub fn send(
         text: text.to_string(),
     }
 }
+
+/// One MCP message as an agent sends it.
+pub fn mcp(p: &Program, message: Value) -> Reply {
+    let bearer = format!("Bearer {ADMIN_TOKEN}");
+    send(
+        p.management.unwrap(),
+        "POST",
+        "/mcp",
+        &[
+            ("Authorization", &bearer),
+            ("Accept", "application/json, text/event-stream"),
+        ],
+        &message.to_string(),
+    )
+}
+
+/// The result of a tool call: its data, or the error text.
+pub fn call(p: &Program, tool: &str, arguments: Value) -> Result<Value, String> {
+    let a = mcp(
+        p,
+        json!({"jsonrpc": "2.0", "id": 7, "method": "tools/call",
+               "params": {"name": tool, "arguments": arguments}}),
+    );
+    assert_eq!(a.status, 200, "{}", a.text);
+    let answer = a.json();
+    assert_eq!(answer["id"], 7);
+    let result = &answer["result"];
+    let text = result["content"][0]["text"].as_str().unwrap().to_string();
+    if result["isError"] == true {
+        return Err(text);
+    }
+    assert_eq!(
+        serde_json::from_str::<Value>(&text).unwrap(),
+        result["structuredContent"]
+    );
+    Ok(result["structuredContent"].clone())
+}

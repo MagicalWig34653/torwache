@@ -92,7 +92,33 @@ fn tools() -> Value {
             }),
             &[],
         ),
+        tool(
+            "create_setup_link",
+            "A link for setting up one more passkey for the management page. Valid for 15 \
+             minutes, works once.",
+            json!({}),
+            &[],
+        ),
+        tool(
+            "list_passkeys",
+            "The passkeys that may sign in to the management page, with name, creation and \
+             last use.",
+            json!({}),
+            &[],
+        ),
+        tool(
+            "remove_passkey",
+            "Takes a passkey away; its sessions end with it.",
+            json!({"id": {"type": "string", "description": "Id from list_passkeys."}}),
+            &["id"],
+        ),
     ])
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PasskeyId {
+    id: String,
 }
 
 #[derive(Deserialize)]
@@ -144,6 +170,15 @@ fn call(service: &Service, actor: &Actor, tool: &str, given: Value) -> Result<Va
             let a: SetDefaults = arguments(given)?;
             service.set_defaults(&a.settings, a.dry_run, &actor.author("mcp"))
         }
+        "create_setup_link" => {
+            let Nothing {} = arguments(given)?;
+            service.create_setup_link(http::now_ms())
+        }
+        "list_passkeys" => {
+            let Nothing {} = arguments(given)?;
+            service.passkeys()
+        }
+        "remove_passkey" => service.remove_passkey(&arguments::<PasskeyId>(given)?.id),
         "list_changes" => service.changes(&arguments::<ChangesQuery>(given)?),
         _ => service.statistics(&arguments::<StatisticsQuery>(given)?, http::now_ms()),
     }

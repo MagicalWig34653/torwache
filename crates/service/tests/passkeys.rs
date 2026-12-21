@@ -1,0 +1,543 @@
+//! Signing in to the management with a passkey: a setup link, sessions and what a session may
+//! and may not do. The passkey is a software authenticator; the program is the real one.
+
+mod common;
+
+use common::authenticator::Authenticator;
+use common::program::*;
+use common::*;
+use serde_json::{Value, json};
+use service::manage::Failure;
+
+const ORIGIN: &str = "http://localhost:5173";
+const EVIL: &str = "https://evil.example.org";
+
+fn start(e: &Env) -> Program {
+    Program::start_with(e, "", &[("TORWACHE_ADMIN_ORIGIN", ORIGIN)])
+}
+
+fn request(p: &Program, method: &str, path: &str, headers: &[(&str, &str)], body: Value) -> Reply {
+    let text = if body.is_null() {
+        String::new()
+    } else {
+        body.to_string()
+    };
+    send(p.management.unwrap(), method, path, headers, &text)
+}
+
+/// `torwache_session=<value>` out of the answer that opened a session.
+fn cookie(a: &Reply) -> String {
+    let set = a
+        .header("set-cookie")
+        .unwrap_or_else(|| panic!("no cookie: {}", a.text));
+    set.split(';').next().unwrap().to_string()
+}
+
+fn with_cookie<'a>(cookie: &'a str, origin: Option<&'a str>) -> Vec<(&'a str, &'a str)> {
+    let mut headers = vec![("Cookie", cookie)];
+    headers.extend(origin.map(|o| ("Origin", o)));
+    headers
+}
+
+fn new_link(p: &Program) -> String {
+    let a = p.admin("POST", "/admin/v1/setup-links", Value::Null);
+    assert_eq!(a.status, 200, "{}", a.text);
+    a.json()["code"].as_str().unwrap().to_string()
+}
+
+fn register(p: &Program, auth: &mut Authenticator, code: &str, label: &str) -> Reply {
+    let a = request(
+        p,
+        "POST",
+        "/admin/v1/auth/register/options",
+        &[],
+        json!({"code": code}),
+    );
+    assert_eq!(a.status, 200, "{}", a.text);
+    let credential = auth.create(&a.json()["options"]);
+    request(
+        p,
+        "POST",
+        "/admin/v1/auth/register",
+        &[],
+        json!({"code": code, "label": label, "credential": credential}),
+    )
+}
+
+/// A passkey that is set up; returns the cookie of the session that setting up opened.
+fn enroll(p: &Program, auth: &mut Authenticator, label: &str) -> String {
+    let code = new_link(p);
+    let a = register(p, auth, &code, label);
+    assert_eq!(a.status, 200, "{}", a.text);
+    cookie(&a)
+}
+
+fn login(p: &Program, auth: &mut Authenticator) -> Reply {
+    let a = request(p, "POST", "/admin/v1/auth/login/options", &[], json!({}));
+    assert_eq!(a.status, 200, "{}", a.text);
+    let a = a.json();
+    let credential = auth.get(&a["options"]);
+    request(
+        p,
+        "POST",
+        "/admin/v1/auth/login",
+        &[],
+        json!({"login_id": a["login_id"], "credential": credential}),
+    )
+}
+
+fn authenticator(seed: u8) -> Authenticator {
+    Authenticator::new(seed, "localhost", ORIGIN)
+}
+
+#[test]
+fn a_setup_link_gives_a_passkey_and_a_session() {
+    let e = Env::new(CONFIG);
+    let p = start(&e);
+
+    // only the admin token makes a link
+    let a = request(&p, "POST", "/admin/v1/setup-links", &[], Value::Null);
+    assert_eq!(a.status, 401, "{}", a.text);
+    let a = p.admin("POST", "/admin/v1/setup-links", Value::Null);
+    assert_eq!(a.status, 200, "{}", a.text);
+    let link = a.json();
+    let code = link["code"].as_str().unwrap().to_string();
+    assert_eq!(link["url"], format!("{ORIGIN}/setup?code={code}"));
+    let left = link["expires"].as_u64().unwrap() as i64 - http_now() as i64;
+    assert!((14 * 60_000..=15 * 60_000).contains(&left), "{left}");
+
+    // a made-up code says no more than "not valid"
+    let a = request(
+        &p,
+        "POST",
+        "/admin/v1/auth/register/options",
+        &[],
+        json!({"code": "made-up"}),
+    );
+    assert_eq!(a.status, 400, "{}", a.text);
+    assert!(a.json()["error"].as_str().unwrap().contains("setup link"));
+
+    let a = request(
+        &p,
+        "POST",
+        "/admin/v1/auth/register/options",
+        &[],
+        json!({"code": code}),
+    );
+    assert_eq!(a.status, 200, "{}", a.text);
+    let options = a.json()["options"].clone();
+    assert_eq!(options["rp"]["id"], "localhost");
+    assert!(options["challenge"].as_str().unwrap().len() >= 32);
+    assert_eq!(options["pubKeyCredParams"][0]["alg"], -7);
+    assert_eq!(
+        options["authenticatorSelection"]["userVerification"],
+        "required"
+    );
+    assert_eq!(options["authenticatorSelection"]["residentKey"], "required");
+    assert_eq!(options["attestation"], "none");
+
+    let mut phone = authenticator(7);
+    let credential = phone.create(&options);
+    let a = request(
+        &p,
+        "POST",
+        "/admin/v1/auth/register",
+        &[],
+        json!({"code": code, "label": "Phone of the office", "credential": credential}),
+    );
+    assert_eq!(a.status, 200, "{}", a.text);
+    assert_eq!(a.json()["label"], "Phone of the office");
+    // not readable by a page, not sent from another site, only to the management
+    let set = a.header("set-cookie").unwrap();
+    for part in ["HttpOnly", "SameSite=Strict", "Path=/admin"] {
+        assert!(set.contains(part), "{set}");
+    }
+    assert!(
+        !set.contains("Secure"),
+        "an http origin cannot have it: {set}"
+    );
+    let session = cookie(&a);
+
+    // the link works once
+    let a = request(
+        &p,
+        "POST",
+        "/admin/v1/auth/register/options",
+        &[],
+        json!({"code": code}),
+    );
+    assert_eq!(a.status, 400, "{}", a.text);
+
+    // the session reads
+    let a = request(
+        &p,
+        "GET",
+        "/admin/v1/integrations",
+        &with_cookie(&session, None),
+        Value::Null,
+    );
+    assert_eq!(a.status, 200, "{}", a.text);
+    let a = request(
+        &p,
+        "GET",
+        "/admin/v1/auth/session",
+        &with_cookie(&session, None),
+        Value::Null,
+    );
+    assert_eq!(
+        a.json(),
+        json!({"kind": "session", "actor": "passkey:Phone of the office"})
+    );
+    let a = p.admin("GET", "/admin/v1/auth/session", Value::Null);
+    assert_eq!(a.json(), json!({"kind": "token", "actor": "admin token"}));
+
+    // and writes only from the own page: a form on another site carries the cookie, too
+    let change = json!({"pow": {"bits": 11}});
+    for origin in [None, Some(EVIL)] {
+        let a = request(
+            &p,
+            "PATCH",
+            "/admin/v1/defaults",
+            &with_cookie(&session, origin),
+            change.clone(),
+        );
+        assert_eq!(a.status, 403, "{origin:?}: {}", a.text);
+    }
+    let a = request(
+        &p,
+        "PATCH",
+        "/admin/v1/defaults",
+        &with_cookie(&session, Some(ORIGIN)),
+        change,
+    );
+    assert_eq!(a.status, 200, "{}", a.text);
+    let changes = p
+        .admin("GET", "/admin/v1/changes?limit=1", Value::Null)
+        .json();
+    assert_eq!(
+        changes["changes"][0]["actor"],
+        "passkey:Phone of the office"
+    );
+
+    // agents use the token; MCP takes no session
+    let a = request(
+        &p,
+        "POST",
+        "/mcp",
+        &with_cookie(&session, None),
+        json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}),
+    );
+    assert_eq!(a.status, 401, "{}", a.text);
+
+    // a wrong cookie is no session
+    let a = request(
+        &p,
+        "GET",
+        "/admin/v1/integrations",
+        &with_cookie("torwache_session=0123", None),
+        Value::Null,
+    );
+    assert_eq!(a.status, 401);
+}
+
+fn http_now() -> u64 {
+    service::http::now_ms()
+}
+
+#[test]
+fn a_login_needs_a_fresh_signature_of_a_known_passkey() {
+    let e = Env::new(CONFIG);
+    let p = start(&e);
+    let mut phone = authenticator(7);
+    let session = enroll(&p, &mut phone, "Phone");
+
+    // logging out ends the session
+    let a = request(
+        &p,
+        "POST",
+        "/admin/v1/auth/logout",
+        &with_cookie(&session, Some(ORIGIN)),
+        Value::Null,
+    );
+    assert_eq!(a.status, 204, "{}", a.text);
+    assert!(a.header("set-cookie").unwrap().contains("Max-Age=0"));
+    let a = request(
+        &p,
+        "GET",
+        "/admin/v1/integrations",
+        &with_cookie(&session, None),
+        Value::Null,
+    );
+    assert_eq!(a.status, 401);
+
+    let a = login(&p, &mut phone);
+    assert_eq!(a.status, 200, "{}", a.text);
+    let again = cookie(&a);
+    let a = request(
+        &p,
+        "GET",
+        "/admin/v1/integrations",
+        &with_cookie(&again, None),
+        Value::Null,
+    );
+    assert_eq!(a.status, 200);
+
+    // every way to fail says the same
+    let said = |a: &Reply| {
+        assert_eq!(a.status, 401, "{}", a.text);
+        a.json()["error"].as_str().unwrap().to_string()
+    };
+    let options =
+        |p: &Program| request(p, "POST", "/admin/v1/auth/login/options", &[], json!({})).json();
+
+    // the same answer twice
+    let o = options(&p);
+    let credential = phone.get(&o["options"]);
+    let body = json!({"login_id": o["login_id"], "credential": credential});
+    let a = request(&p, "POST", "/admin/v1/auth/login", &[], body.clone());
+    assert_eq!(a.status, 200, "{}", a.text);
+    let reason = said(&request(&p, "POST", "/admin/v1/auth/login", &[], body));
+
+    // a page of another site
+    let mut fake = authenticator(7);
+    fake.origin = EVIL.into();
+    fake.counter = 10;
+    assert_eq!(said(&login(&p, &mut fake)), reason);
+
+    // without the person at the device
+    let o = options(&p);
+    let credential = phone.sign(&o["options"], 0x01);
+    let a = request(
+        &p,
+        "POST",
+        "/admin/v1/auth/login",
+        &[],
+        json!({"login_id": o["login_id"], "credential": credential}),
+    );
+    assert_eq!(said(&a), reason);
+
+    // a changed signature
+    let o = options(&p);
+    let mut credential = phone.get(&o["options"]);
+    let signature = credential["response"]["signature"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let flipped = if signature.ends_with('A') { 'B' } else { 'A' };
+    credential["response"]["signature"] =
+        format!("{}{flipped}", &signature[..signature.len() - 1]).into();
+    let a = request(
+        &p,
+        "POST",
+        "/admin/v1/auth/login",
+        &[],
+        json!({"login_id": o["login_id"], "credential": credential}),
+    );
+    assert_eq!(said(&a), reason);
+
+    // a passkey that was never set up
+    assert_eq!(said(&login(&p, &mut authenticator(9))), reason);
+
+    // a login that was never started
+    let o = options(&p);
+    let credential = phone.get(&o["options"]);
+    let a = request(
+        &p,
+        "POST",
+        "/admin/v1/auth/login",
+        &[],
+        json!({"login_id": "0123", "credential": credential}),
+    );
+    assert_eq!(said(&a), reason);
+
+    // a copy of the passkey: its counter goes back
+    let mut copy = authenticator(7);
+    copy.counter = 0;
+    assert_eq!(said(&login(&p, &mut copy)), reason);
+    // the real one goes on
+    phone.counter += 5;
+    assert_eq!(login(&p, &mut phone).status, 200);
+}
+
+#[test]
+fn passkeys_are_listed_and_taken_away_with_their_sessions() {
+    let e = Env::new(CONFIG);
+    let p = start(&e);
+    let mut phone = authenticator(7);
+    let mut laptop = authenticator(8);
+    let phone_session = enroll(&p, &mut phone, "Phone");
+    let laptop_session = enroll(&p, &mut laptop, "Laptop");
+
+    let a = request(
+        &p,
+        "GET",
+        "/admin/v1/passkeys",
+        &with_cookie(&phone_session, None),
+        Value::Null,
+    );
+    assert_eq!(a.status, 200, "{}", a.text);
+    let list = a.json();
+    let labels: Vec<&str> = list["passkeys"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|k| k["label"].as_str().unwrap())
+        .collect();
+    assert_eq!(labels, ["Phone", "Laptop"]);
+    let laptop_id = list["passkeys"][1]["id"].as_str().unwrap().to_string();
+    assert!(list["passkeys"][0]["created"].as_u64().unwrap() > 1_700_000_000_000);
+    // never the key itself
+    assert!(!a.text.contains("public"), "{}", a.text);
+
+    // an agent reads the same list and makes the same links
+    assert_eq!(call(&p, "list_passkeys", json!({})).unwrap(), list);
+    let link = call(&p, "create_setup_link", json!({})).unwrap();
+    assert!(link["url"].as_str().unwrap().starts_with(ORIGIN));
+
+    let path = format!("/admin/v1/passkeys/{laptop_id}");
+    let a = request(
+        &p,
+        "DELETE",
+        &path,
+        &with_cookie(&phone_session, Some(ORIGIN)),
+        Value::Null,
+    );
+    assert_eq!(a.status, 200, "{}", a.text);
+    assert_eq!(p.admin("DELETE", &path, Value::Null).status, 404);
+    let a = request(
+        &p,
+        "GET",
+        "/admin/v1/integrations",
+        &with_cookie(&laptop_session, None),
+        Value::Null,
+    );
+    assert_eq!(a.status, 401, "its sessions end with it");
+    assert_eq!(login(&p, &mut laptop).status, 401);
+    let a = request(
+        &p,
+        "GET",
+        "/admin/v1/integrations",
+        &with_cookie(&phone_session, None),
+        Value::Null,
+    );
+    assert_eq!(a.status, 200);
+
+    // the second link does not set up the same device twice
+    let code = link["code"].as_str().unwrap().to_string();
+    let a = request(
+        &p,
+        "POST",
+        "/admin/v1/auth/register/options",
+        &[],
+        json!({"code": code}),
+    );
+    let options = a.json()["options"].clone();
+    let excluded = options["excludeCredentials"].as_array().unwrap();
+    assert_eq!(excluded.len(), 1, "{options}");
+    let ids = call(&p, "list_passkeys", json!({})).unwrap();
+    assert_eq!(ids["passkeys"].as_array().unwrap().len(), 1);
+    let id = ids["passkeys"][0]["id"].as_str().unwrap().to_string();
+    assert_eq!(excluded[0]["id"], id.as_str());
+    call(&p, "remove_passkey", json!({"id": id})).unwrap();
+    assert!(call(&p, "remove_passkey", json!({"id": id})).is_err());
+}
+
+#[test]
+fn a_session_outlives_a_restart_but_not_its_time() {
+    let e = Env::new(CONFIG);
+    let p = start(&e);
+    let mut phone = authenticator(7);
+    let session = enroll(&p, &mut phone, "Phone");
+    p.stop();
+    let p = start(&e);
+    let a = request(
+        &p,
+        "GET",
+        "/admin/v1/integrations",
+        &with_cookie(&session, None),
+        Value::Null,
+    );
+    assert_eq!(a.status, 200, "{}", a.text);
+    drop(p);
+
+    // with a clock of our own: eight hours without use, seven days at most, 15 minutes for a link
+    const HOUR: u64 = 3_600_000;
+    let service = e.service().with_admin_origin(ORIGIN).unwrap();
+    let token = |label: &str, auth: &mut Authenticator, now: u64| {
+        let link = service.create_setup_link(now).unwrap();
+        let code = link["code"].as_str().unwrap();
+        let options = service.registration_options(code, now).unwrap();
+        let credential = auth.create(&options["options"]);
+        service
+            .register(code, label, &credential, now)
+            .unwrap()
+            .token
+    };
+    let mut laptop = authenticator(8);
+    let t = T + 10 * 24 * HOUR;
+    let first = token("Laptop", &mut laptop, t);
+    assert!(service.session(&first, t + 7 * HOUR).unwrap().is_some());
+    // used within the eight hours, so it goes on
+    assert!(service.session(&first, t + 14 * HOUR).unwrap().is_some());
+    assert!(service.session(&first, t + 23 * HOUR).unwrap().is_none());
+    let second = token("Laptop 2", &mut authenticator(9), t);
+    // in daily use, every seven hours, it is still good on the last day
+    for visit in 1..24 {
+        assert!(
+            service
+                .session(&second, t + visit * 7 * HOUR)
+                .unwrap()
+                .is_some()
+        );
+    }
+    assert!(
+        service
+            .session(&second, t + 7 * 24 * HOUR + 1)
+            .unwrap()
+            .is_none()
+    );
+
+    let link = service.create_setup_link(t).unwrap();
+    let code = link["code"].as_str().unwrap();
+    assert!(
+        service
+            .registration_options(code, t + 15 * 60_000 + 1)
+            .is_err()
+    );
+    assert!(matches!(
+        service.registration_options("nonsense", t),
+        Err(Failure::Invalid(_))
+    ));
+}
+
+#[test]
+fn passkeys_are_off_without_an_origin() {
+    let e = Env::new(CONFIG);
+    let p = Program::start(&e, "");
+    let a = p.admin("POST", "/admin/v1/setup-links", Value::Null);
+    assert_eq!(a.status, 400, "{}", a.text);
+    assert!(
+        a.json()["error"]
+            .as_str()
+            .unwrap()
+            .contains("TORWACHE_ADMIN_ORIGIN")
+    );
+    let a = request(&p, "POST", "/admin/v1/auth/login/options", &[], json!({}));
+    assert_eq!(a.status, 404, "{}", a.text);
+}
+
+#[test]
+fn the_origin_must_be_a_secure_page_or_localhost() {
+    let e = Env::new(CONFIG);
+    for (origin, fine) in [
+        ("https://torwache.example.org", true),
+        ("https://torwache.example.org:8443", true),
+        ("http://localhost:5173", true),
+        ("http://torwache.example.org", false),
+        ("https://torwache.example.org/path", false),
+        ("torwache.example.org", false),
+    ] {
+        let result = e.service().with_admin_origin(origin);
+        assert_eq!(result.is_ok(), fine, "{origin}");
+    }
+}

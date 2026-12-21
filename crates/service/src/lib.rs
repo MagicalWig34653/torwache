@@ -2,11 +2,13 @@
 //! around the core (`verification::Guard`). The caller supplies the clock.
 
 pub mod admin;
+pub mod auth;
 pub mod db;
 pub mod http;
 pub mod ip_lists;
 pub mod manage;
 mod mcp;
+pub mod passkey;
 
 use std::collections::BTreeMap;
 use std::io;
@@ -158,6 +160,9 @@ pub struct Service {
     /// Held while settings change, so that changes happen one after the other.
     problems: Mutex<Problems>,
     lists_dir: PathBuf,
+    /// The page of the management; `None`: no passkeys.
+    origin: Option<passkey::Origin>,
+    ceremonies: Mutex<auth::Ceremonies>,
 }
 
 impl Deref for Service {
@@ -197,6 +202,8 @@ impl Service {
             db,
             problems: Mutex::new(problems),
             lists_dir: paths.lists,
+            origin: None,
+            ceremonies: Mutex::default(),
         })
     }
 

@@ -193,43 +193,6 @@ fn an_operator_manages_integrations_and_statistics_and_both_survive_a_restart() 
     assert_eq!(a.status, 404, "{}", a.text);
 }
 
-/// One MCP message as an agent sends it.
-fn mcp(p: &Program, message: Value) -> Reply {
-    let bearer = format!("Bearer {ADMIN_TOKEN}");
-    send(
-        p.management.unwrap(),
-        "POST",
-        "/mcp",
-        &[
-            ("Authorization", &bearer),
-            ("Accept", "application/json, text/event-stream"),
-        ],
-        &message.to_string(),
-    )
-}
-
-/// The result of a tool call: its data, or the error text.
-fn call(p: &Program, tool: &str, arguments: Value) -> Result<Value, String> {
-    let a = mcp(
-        p,
-        json!({"jsonrpc": "2.0", "id": 7, "method": "tools/call",
-               "params": {"name": tool, "arguments": arguments}}),
-    );
-    assert_eq!(a.status, 200, "{}", a.text);
-    let answer = a.json();
-    assert_eq!(answer["id"], 7);
-    let result = &answer["result"];
-    let text = result["content"][0]["text"].as_str().unwrap().to_string();
-    if result["isError"] == true {
-        return Err(text);
-    }
-    assert_eq!(
-        serde_json::from_str::<Value>(&text).unwrap(),
-        result["structuredContent"]
-    );
-    Ok(result["structuredContent"].clone())
-}
-
 #[test]
 fn an_agent_does_the_same_over_mcp() {
     let e = env();
@@ -267,7 +230,10 @@ fn an_agent_does_the_same_over_mcp() {
             "remove_integration",
             "set_defaults",
             "get_statistics",
-            "list_changes"
+            "list_changes",
+            "create_setup_link",
+            "list_passkeys",
+            "remove_passkey"
         ]
     );
     for tool in tools {

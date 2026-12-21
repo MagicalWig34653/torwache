@@ -19,6 +19,8 @@ pub enum Failure {
     NotFound(String),
     /// The request is wrong; nothing was changed.
     Invalid(String),
+    /// Not let in; says no more than that.
+    Denied(String),
     /// The database failed.
     Storage(String),
 }
@@ -26,7 +28,10 @@ pub enum Failure {
 impl Failure {
     pub fn message(&self) -> &str {
         match self {
-            Failure::NotFound(m) | Failure::Invalid(m) | Failure::Storage(m) => m,
+            Failure::NotFound(m)
+            | Failure::Invalid(m)
+            | Failure::Denied(m)
+            | Failure::Storage(m) => m,
         }
     }
 }

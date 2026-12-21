@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Extension, Path as UrlPath, Query, Request, State};
-use axum::http::{StatusCode, header};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::middleware::{Next, from_fn_with_state, map_response};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
@@ -14,7 +14,9 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+use crate::auth::Opened;
 use crate::db::Author;
+use crate::db::access::SESSION_MAX_MS;
 use crate::manage::{ChangesQuery, Failure, StatisticsQuery};
 use crate::{Service, http, mcp, system_error};
 
@@ -46,8 +48,20 @@ pub fn read_token(path: &Path) -> Result<Option<TokenDigest>, String> {
     Ok(Some(Sha256::digest(token).into()))
 }
 
+/// What the gate in front of the management needs.
+#[derive(Clone)]
+struct Gate {
+    service: Arc<Service>,
+    token: TokenDigest,
+}
+
 pub fn router(service: Arc<Service>, token: TokenDigest) -> Router {
-    Router::new()
+    let gate = Gate {
+        service: service.clone(),
+        token,
+    };
+    // only for the admin token or a session; MCP only for the token
+    let guarded = Router::new()
         .route("/admin/v1/integrations", get(overview))
         .route(
             "/admin/v1/integrations/{name}",
@@ -58,45 +72,117 @@ pub fn router(service: Arc<Service>, token: TokenDigest) -> Router {
         .route("/admin/v1/defaults", patch(set_defaults))
         .route("/admin/v1/stats", get(statistics))
         .route("/admin/v1/changes", get(changes))
+        .route("/admin/v1/setup-links", post(setup_link))
+        .route("/admin/v1/passkeys", get(passkeys))
+        .route(
+            "/admin/v1/passkeys/{id}",
+            axum::routing::delete(remove_passkey),
+        )
+        .route("/admin/v1/auth/session", get(whoami))
+        .route("/admin/v1/auth/logout", post(logout))
         .route("/mcp", post(mcp::handle))
+        .layer(from_fn_with_state(gate, authorize));
+    // the steps of signing in, before there is a session
+    let open = Router::new()
+        .route("/admin/v1/auth/register/options", post(register_options))
+        .route("/admin/v1/auth/register", post(register))
+        .route("/admin/v1/auth/login/options", post(login_options))
+        .route("/admin/v1/auth/login", post(login));
+    guarded
+        .merge(open)
         .layer(DefaultBodyLimit::max(MAX_REQUEST))
-        .layer(from_fn_with_state(token, authorize))
         .layer(map_response(http::no_store))
         .with_state(service)
 }
 
+const COOKIE: &str = "torwache_session";
+
+fn unauthorized() -> Response {
+    (
+        StatusCode::UNAUTHORIZED,
+        [(header::WWW_AUTHENTICATE, "Bearer")],
+        Json(json!({"error": "not signed in: the admin token or a session is missing or wrong"})),
+    )
+        .into_response()
+}
+
+/// The session token of the `Cookie` header.
+fn session_token(headers: &HeaderMap) -> Option<String> {
+    let cookies = headers.get(header::COOKIE)?.to_str().ok()?;
+    cookies.split(';').find_map(|part| {
+        let (name, value) = part.trim().split_once('=')?;
+        (name == COOKIE).then(|| value.to_string())
+    })
+}
+
+/// Who is let in: the holder of the admin token, or a signed-in person (not for MCP).
 /// Digests are compared, so that the time of the comparison says nothing about the token.
-async fn authorize(
-    State(expected): State<TokenDigest>,
-    mut request: Request,
-    next: Next,
-) -> Response {
-    let given = request
-        .headers()
-        .get(header::AUTHORIZATION)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.strip_prefix("Bearer "))
-        .map(|token| TokenDigest::from(Sha256::digest(token.as_bytes())));
-    if given != Some(expected) {
-        return (
-            StatusCode::UNAUTHORIZED,
-            [(header::WWW_AUTHENTICATE, "Bearer")],
-            Json(json!({"error": "the admin token is missing or wrong"})),
-        )
-            .into_response();
-    }
-    request.extensions_mut().insert(Actor("admin token".into()));
+async fn authorize(State(gate): State<Gate>, mut request: Request, next: Next) -> Response {
+    let headers = request.headers();
+    let actor = if let Some(value) = headers.get(header::AUTHORIZATION) {
+        let given = value
+            .to_str()
+            .ok()
+            .and_then(|value| value.strip_prefix("Bearer "))
+            .map(|token| TokenDigest::from(Sha256::digest(token.as_bytes())));
+        (given == Some(gate.token)).then(|| Actor {
+            name: "admin token".into(),
+            kind: "token",
+            session: None,
+        })
+    } else if request.uri().path() != "/mcp"
+        && let Some(token) = session_token(headers)
+    {
+        let service = gate.service.clone();
+        let asked = token.clone();
+        let owner = tokio::task::spawn_blocking(move || service.session(&asked, http::now_ms()))
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .flatten();
+        if owner.is_some() && !request.method().is_safe() {
+            // the cookie goes along with a form on any other site: only the own page may write
+            let page = gate.service.admin_origin().map(|o| o.origin.as_str());
+            let from = request
+                .headers()
+                .get(header::ORIGIN)
+                .and_then(|o| o.to_str().ok());
+            if page.is_none() || from != page {
+                return (
+                    StatusCode::FORBIDDEN,
+                    Json(json!({"error": "changes are only accepted from the management page"})),
+                )
+                    .into_response();
+            }
+        }
+        owner.map(|owner| Actor {
+            name: format!("passkey:{}", owner.label),
+            kind: "session",
+            session: Some(token),
+        })
+    } else {
+        None
+    };
+    let Some(actor) = actor else {
+        return unauthorized();
+    };
+    request.extensions_mut().insert(actor);
     next.run(request).await
 }
 
 /// Who a request comes from, once it is let in.
 #[derive(Clone)]
-pub(crate) struct Actor(pub String);
+pub(crate) struct Actor {
+    pub name: String,
+    /// `token` or `session`.
+    kind: &'static str,
+    session: Option<String>,
+}
 
 impl Actor {
     pub(crate) fn author(&self, via: &'static str) -> Author {
         Author {
-            actor: self.0.clone(),
+            actor: self.name.clone(),
             via,
         }
     }
@@ -118,6 +204,7 @@ fn respond(result: Result<Value, Failure>) -> Response {
         Err(failure) => {
             let status = match failure {
                 Failure::NotFound(_) => StatusCode::NOT_FOUND,
+                Failure::Denied(_) => StatusCode::UNAUTHORIZED,
                 Failure::Invalid(_) => StatusCode::BAD_REQUEST,
                 Failure::Storage(_) => StatusCode::INTERNAL_SERVER_ERROR,
             };
@@ -206,4 +293,151 @@ async fn changes(
     Query(query): Query<ChangesQuery>,
 ) -> Response {
     respond(run(service, move |s| s.changes(&query)).await)
+}
+
+async fn setup_link(State(service): State<Arc<Service>>) -> Response {
+    respond(run(service, |s| s.create_setup_link(http::now_ms())).await)
+}
+
+async fn passkeys(State(service): State<Arc<Service>>) -> Response {
+    respond(run(service, |s| s.passkeys()).await)
+}
+
+async fn remove_passkey(
+    State(service): State<Arc<Service>>,
+    UrlPath(id): UrlPath<String>,
+) -> Response {
+    respond(run(service, move |s| s.remove_passkey(&id)).await)
+}
+
+async fn whoami(Extension(actor): Extension<Actor>) -> Response {
+    Json(json!({"kind": actor.kind, "actor": actor.name})).into_response()
+}
+
+fn cookie_header(service: &Service, value: &str, max_age_s: u64) -> String {
+    let secure = service.admin_origin().is_some_and(|o| o.secure());
+    format!(
+        "{COOKIE}={value}; HttpOnly; SameSite=Strict; Path=/admin; Max-Age={max_age_s}{}",
+        if secure { "; Secure" } else { "" }
+    )
+}
+
+async fn logout(
+    State(service): State<Arc<Service>>,
+    Extension(actor): Extension<Actor>,
+) -> Response {
+    if let Some(token) = actor.session {
+        let _ = run(service.clone(), move |s| {
+            s.end_session(&token).map(|()| Value::Null)
+        })
+        .await;
+    }
+    (
+        StatusCode::NO_CONTENT,
+        [(header::SET_COOKIE, cookie_header(&service, "", 0))],
+    )
+        .into_response()
+}
+
+/// The answer to a registration or login: the session as a cookie.
+async fn opened(service: Arc<Service>, result: Result<Opened, Failure>) -> Response {
+    match result {
+        Ok(opened) => {
+            let max_age = SESSION_MAX_MS / 1000;
+            let cookie = cookie_header(&service, &opened.token, max_age);
+            (
+                [(header::SET_COOKIE, cookie)],
+                Json(json!({"label": opened.label, "expires": opened.expires_ms})),
+            )
+                .into_response()
+        }
+        Err(failure) => respond(Err(failure)),
+    }
+}
+
+/// Without `TORWACHE_ADMIN_ORIGIN` the steps of signing in do not exist.
+fn passkeys_on(service: &Service) -> Result<(), Response> {
+    match service.admin_origin() {
+        Some(_) => Ok(()),
+        None => Err(StatusCode::NOT_FOUND.into_response()),
+    }
+}
+
+fn body_of<T: serde::de::DeserializeOwned>(body: &[u8]) -> Result<T, Failure> {
+    serde_json::from_slice(body).map_err(|e| Failure::Invalid(format!("the request: {e}")))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RegisterOptions {
+    code: String,
+    label: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Register {
+    code: String,
+    label: Option<String>,
+    credential: Value,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Login {
+    login_id: String,
+    credential: Value,
+}
+
+async fn register_options(State(service): State<Arc<Service>>, body: Bytes) -> Response {
+    if let Err(off) = passkeys_on(&service) {
+        return off;
+    }
+    respond(
+        run(service, move |s| {
+            let a: RegisterOptions = body_of(&body)?;
+            s.registration_options_for(&a.code, a.label.as_deref(), http::now_ms())
+        })
+        .await,
+    )
+}
+
+async fn register(State(service): State<Arc<Service>>, body: Bytes) -> Response {
+    if let Err(off) = passkeys_on(&service) {
+        return off;
+    }
+    let worker = service.clone();
+    let result = tokio::task::spawn_blocking(move || {
+        let a: Register = body_of(&body)?;
+        worker.register(
+            &a.code,
+            a.label.as_deref().unwrap_or_default(),
+            &a.credential,
+            http::now_ms(),
+        )
+    })
+    .await
+    .unwrap_or_else(|_| Err(Failure::Storage("the operation broke off".into())));
+    opened(service, result).await
+}
+
+async fn login_options(State(service): State<Arc<Service>>) -> Response {
+    if let Err(off) = passkeys_on(&service) {
+        return off;
+    }
+    respond(run(service, |s| s.login_options(http::now_ms())).await)
+}
+
+async fn login(State(service): State<Arc<Service>>, body: Bytes) -> Response {
+    if let Err(off) = passkeys_on(&service) {
+        return off;
+    }
+    let worker = service.clone();
+    let result = tokio::task::spawn_blocking(move || {
+        let a: Login = body_of(&body)?;
+        worker.login(&a.login_id, &a.credential, http::now_ms())
+    })
+    .await
+    .unwrap_or_else(|_| Err(Failure::Storage("the operation broke off".into())));
+    opened(service, result).await
 }

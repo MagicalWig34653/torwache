@@ -182,3 +182,22 @@ Grund: Server können per Fast-Forward aktualisieren. Die Startdatei wird nur ei
 ## 2026-12-21: Swarm-Test in der CI, Browser-Durchlauf gegen das Image nur als Einzelnachweis
 Entscheidung: `tests/swarm.sh` läuft im Container-Job auf amd64 und arm64 (native Runner), nicht mehr nur von Hand. Der Durchlauf mit echten Browsern gegen das Image (Beispielseite, Ausfall, Neustart) wird bei Bedarf auf einem Wegwerf-Branch gestartet und nicht gemergt; die Browser-Tests gegen das lokal gebaute Programm bleiben der Dauerlauf.
 Grund: Der Swarm-Stack ist ein eigener Weg ins Produktivsystem (Entscheidung vom 20.12.) und gehört wie der Compose-Stack zu jedem Lauf. Ein Browser-Durchlauf je Merge kostet CI-Zeit und prüft nichts, was die Dauertests nicht schon abdecken; das Image selbst prüft der Container-Job.
+
+## 2026-12-21: Vorarbeit zur Verwaltungs-PWA (Branch `torwache/prework-verwaltung`, kein Merge vor Linos Ja zum Konzept)
+Bestand in main vor dieser Arbeit: Statistik mit Verlauf im Kern, Datenbank, Übernahme der Konfigurationsdatei, Verwaltung über API und MCP mit Admin-Token. Neu und konzeptunabhängig: die folgenden vier Einträge. Die Oberfläche selbst bleibt dem Konzept vorbehalten.
+
+## 2026-12-21: Feste Kennungen mit deutschem Text im Kern
+Entscheidung: `verification::NAMES` hält zu jedem gezählten Namen Kennung, Art (`step`, `passed`, `rejected`, `signal`) und deutschen Text (`text_de`); `Guard::statistics` liefert `names` für alle vorkommenden Namen mit. Ein Test liest `guard.rs` und scheitert an jedem gezählten Namen ohne Eintrag.
+Grund: Wer Zahlen zeigt (PWA, Newsletter-System, Angriffs-Einblick), soll keine Kennung übersetzen müssen und keine zweite Liste führen; Kennungen bleiben für API und MCP englisch, der Text ist Nutzertext.
+
+## 2026-12-21: Änderungsverlauf in der Datenbank
+Entscheidung: Jede gespeicherte Änderung (auch die Übernahme der Datei) schreibt in derselben Transaktion eine Zeile (`changes`: Zeit, Wer, Weg `api`/`mcp`/`import`, Abschnitt, vorher, nachher). `GET /admin/v1/changes` und `list_changes` zeigen sie neueste zuerst mit den geänderten Feldern von → nach (`null` heißt geerbt). 396 Tage, wie die Tageswerte. Datenbank-Layout 2 (Umstieg aus 1 beim Start). Kein „Rückgängig“ in dieser Stufe.
+Grund: Die PWA braucht „wer hat was geändert“; ohne zweite Quelle für API und MCP. Vorher und nachher stehen so da, wie sie geschrieben wurden (nur Pfade von Dateien, nie Secrets).
+
+## 2026-12-21: Passkey-Anmeldung, Sitzungen und Einrichtungslink
+Entscheidung: `TORWACHE_ADMIN_ORIGIN` (https, für Versuche `http://localhost`) schaltet die Anmeldung ein; Relying-Party-ID ist dessen Host. Nur ES256, Nutzerprüfung verlangt, Attestation `none`, auffindbare Passkeys; Prüfung mit `p256` und `ciborium` im Dienst, kein fertiges WebAuthn-Paket (zieht OpenSSL, das Image ist musl). Den ersten Einrichtungslink erzeugt der Besitzer des Admin-Tokens (API oder MCP), 15 Minuten, einmal; weitere Geräte genauso. Sitzung: Cookie `HttpOnly`, `SameSite=Strict`, `Path=/admin`, bei https `Secure`; in der Datenbank nur als Digest; 8 Stunden Leerlauf, 7 Tage höchstens. Schreibende Anfragen mit Sitzung brauchen `Origin` gleich der Verwaltungsseite. MCP bleibt beim Token (Entscheidung vom 20.12.: MCP ohne Sitzungen). Jede Anmeldung scheitert mit derselben Meldung; Zähler eines Passkeys muss wachsen (außer er meldet immer 0). Datenbank-Layout 3.
+Grund: KONZEPT.md Abschnitt 15 (Anmeldung per Passkey); das Token bleibt der Weg für Agenten und für den Anfang. Ein Passkey-Zähler schützt vor kopierten Passkeys, `Origin` vor Formularen fremder Seiten, die das Cookie mitschicken.
+
+## 2026-12-21: Eine Quelle für alle Wege der Verwaltung
+Entscheidung: Einrichtungslinks, Passkeys anzeigen und entfernen, Verlauf und Statistik gibt es je einmal in `manage.rs`/`auth.rs`; API (Token oder Sitzung) und MCP (Token) rufen dieselben Funktionen, der Verlauf nennt den Weg und, bei Sitzungen, den Passkey (`passkey:<Name>`).
+Grund: Linos Regel „jede Funktion einmal in der Oberfläche und per MCP“; keine zweite Rechnung.
