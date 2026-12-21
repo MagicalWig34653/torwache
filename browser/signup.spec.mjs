@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { test, expect } from "@playwright/test";
+import { chromium, test, expect } from "@playwright/test";
 import { fixture } from "./fixture.mjs";
 import { report } from "./local-report.mjs";
 
@@ -20,10 +20,12 @@ async function signup(browser, session, host, profile, name) {
     const start = performance.now();
     await page.goto(host.url + "/newsletter");
     const {bits, min_age_ms} = await (await challenge).json();
-    expect(bits).toBe(profile === "standard" ? 16 : 19);
+    // The disguised browser hides the automation signal and keeps the base difficulty.
+    expect(await page.evaluate(() => navigator.webdriver)).toBe(name !== "stealth");
+    expect(bits).toBe(profile === "standard" ? 16 : name === "stealth" ? 17 : 19);
     expect(min_age_ms).toBe(1500);
     const email = page.getByLabel("Ihre E-Mail-Adresse");
-    if (name === "typing") await email.pressSequentially("alex@example.org", {delay:85});
+    if (name !== "browser") await email.pressSequentially("alex@example.org", {delay:85});
     else await email.fill("alex@example.org");
     await page.waitForFunction(() => document.querySelector('[name="cf-turnstile-response"]')?.value,
       null, {timeout:65000});
@@ -48,21 +50,25 @@ test("release signup and local policy report", async ({browser, browserName, req
   const dir = test.info().project.outputDir;
   mkdirSync(dir, {recursive:true});
   const data = resolve(dir, "samples.json");
-  execFileSync("cargo", ["test", "--release", "--locked", "-p", "service", "--test", "policy_report"], {
-    stdio:"inherit", env:{...process.env, TORWACHE_TEST_REPORT:data},
+  const botData = resolve(dir, "bots.json");
+  execFileSync("cargo", ["test", "--release", "--locked", "-p", "service", "--test", "policy_report", "--test", "bot_classes"], {
+    stdio:"inherit", env:{...process.env, TORWACHE_TEST_REPORT:data, TORWACHE_BOT_REPORT:botData},
   });
   const results = JSON.parse(readFileSync(data, "utf8"));
+  results.bots = JSON.parse(readFileSync(botData, "utf8"));
   results.form = {missing:0, confirmed:0};
-  const session = await browser.newBrowserCDPSession();
+  const disguised = await chromium.launch({args:["--disable-blink-features=AutomationControlled"]});
+  const plain = [browser, await browser.newBrowserCDPSession()];
+  const stealth = [disguised, await disguised.newBrowserCDPSession()];
   for (const profile of ["standard", "strict"]) {
     const host = await fixture(profile);
     try {
-      const cases = ["browser", "typing"].map(name => ({name, outcome:"accepted", cpuMs:[], readyMs:[]}));
+      const cases = ["browser", "typing", "stealth"].map(name => ({name, outcome:"accepted", cpuMs:[], readyMs:[]}));
       for (let round = 0; round < 3; round++) {
         expect((await request.post(host.url + "/signup")).status()).toBe(412);
         results.form.missing++;
         for (const row of cases) {
-          const sample = await signup(browser, session, host, profile, row.name);
+          const sample = await signup(...(row.name === "stealth" ? stealth : plain), host, profile, row.name);
           results.form.confirmed++;
           row.bits = sample.bits;
           row.cpuMs.push(sample.cpuMs);
@@ -74,6 +80,7 @@ test("release signup and local policy report", async ({browser, browserName, req
       await host.close();
     }
   }
+  await disguised.close();
   writeFileSync(data, JSON.stringify(results, null, 2) + "\n");
   const file = resolve(dir, "report.html");
   writeFileSync(file, report(results));
@@ -82,7 +89,8 @@ test("release signup and local policy report", async ({browser, browserName, req
     await page.setViewportSize({width,height:844});
     await page.emulateMedia({colorScheme});
     await page.goto(pathToFileURL(file).href);
-    await expect(page.locator("tbody tr:not(.group)")).toHaveCount(13);
+    await expect(page.locator("#bots tbody tr")).toHaveCount(14);
+    await expect(page.locator("tbody tr:not(.group)")).toHaveCount(28);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await page.screenshot({path:resolve(dir, `report-${width}-${colorScheme}.png`), fullPage:true});
   }

@@ -4,14 +4,14 @@
       "name": "browser",
       "outcome": "accepted",
       "cpuMs": [
-        303,
-        112,
-        529
+        120,
+        868,
+        150
       ],
       "readyMs": [
-        1574,
-        1572,
-        1573
+        1573,
+        1577,
+        1578
       ],
       "bits": 16
     },
@@ -19,23 +19,38 @@
       "name": "typing",
       "outcome": "accepted",
       "cpuMs": [
-        511,
-        171,
-        129
+        408,
+        441,
+        215
       ],
       "readyMs": [
-        1571,
-        1572,
-        1572
+        1573,
+        1600,
+        1595
+      ],
+      "bits": 16
+    },
+    {
+      "name": "stealth",
+      "outcome": "accepted",
+      "cpuMs": [
+        305,
+        786,
+        596
+      ],
+      "readyMs": [
+        1573,
+        1575,
+        1574
       ],
       "bits": 16
     },
     {
       "bits": 0,
       "cpuMs": [
-        0.004916,
-        0.00225,
-        0.00175
+        0.005583,
+        0.005125,
+        0.013292
       ],
       "name": "action",
       "outcome": "wrong_action"
@@ -43,9 +58,9 @@
     {
       "bits": 0,
       "cpuMs": [
-        0.09175,
-        0.038583,
-        0.047333
+        0.187875,
+        0.111333,
+        0.214959
       ],
       "name": "control",
       "outcome": "accepted"
@@ -53,9 +68,9 @@
     {
       "bits": 16,
       "cpuMs": [
-        0.002625,
-        0.001833,
-        0.002208
+        0.004,
+        0.003,
+        0.003292
       ],
       "name": "datacenter",
       "outcome": "count"
@@ -63,9 +78,9 @@
     {
       "bits": 0,
       "cpuMs": [
-        0.009667,
-        0.006291,
-        0.012209
+        0.017458,
+        0.024375,
+        0.03375
       ],
       "name": "duplicate",
       "outcome": "used"
@@ -73,9 +88,9 @@
     {
       "bits": 0,
       "cpuMs": [
-        0.003041,
-        0.0015,
-        0.002541
+        0.002958,
+        0.004125,
+        0.002916
       ],
       "name": "early",
       "outcome": "too_early"
@@ -83,9 +98,9 @@
     {
       "bits": 0,
       "cpuMs": [
-        0.001375,
-        0.000667,
-        0.000666
+        0.001917,
+        0.002292,
+        0.002708
       ],
       "name": "missing",
       "outcome": "bad_signature"
@@ -94,8 +109,8 @@
       "bits": 0,
       "cpuMs": [
         0.000375,
-        0.000292,
-        0.000291
+        0.000375,
+        0.000334
       ],
       "name": "rate_limit",
       "outcome": "rate_limited"
@@ -103,9 +118,9 @@
     {
       "bits": 18,
       "cpuMs": [
+        0.002917,
         0.001667,
-        0.001667,
-        0.001709
+        0.001667
       ],
       "name": "rate_raise",
       "outcome": "raise"
@@ -113,9 +128,9 @@
     {
       "bits": 0,
       "cpuMs": [
-        0.0015,
-        0.001209,
-        0.001042
+        0.001458,
+        0.001375,
+        0.001375
       ],
       "name": "site",
       "outcome": "bad_secret"
@@ -123,9 +138,9 @@
     {
       "bits": 16,
       "cpuMs": [
-        0.00225,
-        0.001792,
-        0.001875
+        0.003792,
+        0.001875,
+        0.001834
       ],
       "name": "spamhaus_drop",
       "outcome": "count"
@@ -133,9 +148,9 @@
     {
       "bits": 16,
       "cpuMs": [
+        0.003,
         0.002375,
-        0.001917,
-        0.002417
+        0.002875
       ],
       "name": "tor",
       "outcome": "count"
@@ -146,14 +161,14 @@
       "name": "browser",
       "outcome": "accepted",
       "cpuMs": [
-        6359,
-        1616,
-        1236
+        495,
+        129,
+        1422
       ],
       "readyMs": [
-        5673,
-        1572,
-        1572
+        1573,
+        1575,
+        1591
       ],
       "bits": 19
     },
@@ -161,23 +176,38 @@
       "name": "typing",
       "outcome": "accepted",
       "cpuMs": [
-        2272,
-        2338,
-        1496
+        1041,
+        1049,
+        782
       ],
       "readyMs": [
-        1906,
-        1955,
-        1574
+        1589,
+        1573,
+        1573
       ],
       "bits": 19
     },
     {
+      "name": "stealth",
+      "outcome": "accepted",
+      "cpuMs": [
+        1770,
+        482,
+        322
+      ],
+      "readyMs": [
+        1578,
+        1574,
+        1572
+      ],
+      "bits": 17
+    },
+    {
       "bits": 0,
       "cpuMs": [
-        0.002833,
-        0.00175,
-        0.005208
+        0.004334,
+        0.005875,
+        0.0035
       ],
       "name": "action",
       "outcome": "wrong_action"
@@ -185,9 +215,9 @@
     {
       "bits": 0,
       "cpuMs": [
-        0.0725,
-        0.0335,
-        0.142625
+        0.222542,
+        0.159708,
+        0.220667
       ],
       "name": "control",
       "outcome": "accepted"
@@ -195,9 +225,9 @@
     {
       "bits": 19,
       "cpuMs": [
-        0.002625,
-        0.001875,
-        0.0025
+        0.00325,
+        0.003333,
+        0.003042
       ],
       "name": "datacenter",
       "outcome": "raise"
@@ -205,9 +235,9 @@
     {
       "bits": 0,
       "cpuMs": [
-        0.006625,
-        0.005833,
-        0.009708
+        0.019208,
+        0.010875,
+        0.029
       ],
       "name": "duplicate",
       "outcome": "used"
@@ -215,9 +245,9 @@
     {
       "bits": 0,
       "cpuMs": [
-        0.001666,
-        0.001416,
-        0.001875
+        0.002667,
+        0.001958,
+        0.003208
       ],
       "name": "early",
       "outcome": "too_early"
@@ -225,9 +255,9 @@
     {
       "bits": 0,
       "cpuMs": [
-        0.000792,
-        0.000625,
-        0.002084
+        0.001834,
+        0.002458,
+        0.001583
       ],
       "name": "missing",
       "outcome": "bad_signature"
@@ -235,9 +265,9 @@
     {
       "bits": 0,
       "cpuMs": [
-        0.000334,
-        0.000292,
-        0.000375
+        0.000625,
+        0.000375,
+        0.000333
       ],
       "name": "rate_limit",
       "outcome": "rate_limited"
@@ -246,8 +276,8 @@
       "bits": 19,
       "cpuMs": [
         0.001708,
-        0.001625,
-        0.001666
+        0.001708,
+        0.002334
       ],
       "name": "rate_raise",
       "outcome": "raise"
@@ -255,9 +285,9 @@
     {
       "bits": 0,
       "cpuMs": [
-        0.001541,
-        0.001125,
-        0.001542
+        0.00125,
+        0.001417,
+        0.001333
       ],
       "name": "site",
       "outcome": "bad_secret"
@@ -265,9 +295,9 @@
     {
       "bits": 19,
       "cpuMs": [
-        0.002,
-        0.001708,
-        0.001792
+        0.004833,
+        0.001833,
+        0.001875
       ],
       "name": "spamhaus_drop",
       "outcome": "raise"
@@ -275,16 +305,358 @@
     {
       "bits": 19,
       "cpuMs": [
-        0.002166,
-        0.001958,
-        0.002458
+        0.002708,
+        0.002375,
+        0.00275
       ],
       "name": "tor",
       "outcome": "raise"
     }
   ],
+  "bots": {
+    "standard": [
+      {
+        "accepted": 0,
+        "attempts": 20,
+        "bits": [
+          null,
+          null
+        ],
+        "cpuMs": 0,
+        "name": "no_script",
+        "reasons": {
+          "bad_signature": 20
+        }
+      },
+      {
+        "accepted": 20,
+        "attempts": 20,
+        "bits": [
+          16,
+          16
+        ],
+        "cpuMs": 10.907199949999999,
+        "name": "native",
+        "reasons": {}
+      },
+      {
+        "accepted": 0,
+        "attempts": 20,
+        "bits": [
+          16,
+          16
+        ],
+        "cpuMs": 276.478168,
+        "name": "too_fast",
+        "reasons": {
+          "too_early": 20
+        }
+      },
+      {
+        "accepted": 1,
+        "attempts": 20,
+        "bits": [
+          16,
+          16
+        ],
+        "cpuMs": 4.592624999999998,
+        "name": "replay",
+        "reasons": {
+          "used": 19
+        }
+      },
+      {
+        "accepted": 0,
+        "attempts": 20,
+        "bits": [
+          16,
+          16
+        ],
+        "cpuMs": 165.25349699999992,
+        "name": "other_form",
+        "reasons": {
+          "wrong_action": 20
+        }
+      },
+      {
+        "accepted": 0,
+        "attempts": 20,
+        "bits": [
+          16,
+          16
+        ],
+        "cpuMs": 340.50746000000004,
+        "name": "other_site",
+        "reasons": {
+          "bad_secret": 20
+        }
+      },
+      {
+        "accepted": 127,
+        "attempts": 200,
+        "bits": [
+          16,
+          18
+        ],
+        "cpuMs": 42.72777622047243,
+        "name": "one_address",
+        "reasons": {
+          "rate_limited": 73
+        }
+      },
+      {
+        "accepted": 200,
+        "attempts": 200,
+        "bits": [
+          16,
+          16
+        ],
+        "cpuMs": 14.530320785000013,
+        "name": "many_addresses",
+        "reasons": {}
+      },
+      {
+        "accepted": 40,
+        "attempts": 40,
+        "bits": [
+          16,
+          16
+        ],
+        "cpuMs": 14.837465599999906,
+        "name": "tor",
+        "reasons": {}
+      },
+      {
+        "accepted": 40,
+        "attempts": 40,
+        "bits": [
+          16,
+          16
+        ],
+        "cpuMs": 14.782382350000171,
+        "name": "datacenter",
+        "reasons": {}
+      },
+      {
+        "accepted": 40,
+        "attempts": 40,
+        "bits": [
+          16,
+          16
+        ],
+        "cpuMs": 11.383135324999875,
+        "name": "spamhaus_drop",
+        "reasons": {}
+      },
+      {
+        "accepted": 12,
+        "attempts": 12,
+        "bits": [
+          16,
+          16
+        ],
+        "cpuMs": 18.91237149999991,
+        "name": "human_timing",
+        "reasons": {}
+      },
+      {
+        "accepted": 30,
+        "attempts": 30,
+        "bits": [
+          16,
+          16
+        ],
+        "cpuMs": 13.328586133333193,
+        "name": "visitors_own_line",
+        "reasons": {}
+      },
+      {
+        "accepted": 0,
+        "attempts": 10,
+        "bits": [
+          null,
+          null
+        ],
+        "cpuMs": 0,
+        "name": "visitors_shared_line",
+        "reasons": {
+          "rate_limited": 10
+        }
+      }
+    ],
+    "strict": [
+      {
+        "accepted": 0,
+        "attempts": 20,
+        "bits": [
+          null,
+          null
+        ],
+        "cpuMs": 0,
+        "name": "no_script",
+        "reasons": {
+          "bad_signature": 20
+        }
+      },
+      {
+        "accepted": 20,
+        "attempts": 20,
+        "bits": [
+          17,
+          17
+        ],
+        "cpuMs": 39.91876040000007,
+        "name": "native",
+        "reasons": {}
+      },
+      {
+        "accepted": 0,
+        "attempts": 20,
+        "bits": [
+          17,
+          17
+        ],
+        "cpuMs": 627.7933330000014,
+        "name": "too_fast",
+        "reasons": {
+          "too_early": 20
+        }
+      },
+      {
+        "accepted": 1,
+        "attempts": 20,
+        "bits": [
+          17,
+          17
+        ],
+        "cpuMs": 77.50016599999981,
+        "name": "replay",
+        "reasons": {
+          "used": 19
+        }
+      },
+      {
+        "accepted": 0,
+        "attempts": 20,
+        "bits": [
+          17,
+          17
+        ],
+        "cpuMs": 493.87604100000135,
+        "name": "other_form",
+        "reasons": {
+          "wrong_action": 20
+        }
+      },
+      {
+        "accepted": 0,
+        "attempts": 20,
+        "bits": [
+          17,
+          17
+        ],
+        "cpuMs": 368.70058199999767,
+        "name": "other_site",
+        "reasons": {
+          "bad_secret": 20
+        }
+      },
+      {
+        "accepted": 127,
+        "attempts": 200,
+        "bits": [
+          17,
+          19
+        ],
+        "cpuMs": 94.38523815748025,
+        "name": "one_address",
+        "reasons": {
+          "rate_limited": 73
+        }
+      },
+      {
+        "accepted": 200,
+        "attempts": 200,
+        "bits": [
+          17,
+          17
+        ],
+        "cpuMs": 26.85368857999998,
+        "name": "many_addresses",
+        "reasons": {}
+      },
+      {
+        "accepted": 40,
+        "attempts": 40,
+        "bits": [
+          19,
+          19
+        ],
+        "cpuMs": 110.29379272500019,
+        "name": "tor",
+        "reasons": {}
+      },
+      {
+        "accepted": 40,
+        "attempts": 40,
+        "bits": [
+          19,
+          19
+        ],
+        "cpuMs": 113.62671567500074,
+        "name": "datacenter",
+        "reasons": {}
+      },
+      {
+        "accepted": 40,
+        "attempts": 40,
+        "bits": [
+          19,
+          19
+        ],
+        "cpuMs": 100.58411149999992,
+        "name": "spamhaus_drop",
+        "reasons": {}
+      },
+      {
+        "accepted": 12,
+        "attempts": 12,
+        "bits": [
+          17,
+          17
+        ],
+        "cpuMs": 28.328892333331776,
+        "name": "human_timing",
+        "reasons": {}
+      },
+      {
+        "accepted": 30,
+        "attempts": 30,
+        "bits": [
+          17,
+          17
+        ],
+        "cpuMs": 28.619892966666278,
+        "name": "visitors_own_line",
+        "reasons": {}
+      },
+      {
+        "accepted": 0,
+        "attempts": 10,
+        "bits": [
+          null,
+          null
+        ],
+        "cpuMs": 0,
+        "name": "visitors_shared_line",
+        "reasons": {
+          "rate_limited": 10
+        }
+      }
+    ]
+  },
   "form": {
     "missing": 6,
-    "confirmed": 12
+    "confirmed": 18
   }
 }
