@@ -489,3 +489,61 @@ fn a_list_that_is_not_loaded_is_not_said_to_come_from_the_defaults() {
     assert_eq!(tor["mode"]["value"], "off");
     assert_eq!(tor["mode"]["from"], "built_in", "{tor}");
 }
+
+#[test]
+fn a_wrong_host_or_sitekey_is_refused_and_a_plain_host_name_works() {
+    let e = env();
+    let p = Program::start(&e, "");
+    let path = "/admin/v1/integrations/shop";
+    let secret = e.path("shop_secret");
+    for (patch, clue) in [
+        (
+            json!({"hosts": ["https://shop.example.org"]}),
+            "https://shop.example.org",
+        ),
+        (
+            json!({"hosts": ["shop.example.org:8443"]}),
+            "shop.example.org:8443",
+        ),
+        (json!({"hosts": ["*.example.org"]}), "*.example.org"),
+        (json!({"sitekey": "a b\n"}), "sitekey"),
+    ] {
+        let mut body = json!({"hosts": ["shop.example.org"], "secret_file": secret});
+        body.as_object_mut()
+            .unwrap()
+            .extend(patch.as_object().unwrap().clone());
+        let a = p.admin("PATCH", path, body);
+        assert_eq!(a.status, 400, "{patch}: {}", a.text);
+        let error = a.json()["error"].as_str().unwrap().to_string();
+        assert!(error.contains(clue), "{patch}: {error}");
+        assert!(
+            error.contains("www.example.org") || error.contains("sk_example-1"),
+            "{error}"
+        );
+        // nothing was saved
+        assert_eq!(p.admin("GET", path, Value::Null).status, 404, "{patch}");
+    }
+
+    // a plain host name still works, also written in capitals, and a browser from there is served
+    let body = json!({"hosts": ["Shop.Example.org"], "secret_file": secret});
+    let a = p.admin("PATCH", path, body);
+    assert_eq!(a.status, 200, "{}", a.text);
+    assert_eq!(
+        a.json()["integration"]["values"]["hosts"]["value"],
+        json!(["shop.example.org"])
+    );
+    let sitekey = a.json()["integration"]["sitekey"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(p.ask(&sitekey, ORIGIN_SHOP, &[]).status, 200);
+
+    // a bad value in an existing integration changes nothing either
+    let a = p.admin(
+        "PATCH",
+        path,
+        json!({"hosts": ["https://shop.example.org"]}),
+    );
+    assert_eq!(a.status, 400, "{}", a.text);
+    assert_eq!(p.ask(&sitekey, ORIGIN_SHOP, &[]).status, 200);
+}
