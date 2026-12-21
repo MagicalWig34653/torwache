@@ -183,7 +183,7 @@ impl Service {
         if !imported.get() && paths.config.exists() {
             eprintln!(
                 "warning: {} is not read, the database already exists. Change integrations over \
-                 the management API or MCP and take the file out of the stack.",
+                 the management API or MCP; the file can stay as it is.",
                 paths.config.display()
             );
         }

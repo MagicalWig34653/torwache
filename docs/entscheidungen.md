@@ -182,3 +182,7 @@ Grund: Server können per Fast-Forward aktualisieren. Die Startdatei wird nur ei
 ## 2026-12-21: Swarm-Test in der CI, Browser-Durchlauf gegen das Image nur als Einzelnachweis
 Entscheidung: `tests/swarm.sh` läuft im Container-Job auf amd64 und arm64 (native Runner), nicht mehr nur von Hand. Der Durchlauf mit echten Browsern gegen das Image (Beispielseite, Ausfall, Neustart) wird bei Bedarf auf einem Wegwerf-Branch gestartet und nicht gemergt; die Browser-Tests gegen das lokal gebaute Programm bleiben der Dauerlauf.
 Grund: Der Swarm-Stack ist ein eigener Weg ins Produktivsystem (Entscheidung vom 20.12.) und gehört wie der Compose-Stack zu jedem Lauf. Ein Browser-Durchlauf je Merge kostet CI-Zeit und prüft nichts, was die Dauertests nicht schon abdecken; das Image selbst prüft der Container-Job.
+
+## 2026-12-21: Image folgt `main`, Meldung zur liegengebliebenen Startdatei (Abnahme f-6aea8078, S13/H1/M1)
+Entscheidung: `:latest` im Paket `ghcr.io/magicalwig34653/torwache` wird nach jeder Änderung am Dienst oder Widget mit dem vorhandenen `publish.yml` (Handstart auf `main`) neu gebaut; kein neues Paket, kein Deploy. Die Meldung beim Start mit vorhandener Datenbank sagt jetzt, dass die Startdatei unverändert bleiben kann, wie die Anleitung.
+Grund: Die Anleitung auf `deploy` nennt `:latest` und verlinkt das README von `main`; beide müssen denselben Stand beschreiben. Wer der alten Meldung folgte, änderte `stack.yml` und bekam beim Update einen Konflikt.
