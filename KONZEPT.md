@@ -181,6 +181,9 @@ legt zwei Einbindungen an. Abschnitt 4 und 5 beschreiben die **Standardwerte**; 
 | Schalter `active` (ganze Einbindung) | Ausschalter | `on`, `off` | Standard `on`; `off`: kein Token verlangt, Zustand `off` (Abschnitt 15) |
 | Ausnahmeliste (eigene Adressen, z. B. Büro) | Ausnahme | Liste von Netzen, leer | Treffer: weiche Signale und Rate bleiben außen vor (Entscheidung 9) |
 
+**Rate bei IPv6:** Gezählt wird je /64 (ein Anschluss) und zusätzlich je /48 (ein Kunde kann 65 536 Anschlüsse darin haben). Für das
+gemeinsame /48 gelten weitere Grenzen: erschweren ab dem 8-Fachen von `raise_at`, ablehnen ab dem 16-Fachen von `reject_at`.
+
 - **Aus** heißt: Der Mechanismus wird nicht ausgewertet, nicht gezählt und kann nichts ablehnen.
 - **Zählen** heißt: Treffer erhöhen nur einen Zähler (je Einbindung und Mechanismus, ohne IP).
 - **Erschweren** heißt: Die Aufgabe bekommt `extra_bits` mehr; mehrere weiche Treffer wirken nicht addiert, es gilt der größte Zuschlag.
