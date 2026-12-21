@@ -19,30 +19,31 @@ image=${TORWACHE_IMAGE:-torwache:local}
 docker image save --platform "linux/$(docker version -f '{{.Server.Arch}}')" "$image" | inside docker load
 inside docker tag "$image" torwache:local
 deploy/branch/export.sh "$dir/export"
-docker cp "$dir/export/." "$daemon:/"
+docker cp "$dir/export/." "$daemon:/op"
+# reach the running service from outside, for the check of a visitor
+# shellcheck disable=SC2016
+printf '%s\n' '#!/bin/sh' \
+    'exec docker exec -i "$(docker ps -q --filter label=com.docker.swarm.service.name=guard_torwache --filter health=healthy | head -n 1)" "$@"' |
+    inside sh -c 'cat >/usr/local/bin/in-service && chmod +x /usr/local/bin/in-service'
+accept() { python3 -I tests/accept.py "$1" -- docker exec -i "$daemon" in-service; }
+
+# 1: today's state, set up with the documented commands
 inside sh -es <<'SCRIPT'
-mkdir -m 700 /secrets
+cd /op
+mkdir -m 700 secrets
 for name in torwache_key admin_token contact_secret; do
-    head -c 32 /dev/urandom | base64 > "/secrets/$name"
+    head -c 32 /dev/urandom | base64 > "secrets/$name"
 done
 docker swarm init --advertise-addr eth0 >/dev/null
 docker node update --label-add torwache=true "$(docker info -f '{{.Swarm.NodeID}}')"
-docker stack deploy --resolve-image never -c /stack.yml guard
+docker stack deploy --resolve-image never -c stack.yml guard
 for attempt in $(seq 1 60); do
     id=$(docker ps -q --filter label=com.docker.swarm.service.name=guard_torwache --filter health=healthy)
     if [ -n "$id" ]; then
         docker stack services guard
         docker ps --format '{{.Image}} {{.Status}}'
         docker exec "$id" wget -qO- http://127.0.0.1:8080/healthz | grep '"contact":"ok"'
-        docker exec "$id" sh -ec 'wget -qO- \
-            --header="Authorization: Bearer $(cat /run/secrets/admin_token)" \
-            http://127.0.0.1:8081/admin/v1/integrations' | grep -q '"name":"contact"'
-        docker exec -i "$id" sh -s -- forms.example.org < /set-host.sh
-        docker exec "$id" sh -ec 'wget -qO- \
-            --header="Authorization: Bearer $(cat /run/secrets/admin_token)" \
-            http://127.0.0.1:8081/admin/v1/integrations/contact' | grep -q 'forms.example.org'
-        echo "Host changed to forms.example.org"
-        docker exec "$id" wget -qO- http://127.0.0.1:8080/healthz | grep '"contact":"ok"'
+        docker exec -i "$id" sh -s -- forms.example.org < set-host.sh
         exit 0
     fi
     sleep 1
@@ -51,3 +52,44 @@ docker stack ps --no-trunc guard
 docker service logs guard_torwache
 exit 1
 SCRIPT
+accept forms.example.org
+
+# 2: update.sh takes it over; backup, restore, another tag, rollback, redeploy
+inside sh -es <<'SCRIPT'
+cd /op
+export TORWACHE_IMAGE_REPO=torwache
+docker tag torwache:local torwache:next
+./update.sh --tag local --no-pull --yes
+grep -x 'TORWACHE_MODE=swarm' .env
+grep -x 'TORWACHE_STACK=guard' .env
+./backup.sh
+id=$(docker ps -q --filter label=com.docker.swarm.service.name=guard_torwache --filter health=healthy)
+docker exec -i "$id" sh -s -- changed.example.org < set-host.sh
+SCRIPT
+accept changed.example.org
+inside sh -es <<'SCRIPT'
+cd /op
+export TORWACHE_IMAGE_REPO=torwache
+./restore.sh "$(sed -n 's/^TORWACHE_LAST_BACKUP=//p' .env)" --yes
+./update.sh --tag next --no-pull --yes
+grep -x 'TORWACHE_IMAGE=torwache:next' .env
+./update.sh --rollback --yes
+grep -x 'TORWACHE_IMAGE=torwache:local' .env
+./update.sh --redeploy --skip-backup --yes
+./healthcheck.sh
+SCRIPT
+accept forms.example.org
+
+# 3: empty server
+inside sh -es <<'SCRIPT'
+cd /op
+docker stack rm guard >/dev/null
+until [ -z "$(docker ps -aq)" ] && ! docker network inspect guard_default >/dev/null 2>&1; do sleep 1; done
+docker volume rm guard_data >/dev/null
+mkdir /fresh
+cp -a stack.yml torwache.toml ./*.sh /fresh/
+cd /fresh
+TORWACHE_IMAGE_REPO=torwache ./setup.sh --mode swarm --host fresh.example.org --tag local --no-pull --yes
+SCRIPT
+accept fresh.example.org
+echo "Swarm: takeover, backup, restore, update, rollback and fresh setup passed"
