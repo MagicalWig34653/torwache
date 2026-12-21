@@ -193,7 +193,11 @@ fn a_wrong_host_or_sitekey_stored_earlier_only_warns_at_the_start() {
         serde_json::json!({"pow": {"bits": 12}}),
     );
     assert_eq!(a.status, 400, "{}", a.text);
-    assert!(a.text.contains("example.org:80") && !toml(&a.text), "{}", a.text);
+    assert!(
+        a.text.contains("example.org:80") && !toml(&a.text),
+        "{}",
+        a.text
+    );
     let fixed = serde_json::json!({"hosts": ["www.example.org"], "sitekey": "sk_contact_0001"});
     let a = p.admin("PATCH", contact, fixed);
     assert_eq!(a.status, 200, "{}", a.text);
