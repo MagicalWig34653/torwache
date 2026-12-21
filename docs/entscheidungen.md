@@ -252,3 +252,7 @@ Bericht. Das Ziel ist fest der selbst gestartete Prozess. Besucheradressen gibt 
 eines lokalen Proxys, Listen nur mit erfundenen Einträgen. Der Test hält auch Schwächen fest, darunter
 abgewiesene Besucher am Anschluss eines Massenversenders. Wer das ändert, passt die Erwartung bewusst an.
 Grund: Der Betreiber soll selbst sehen, was der Schutz leistet, ohne dass ein Werkzeug gegen fremde Seiten entsteht.
+
+## 2026-12-22: Rate bei IPv6 zusätzlich je /48
+Entscheidung: Neben dem /64 zählt jede Aufgabe auch für ihr /48. Dort gilt `raise_at` × 8 zum Erschweren und `reject_at` × 16 zum Ablehnen, ohne eigene Einstellung. Abgelehnte Aufgaben zählen nicht und legen keinen neuen Eintrag an. Ergänzt „Rate in festen Fenstern“ (15.12.).
+Grund: Ein Anschluss kann viele /64 haben; die Grenze je /64 allein galt dann nicht. Die weiten Faktoren lassen Nachbarn im selben /48 in Ruhe.

@@ -343,13 +343,20 @@ impl Guard {
             }
         }
         if i.rate_on.value {
-            let number = lock(&self.rates)
-                .count(name, ip, i.window_s.value, i.reject_at.value, now_ms)
+            let raised = lock(&self.rates)
+                .count(
+                    name,
+                    ip,
+                    i.window_s.value,
+                    i.raise_at.value,
+                    i.reject_at.value,
+                    now_ms,
+                )
                 .map_err(|retry_after_s| {
                     self.count(name, "rate_limited", now_ms);
                     Rejection::Rate { retry_after_s }
                 })?;
-            if number >= i.raise_at.value {
+            if raised {
                 self.count(name, "rate_raised", now_ms);
                 extra += RATE_EXTRA_BITS;
             }

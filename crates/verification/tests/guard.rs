@@ -446,3 +446,31 @@ fn the_browser_answers_come_from_the_core() {
     assert_eq!((limited.status, limited.body), (429, code("rate_limited")));
     assert!(limited.retry_after_s.is_some());
 }
+
+/// One customer can hold a whole /48; a new /64 per signup must not reset the limit. The shared
+/// prefix has wider limits than one connection: 8 times `raise_at`, 16 times `reject_at`.
+#[test]
+fn a_prefix_of_many_ipv6_connections_has_a_limit_of_its_own() {
+    let guard = guard();
+    let ask = |from: String| {
+        guard.challenge(
+            &request("sk_signup"),
+            Some("https://www.example.org"),
+            ip(&from),
+            T,
+        )
+    };
+    let network = |n: u32| format!("2001:db8:1:{n:x}::1");
+    for n in 1..16 {
+        assert_eq!(ask(network(n)).unwrap().bits, 10, "request {n}");
+    }
+    for n in 16..48 {
+        assert_eq!(ask(network(n)).unwrap().bits, 12, "request {n}");
+    }
+    let refused = Err(Rejection::Rate { retry_after_s: 300 });
+    assert_eq!(ask(network(48)), refused);
+    assert_eq!(ask(network(49)), refused);
+    // neighbours and IPv4 are not touched
+    assert_eq!(ask("2001:db8:2::1".into()).unwrap().bits, 10);
+    assert_eq!(ask("198.51.100.1".into()).unwrap().bits, 10);
+}
