@@ -172,6 +172,9 @@ fn an_operator_manages_integrations_and_statistics_and_both_survive_a_restart() 
         "{warning}"
     );
     assert!(warning.contains("management API or MCP"), "{warning}");
+    // the guide tells operators to leave the file untouched (a changed stack file breaks updates)
+    assert!(!warning.contains("take the file out"), "{warning}");
+    assert!(warning.contains("can stay"), "{warning}");
     assert_eq!(p.totals("shop"), totals);
     assert_eq!(p.verify(&spent).json()["reason"], "used");
     assert_eq!(bits(&p), 12);
