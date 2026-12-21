@@ -109,9 +109,18 @@ pub struct Integration {
 }
 
 impl Integration {
-    /// Protects less than intended: minimum age or rate are off.
-    pub fn weakened(&self) -> bool {
-        !self.min_age_on.value || !self.rate_on.value
+    /// The one place that says how an integration stands: `secret_missing` (the host cannot
+    /// read its secret), `off`, `weakened` (minimum age or rate off) or `ok`.
+    pub fn state(&self, secret_missing: bool) -> &'static str {
+        if secret_missing {
+            "secret_missing"
+        } else if !self.active.value {
+            "off"
+        } else if !self.min_age_on.value || !self.rate_on.value {
+            "weakened"
+        } else {
+            "ok"
+        }
     }
 }
 

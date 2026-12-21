@@ -100,15 +100,9 @@ fn view(
     loaded: &[IpList],
 ) -> Value {
     let problem = problems.get(name);
-    let state = match (problem, i.active.value, i.weakened()) {
-        (Some(_), ..) => "secret_missing",
-        (None, false, _) => "off",
-        (None, true, true) => "weakened",
-        (None, true, false) => "ok",
-    };
     let mut shown = json!({
         "name": name,
-        "state": state,
+        "state": i.state(problem.is_some()),
         "sitekey": i.sitekey,
         "secret_file": i.secret_file,
         "values": values(i, loaded),
@@ -201,16 +195,29 @@ impl Service {
             .collect()
     }
 
+    /// The state, age and size of every loaded IP list as JSON, by name: `healthz` and the
+    /// overview both show this and nothing else builds it.
+    pub fn list_states(&self, now_ms: u64) -> Vec<(&'static str, Value)> {
+        self.list_status(now_ms)
+            .into_iter()
+            .map(|l| {
+                let state =
+                    json!({"state": l.state, "age_hours": l.age_hours, "entries": l.entries});
+                (l.name, state)
+            })
+            .collect()
+    }
+
     /// The defaults, every integration and the IP lists.
     pub fn overview(&self, now_ms: u64) -> Result<Value, Failure> {
         let problems = self.problems();
         let sections = self.sections()?;
         let ip_lists: Vec<Value> = self
-            .list_status(now_ms)
+            .list_states(now_ms)
             .into_iter()
-            .map(|l| {
-                json!({"name": l.name, "state": l.state, "age_hours": l.age_hours,
-                       "entries": l.entries})
+            .map(|(name, mut state)| {
+                state["name"] = name.into();
+                state
             })
             .collect();
         Ok(json!({

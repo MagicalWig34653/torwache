@@ -525,19 +525,13 @@ impl Guard {
         })
     }
 
-    /// Per integration `ok`, `weakened` (minimum age or rate off) or `off`.
-    pub fn health(&self) -> BTreeMap<String, &'static str> {
+    /// The [`Integration::state`] of every integration; `secret_missing` says for which one the
+    /// host cannot read the secret.
+    pub fn health(&self, secret_missing: impl Fn(&str) -> bool) -> BTreeMap<String, &'static str> {
         self.settings()
             .integrations
             .iter()
-            .map(|(name, i)| {
-                let state = match (i.active.value, i.weakened()) {
-                    (false, _) => "off",
-                    (true, true) => "weakened",
-                    (true, false) => "ok",
-                };
-                (name.clone(), state)
-            })
+            .map(|(name, i)| (name.clone(), i.state(secret_missing(name))))
             .collect()
     }
 

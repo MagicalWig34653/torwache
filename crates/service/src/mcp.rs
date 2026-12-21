@@ -1,7 +1,7 @@
 //! The management operations as MCP tools: Streamable HTTP with one JSON answer per request,
 //! without sessions.
 
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use axum::Json;
 use axum::body::Bytes;
@@ -24,65 +24,95 @@ active (\"on\"|\"off\"), min_age {mode \"on\"|\"off\", seconds 0.5-5}, pow {bits
 extra_bits 1-6}, ip_lists {tor, spamhaus_drop, datacenter: like automation}, exempt_ips (list \
 of addresses or networks). null removes a value, so that the inherited one applies.";
 
-fn tools() -> Value {
-    let tool = |name: &str, description: &str, properties: Value, required: &[&str]| {
+/// One MCP tool: what is listed and what runs are the same entry.
+struct Tool {
+    name: &'static str,
+    description: &'static str,
+    properties: Value,
+    required: &'static [&'static str],
+    run: fn(&Service, Value) -> Result<Value, Failure>,
+}
+
+impl Tool {
+    fn schema(&self) -> Value {
         json!({
-            "name": name,
-            "description": description,
-            "inputSchema": {"type": "object", "properties": properties,
-                            "required": required, "additionalProperties": false},
+            "name": self.name,
+            "description": self.description,
+            "inputSchema": {"type": "object", "properties": self.properties,
+                            "required": self.required, "additionalProperties": false},
         })
-    };
+    }
+}
+
+/// Every tool, built once. A name that is not here is an error, not a default.
+static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
     let name = json!({"type": "string", "description": "Name of the integration."});
     let settings = json!({"type": "object", "description": SETTINGS});
     let dry_run = json!({"type": "boolean", "description": "Only show the result, keep nothing."});
-    json!([
-        tool(
-            "list_integrations",
-            "All integrations with every value that applies and where it comes from, the \
-             defaults and the IP lists.",
-            json!({}),
-            &[],
-        ),
-        tool(
-            "get_integration",
-            "One integration with every value that applies and where it comes from.",
-            json!({"name": name}),
-            &["name"],
-        ),
-        tool(
-            "set_integration",
-            "Creates an integration or changes it, at once for new visitors. A new one needs \
-             hosts and secret_file.",
-            json!({"name": name, "settings": settings, "dry_run": dry_run}),
-            &["name", "settings"],
-        ),
-        tool(
-            "remove_integration",
-            "Removes an integration; its forms are unknown from then on.",
-            json!({"name": name}),
-            &["name"],
-        ),
-        tool(
-            "set_defaults",
-            "Changes the values of every integration that says nothing else.",
-            json!({"settings": settings, "dry_run": dry_run}),
-            &["settings"],
-        ),
-        tool(
-            "get_statistics",
-            "Sums and history per integration: challenges, solutions, accepted and rejected \
-             tokens, raised difficulty.",
-            json!({
+    vec![
+        Tool {
+            name: "list_integrations",
+            description: "All integrations with every value that applies and where it comes \
+                          from, the defaults and the IP lists.",
+            properties: json!({}),
+            required: &[],
+            run: |service, given| {
+                let Nothing {} = arguments(given)?;
+                service.overview(http::now_ms())
+            },
+        },
+        Tool {
+            name: "get_integration",
+            description: "One integration with every value that applies and where it comes from.",
+            properties: json!({"name": name}),
+            required: &["name"],
+            run: |service, given| service.integration(&arguments::<Named>(given)?.name),
+        },
+        Tool {
+            name: "set_integration",
+            description: "Creates an integration or changes it, at once for new visitors. A new \
+                          one needs hosts and secret_file.",
+            properties: json!({"name": name, "settings": settings, "dry_run": dry_run}),
+            required: &["name", "settings"],
+            run: |service, given| {
+                let a: SetIntegration = arguments(given)?;
+                service.set_integration(&a.name, &a.settings, a.dry_run)
+            },
+        },
+        Tool {
+            name: "remove_integration",
+            description: "Removes an integration; its forms are unknown from then on.",
+            properties: json!({"name": name}),
+            required: &["name"],
+            run: |service, given| service.remove_integration(&arguments::<Named>(given)?.name),
+        },
+        Tool {
+            name: "set_defaults",
+            description: "Changes the values of every integration that says nothing else.",
+            properties: json!({"settings": settings, "dry_run": dry_run}),
+            required: &["settings"],
+            run: |service, given| {
+                let a: SetDefaults = arguments(given)?;
+                service.set_defaults(&a.settings, a.dry_run)
+            },
+        },
+        Tool {
+            name: "get_statistics",
+            description: "Sums and history per integration: challenges, solutions, accepted and \
+                          rejected tokens, raised difficulty.",
+            properties: json!({
                 "integration": name,
                 "from": {"type": "integer", "description": "Milliseconds since 1970."},
                 "to": {"type": "integer", "description": "Milliseconds since 1970."},
                 "resolution": {"type": "string", "enum": ["hour", "day"]},
             }),
-            &[],
-        ),
-    ])
-}
+            required: &[],
+            run: |service, given| {
+                service.statistics(&arguments::<StatisticsQuery>(given)?, http::now_ms())
+            },
+        },
+    ]
+});
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -113,26 +143,6 @@ struct Nothing {}
 
 fn arguments<T: for<'de> Deserialize<'de>>(given: Value) -> Result<T, Failure> {
     serde_json::from_value(given).map_err(|e| Failure::Invalid(format!("arguments: {e}")))
-}
-
-fn call(service: &Service, tool: &str, given: Value) -> Result<Value, Failure> {
-    match tool {
-        "list_integrations" => {
-            let Nothing {} = arguments(given)?;
-            service.overview(http::now_ms())
-        }
-        "get_integration" => service.integration(&arguments::<Named>(given)?.name),
-        "set_integration" => {
-            let a: SetIntegration = arguments(given)?;
-            service.set_integration(&a.name, &a.settings, a.dry_run)
-        }
-        "remove_integration" => service.remove_integration(&arguments::<Named>(given)?.name),
-        "set_defaults" => {
-            let a: SetDefaults = arguments(given)?;
-            service.set_defaults(&a.settings, a.dry_run)
-        }
-        _ => service.statistics(&arguments::<StatisticsQuery>(given)?, http::now_ms()),
-    }
 }
 
 fn error(id: Value, code: i32, message: &str) -> Response {
@@ -184,19 +194,21 @@ pub(crate) async fn handle(
             )
         }
         "ping" => result(id, json!({})),
-        "tools/list" => result(id, json!({"tools": tools()})),
+        "tools/list" => result(
+            id,
+            json!({"tools": TOOLS.iter().map(Tool::schema).collect::<Vec<_>>()}),
+        ),
         "tools/call" => {
-            let tool = params["name"].as_str().unwrap_or_default().to_string();
-            let known = tools();
-            let known = known.as_array().expect("a list");
-            if !known.iter().any(|t| t["name"] == tool.as_str()) {
+            let name = params["name"].as_str().unwrap_or_default();
+            let Some(tool) = TOOLS.iter().find(|t| t.name == name) else {
                 return error(id, -32602, "there is no such tool");
-            }
+            };
+            let run = tool.run;
             let given = match params.get_mut("arguments").map(Value::take) {
                 None | Some(Value::Null) => json!({}),
                 Some(given) => given,
             };
-            let answer = admin::run(service, move |s| call(s, &tool, given)).await;
+            let answer = admin::run(service, move |s| run(s, given)).await;
             let content = |text: String| json!([{"type": "text", "text": text}]);
             result(
                 id,

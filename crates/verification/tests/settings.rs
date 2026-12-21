@@ -40,7 +40,7 @@ fn without_a_setting_the_built_in_values_apply() {
         assert_eq!(signal.extra_bits, setting(2, B));
     }
     assert_eq!(x.exempt_ips, setting(vec![], B));
-    assert!(!x.weakened());
+    assert_eq!(x.state(false), "ok");
 }
 
 #[test]
@@ -95,8 +95,9 @@ fn a_signal_written_as_a_table_inherits_per_field() {
 #[test]
 fn a_deviation_downwards_becomes_visible() {
     for addition in ["min_age = { mode = \"off\" }", "rate = { mode = \"off\" }"] {
-        assert!(
-            one(&format!("{MINIMAL}{addition}"), "x").weakened(),
+        assert_eq!(
+            one(&format!("{MINIMAL}{addition}"), "x").state(false),
+            "weakened",
             "{addition}"
         );
     }
