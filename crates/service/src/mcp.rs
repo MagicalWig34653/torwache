@@ -5,13 +5,14 @@ use std::sync::Arc;
 
 use axum::Json;
 use axum::body::Bytes;
-use axum::extract::State;
+use axum::extract::{Extension, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::manage::{Failure, StatisticsQuery};
+use crate::admin::Actor;
+use crate::manage::{ChangesQuery, Failure, StatisticsQuery};
 use crate::{Service, admin, http};
 
 /// Protocol versions that work with this server; the first one is offered to a newer client.
@@ -81,6 +82,16 @@ fn tools() -> Value {
             }),
             &[],
         ),
+        tool(
+            "list_changes",
+            "What was changed in the settings, newest first: who, when, by which way and \
+             field by field from what to what (null: inherited).",
+            json!({
+                "integration": name,
+                "limit": {"type": "integer", "description": "1 to 500, default 50."},
+            }),
+            &[],
+        ),
     ])
 }
 
@@ -115,7 +126,7 @@ fn arguments<T: for<'de> Deserialize<'de>>(given: Value) -> Result<T, Failure> {
     serde_json::from_value(given).map_err(|e| Failure::Invalid(format!("arguments: {e}")))
 }
 
-fn call(service: &Service, tool: &str, given: Value) -> Result<Value, Failure> {
+fn call(service: &Service, actor: &Actor, tool: &str, given: Value) -> Result<Value, Failure> {
     match tool {
         "list_integrations" => {
             let Nothing {} = arguments(given)?;
@@ -124,13 +135,16 @@ fn call(service: &Service, tool: &str, given: Value) -> Result<Value, Failure> {
         "get_integration" => service.integration(&arguments::<Named>(given)?.name),
         "set_integration" => {
             let a: SetIntegration = arguments(given)?;
-            service.set_integration(&a.name, &a.settings, a.dry_run)
+            service.set_integration(&a.name, &a.settings, a.dry_run, &actor.author("mcp"))
         }
-        "remove_integration" => service.remove_integration(&arguments::<Named>(given)?.name),
+        "remove_integration" => {
+            service.remove_integration(&arguments::<Named>(given)?.name, &actor.author("mcp"))
+        }
         "set_defaults" => {
             let a: SetDefaults = arguments(given)?;
-            service.set_defaults(&a.settings, a.dry_run)
+            service.set_defaults(&a.settings, a.dry_run, &actor.author("mcp"))
         }
+        "list_changes" => service.changes(&arguments::<ChangesQuery>(given)?),
         _ => service.statistics(&arguments::<StatisticsQuery>(given)?, http::now_ms()),
     }
 }
@@ -146,6 +160,7 @@ fn result(id: Value, result: Value) -> Response {
 
 pub(crate) async fn handle(
     State(service): State<Arc<Service>>,
+    Extension(actor): Extension<Actor>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
@@ -196,7 +211,7 @@ pub(crate) async fn handle(
                 None | Some(Value::Null) => json!({}),
                 Some(given) => given,
             };
-            let answer = admin::run(service, move |s| call(s, &tool, given)).await;
+            let answer = admin::run(service, move |s| call(s, &actor, &tool, given)).await;
             let content = |text: String| json!([{"type": "text", "text": text}]);
             result(
                 id,

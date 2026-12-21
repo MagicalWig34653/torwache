@@ -162,7 +162,8 @@ fn automation_surcharge_per_mode_and_at_most_6_bits_together() {
     assert_eq!(counted(&s, "partner", "automation_raised"), 0);
 
     let patch = json!({"automation": {"extra_bits": 6}, "rate": {"raise_at": 1}});
-    s.set_integration("contact", &patch, false).unwrap();
+    s.set_integration("contact", &patch, false, &tester())
+        .unwrap();
     assert_eq!(contact(&s, "198.51.100.2", true, T).unwrap().bits, 16);
 }
 
@@ -184,7 +185,8 @@ fn the_minimum_age_applies_and_can_be_switched_off() {
     assert_eq!(s.health()["contact"], "ok");
 
     let patch = json!({"automation": null, "min_age": {"mode": "off"}});
-    s.set_integration("contact", &patch, false).unwrap();
+    s.set_integration("contact", &patch, false, &tester())
+        .unwrap();
     assert_eq!(s.health()["contact"], "weakened");
     assert_eq!(s.health()["partner"], "ok");
     let c = contact(&s, "198.51.100.1", false, T).unwrap();
@@ -210,14 +212,14 @@ fn a_wrong_change_keeps_the_last_good_settings() {
         (json!({"sitekey": "sk_x"}), "sitekey"),
         (json!({"rate": {"reject_at": 1}}), "reject_at"),
     ] {
-        let error = s.set_defaults(&patch, false).unwrap_err();
+        let error = s.set_defaults(&patch, false, &tester()).unwrap_err();
         assert!(error.message().contains(clue), "{error:?}");
         assert_eq!(contact(&s, "198.51.100.1", false, T).unwrap().bits, 10);
     }
     let better = json!({"pow": {"bits": 11}});
-    s.set_defaults(&better, true).unwrap();
+    s.set_defaults(&better, true, &tester()).unwrap();
     assert_eq!(contact(&s, "198.51.100.1", false, T).unwrap().bits, 10);
-    s.set_defaults(&better, false).unwrap();
+    s.set_defaults(&better, false, &tester()).unwrap();
     assert_eq!(contact(&s, "198.51.100.1", false, T).unwrap().bits, 11);
     assert_eq!(accept(&s, &pending, T + 3000), Ok(()));
 }
@@ -228,7 +230,7 @@ fn new_values_apply_only_to_new_challenges() {
     let s = e.service();
     let old = contact(&s, "198.51.100.1", false, T).unwrap();
     let patch = json!({"pow": {"bits": 20}, "min_age": {"seconds": 5}});
-    s.set_defaults(&patch, false).unwrap();
+    s.set_defaults(&patch, false, &tester()).unwrap();
     let nonce = compute(&old.challenge, old.bits);
     let t = s
         .solve(&old.challenge, nonce, ip("198.51.100.1"), T + 2000)

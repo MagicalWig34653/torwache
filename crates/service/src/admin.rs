@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use axum::body::Bytes;
-use axum::extract::{DefaultBodyLimit, Path as UrlPath, Query, Request, State};
+use axum::extract::{DefaultBodyLimit, Extension, Path as UrlPath, Query, Request, State};
 use axum::http::{StatusCode, header};
 use axum::middleware::{Next, from_fn_with_state, map_response};
 use axum::response::{IntoResponse, Response};
@@ -14,7 +14,8 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use crate::manage::{Failure, StatisticsQuery};
+use crate::db::Author;
+use crate::manage::{ChangesQuery, Failure, StatisticsQuery};
 use crate::{Service, http, mcp, system_error};
 
 const TOKEN_MIN: usize = 32;
@@ -56,6 +57,7 @@ pub fn router(service: Arc<Service>, token: TokenDigest) -> Router {
         )
         .route("/admin/v1/defaults", patch(set_defaults))
         .route("/admin/v1/stats", get(statistics))
+        .route("/admin/v1/changes", get(changes))
         .route("/mcp", post(mcp::handle))
         .layer(DefaultBodyLimit::max(MAX_REQUEST))
         .layer(from_fn_with_state(token, authorize))
@@ -64,7 +66,11 @@ pub fn router(service: Arc<Service>, token: TokenDigest) -> Router {
 }
 
 /// Digests are compared, so that the time of the comparison says nothing about the token.
-async fn authorize(State(expected): State<TokenDigest>, request: Request, next: Next) -> Response {
+async fn authorize(
+    State(expected): State<TokenDigest>,
+    mut request: Request,
+    next: Next,
+) -> Response {
     let given = request
         .headers()
         .get(header::AUTHORIZATION)
@@ -79,7 +85,21 @@ async fn authorize(State(expected): State<TokenDigest>, request: Request, next: 
         )
             .into_response();
     }
+    request.extensions_mut().insert(Actor("admin token".into()));
     next.run(request).await
+}
+
+/// Who a request comes from, once it is let in.
+#[derive(Clone)]
+pub(crate) struct Actor(pub String);
+
+impl Actor {
+    pub(crate) fn author(&self, via: &'static str) -> Author {
+        Author {
+            actor: self.0.clone(),
+            via,
+        }
+    }
 }
 
 /// The database and secret files are read and written off the network thread.
@@ -129,13 +149,19 @@ async fn integration(
 
 async fn set_integration(
     State(service): State<Arc<Service>>,
+    Extension(actor): Extension<Actor>,
     UrlPath(name): UrlPath<String>,
     Query(preview): Query<Preview>,
     body: Bytes,
 ) -> Response {
     respond(
         run(service, move |s| {
-            s.set_integration(&name, &patch_of(&body)?, preview.dry_run)
+            s.set_integration(
+                &name,
+                &patch_of(&body)?,
+                preview.dry_run,
+                &actor.author("api"),
+            )
         })
         .await,
     )
@@ -143,19 +169,26 @@ async fn set_integration(
 
 async fn remove_integration(
     State(service): State<Arc<Service>>,
+    Extension(actor): Extension<Actor>,
     UrlPath(name): UrlPath<String>,
 ) -> Response {
-    respond(run(service, move |s| s.remove_integration(&name)).await)
+    respond(
+        run(service, move |s| {
+            s.remove_integration(&name, &actor.author("api"))
+        })
+        .await,
+    )
 }
 
 async fn set_defaults(
     State(service): State<Arc<Service>>,
+    Extension(actor): Extension<Actor>,
     Query(preview): Query<Preview>,
     body: Bytes,
 ) -> Response {
     respond(
         run(service, move |s| {
-            s.set_defaults(&patch_of(&body)?, preview.dry_run)
+            s.set_defaults(&patch_of(&body)?, preview.dry_run, &actor.author("api"))
         })
         .await,
     )
@@ -166,4 +199,11 @@ async fn statistics(
     Query(query): Query<StatisticsQuery>,
 ) -> Response {
     respond(run(service, move |s| s.statistics(&query, http::now_ms())).await)
+}
+
+async fn changes(
+    State(service): State<Arc<Service>>,
+    Query(query): Query<ChangesQuery>,
+) -> Response {
+    respond(run(service, move |s| s.changes(&query)).await)
 }

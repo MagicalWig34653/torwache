@@ -13,7 +13,7 @@ use serde_json::Value;
 use verification::{Count, Reason, Resolution, Store};
 
 /// Version of the layout below, kept in `user_version`.
-const VERSION: i64 = 1;
+const VERSION: i64 = 2;
 
 const LAYOUT: &str = "
 CREATE TABLE meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
@@ -29,6 +29,79 @@ CREATE TABLE numbers (
     PRIMARY KEY (resolution, time_ms, integration, name)
 ) WITHOUT ROWID;
 ";
+
+/// What version 2 added to version 1: the history of changes. `name` is the section, empty for
+/// the defaults; `before` and `after` are the section as written, `NULL` where there was none.
+const HISTORY: &str = "
+CREATE TABLE changes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    time_ms INTEGER NOT NULL,
+    actor TEXT NOT NULL,
+    via TEXT NOT NULL,
+    name TEXT NOT NULL,
+    action TEXT NOT NULL,
+    before TEXT,
+    after TEXT
+);
+CREATE INDEX changes_by_name ON changes (name, id);
+";
+
+/// How long changes are kept: as long as the numbers by day.
+const HISTORY_KEPT_MS: u64 = 396 * 24 * 3_600_000;
+
+/// Who changed something: `actor` is a person or tool, `via` the way it came in.
+#[derive(Debug, Clone)]
+pub struct Author {
+    pub actor: String,
+    /// `api`, `mcp` or `import`.
+    pub via: &'static str,
+}
+
+/// One entry of the history, newest first when listed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChangeRow {
+    pub id: u64,
+    pub time_ms: u64,
+    pub actor: String,
+    pub via: String,
+    /// The section; empty for the defaults.
+    pub name: String,
+    /// `create`, `change` or `remove`.
+    pub action: &'static str,
+    pub before: Option<Value>,
+    pub after: Option<Value>,
+}
+
+/// Writes one entry; the caller holds the transaction of the change itself.
+fn record(
+    connection: &Connection,
+    now_ms: u64,
+    author: &Author,
+    name: &str,
+    before: Option<&str>,
+    after: Option<&str>,
+) -> rusqlite::Result<()> {
+    let action = match (before, after) {
+        (None, _) => "create",
+        (Some(_), None) => "remove",
+        _ => "change",
+    };
+    connection
+        .execute(
+            "INSERT INTO changes (time_ms, actor, via, name, action, before, after)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![
+                signed(now_ms),
+                author.actor,
+                author.via,
+                name,
+                action,
+                before,
+                after
+            ],
+        )
+        .map(drop)
+}
 
 struct State {
     connection: Connection,
@@ -183,24 +256,36 @@ fn create(
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(text)?;
     transaction.execute_batch(LAYOUT).map_err(text)?;
+    transaction.execute_batch(HISTORY).map_err(text)?;
     transaction
         .execute(
             "INSERT INTO meta VALUES ('not_before_ms', ?1)",
             [signed(now_ms)],
         )
         .map_err(text)?;
+    let author = Author {
+        actor: "import".into(),
+        via: "import",
+    };
     for (name, body) in initial()? {
+        let body = body.to_string();
         transaction
-            .execute(
-                "INSERT INTO sections VALUES (?1, ?2)",
-                params![name, body.to_string()],
-            )
+            .execute("INSERT INTO sections VALUES (?1, ?2)", params![name, body])
             .map_err(text)?;
+        record(&transaction, now_ms, &author, &name, None, Some(&body)).map_err(text)?;
     }
     transaction
         .pragma_update(None, "user_version", VERSION)
         .map_err(text)?;
     transaction.commit().map_err(text)
+}
+
+/// From the first layout: the history starts empty, nothing else changes.
+fn upgrade(connection: &mut Connection) -> rusqlite::Result<()> {
+    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    transaction.execute_batch(HISTORY)?;
+    transaction.pragma_update(None, "user_version", VERSION)?;
+    transaction.commit()
 }
 
 impl Db {
@@ -232,6 +317,7 @@ impl Db {
             .map_err(|e| fail(&e))?;
         match version {
             0 => create(&mut connection, now_ms, initial)?,
+            1 => upgrade(&mut connection).map_err(|e| fail(&e))?,
             VERSION => {}
             _ => return Err(fail(&"written by a newer version of torwache")),
         }
@@ -278,25 +364,107 @@ impl Db {
         .collect()
     }
 
-    /// Writes one section, or removes it.
-    pub fn save(&self, name: &str, body: Option<&Value>) -> Result<(), String> {
-        let state = self.lock();
-        match body {
-            Some(body) => state.connection.execute(
+    /// Writes one section, or removes it, and the entry of the history in the same step.
+    pub fn save(
+        &self,
+        name: &str,
+        body: Option<&Value>,
+        author: &Author,
+        now_ms: u64,
+    ) -> Result<(), String> {
+        let text = |e: rusqlite::Error| format!("database: {e}");
+        let mut state = self.lock();
+        let transaction = state
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(text)?;
+        let before: Option<String> = transaction
+            .query_row("SELECT body FROM sections WHERE name = ?1", [name], |row| {
+                row.get(0)
+            })
+            .optional()
+            .map_err(text)?;
+        let after = body.map(Value::to_string);
+        match &after {
+            Some(after) => transaction.execute(
                 "INSERT OR REPLACE INTO sections VALUES (?1, ?2)",
-                params![name, body.to_string()],
+                params![name, after],
             ),
-            None => state
-                .connection
-                .execute("DELETE FROM sections WHERE name = ?1", [name]),
+            None => transaction.execute("DELETE FROM sections WHERE name = ?1", [name]),
         }
-        .map(|_| ())
-        .map_err(|e| format!("database: {e}"))
+        .map_err(text)?;
+        record(
+            &transaction,
+            now_ms,
+            author,
+            name,
+            before.as_deref(),
+            after.as_deref(),
+        )
+        .map_err(text)?;
+        transaction.commit().map_err(text)
+    }
+
+    /// The history, newest first; of one section if `name` is given (empty: the defaults).
+    pub fn changes(&self, name: Option<&str>, limit: usize) -> Result<Vec<ChangeRow>, String> {
+        let text = |e: rusqlite::Error| format!("database: {e}");
+        let state = self.lock();
+        let mut statement = state
+            .connection
+            .prepare(
+                "SELECT id, time_ms, actor, via, name, action, before, after FROM changes
+                 WHERE ?1 IS NULL OR name = ?1 ORDER BY id DESC LIMIT ?2",
+            )
+            .map_err(text)?;
+        let rows = statement
+            .query_map(params![name, limit as i64], |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, i64>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, String>(3)?,
+                    row.get::<_, String>(4)?,
+                    row.get::<_, String>(5)?,
+                    row.get::<_, Option<String>>(6)?,
+                    row.get::<_, Option<String>>(7)?,
+                ))
+            })
+            .map_err(text)?;
+        let section = |body: Option<String>| {
+            body.map(|b| serde_json::from_str(&b).map_err(|e| format!("database: history: {e}")))
+                .transpose()
+        };
+        rows.map(|row| {
+            let (id, time_ms, actor, via, name, action, before, after) = row.map_err(text)?;
+            Ok(ChangeRow {
+                id: u64::try_from(id).unwrap_or_default(),
+                time_ms: u64::try_from(time_ms).unwrap_or_default(),
+                actor,
+                via,
+                name,
+                action: match action.as_str() {
+                    "create" => "create",
+                    "remove" => "remove",
+                    _ => "change",
+                },
+                before: section(before)?,
+                after: section(after)?,
+            })
+        })
+        .collect()
     }
 
     /// Forgets used tokens that can no longer be valid. Old numbers go through the guard.
     pub fn prune(&self, now_ms: u64) {
-        if let Err(e) = self.lock().forget_expired(now_ms) {
+        let mut state = self.lock();
+        if let Err(e) = state.forget_expired(now_ms) {
+            eprintln!("database: {e}");
+        }
+        let before = signed(now_ms.saturating_sub(HISTORY_KEPT_MS));
+        if let Err(e) = state
+            .connection
+            .execute("DELETE FROM changes WHERE time_ms < ?1", [before])
+        {
             eprintln!("database: {e}");
         }
     }

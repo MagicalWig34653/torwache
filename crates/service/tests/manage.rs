@@ -266,7 +266,8 @@ fn an_agent_does_the_same_over_mcp() {
             "set_integration",
             "remove_integration",
             "set_defaults",
-            "get_statistics"
+            "get_statistics",
+            "list_changes"
         ]
     );
     for tool in tools {
@@ -485,4 +486,125 @@ fn a_list_that_is_not_loaded_is_not_said_to_come_from_the_defaults() {
     assert_eq!(tor["loaded"], false);
     assert_eq!(tor["mode"]["value"], "off");
     assert_eq!(tor["mode"]["from"], "built_in", "{tor}");
+}
+
+#[test]
+fn every_change_is_kept_with_who_when_and_what() {
+    let e = env();
+    let p = Program::start(&e, "");
+    let changes = |p: &Program, query: &str| {
+        let a = p.admin("GET", &format!("/admin/v1/changes{query}"), Value::Null);
+        assert_eq!(a.status, 200, "{}", a.text);
+        a.json()["changes"].as_array().unwrap().clone()
+    };
+
+    // the file taken over at the first start is the first entry per section
+    let first = changes(&p, "");
+    assert_eq!(first.len(), 3, "{first:?}");
+    assert!(first.iter().all(|c| c["actor"] == "import"), "{first:?}");
+    assert!(first.iter().all(|c| c["action"] == "create"), "{first:?}");
+    assert!(first.iter().any(|c| c["integration"].is_null()));
+
+    // a preview leaves nothing behind
+    p.admin(
+        "PATCH",
+        "/admin/v1/integrations/shop?dry_run=true",
+        shop(&e),
+    );
+    assert_eq!(changes(&p, "").len(), 3);
+
+    p.admin("PATCH", "/admin/v1/integrations/shop", shop(&e));
+    let a = p.admin(
+        "PATCH",
+        "/admin/v1/integrations/contact",
+        json!({"rate": {"reject_at": 50}}),
+    );
+    assert_eq!(a.status, 200, "{}", a.text);
+    // a rejected change leaves nothing behind either
+    p.admin(
+        "PATCH",
+        "/admin/v1/integrations/contact",
+        json!({"pow": {"bits": 99}}),
+    );
+    call(
+        &p,
+        "set_integration",
+        json!({"name": "contact", "settings": {"rate": {"reject_at": null}}}),
+    )
+    .unwrap();
+    p.admin("PATCH", "/admin/v1/defaults", json!({"pow": {"bits": 11}}));
+    p.admin("DELETE", "/admin/v1/integrations/shop", Value::Null);
+
+    let all = changes(&p, "");
+    let story: Vec<(String, String, String)> = all
+        .iter()
+        .take(5)
+        .map(|c| {
+            let integration = c["integration"].as_str().unwrap_or("-");
+            let text = |key: &str| c[key].as_str().unwrap().to_string();
+            (text("action"), integration.into(), text("via"))
+        })
+        .collect();
+    let line = |a: &str, i: &str, v: &str| (a.to_string(), i.to_string(), v.to_string());
+    assert_eq!(
+        story,
+        [
+            line("remove", "shop", "api"),
+            line("change", "-", "api"),
+            line("change", "contact", "mcp"),
+            line("change", "contact", "api"),
+            line("create", "shop", "api"),
+        ]
+    );
+    assert!(all[..5].iter().all(|c| c["actor"] == "admin token"));
+    // newest first, with ids that only grow and a time in milliseconds
+    let ids: Vec<u64> = all.iter().map(|c| c["id"].as_u64().unwrap()).collect();
+    assert!(ids.windows(2).all(|w| w[0] > w[1]), "{ids:?}");
+    assert!(all[0]["time"].as_u64().unwrap() > 1_700_000_000_000);
+
+    // what changed, field by field; `null` is "inherited"
+    assert_eq!(
+        all[3]["fields"],
+        json!([{"path": "rate.reject_at", "from": null, "to": 50}])
+    );
+    assert_eq!(
+        all[2]["fields"],
+        json!([{"path": "rate.reject_at", "from": 50, "to": null}])
+    );
+    assert_eq!(
+        all[1]["fields"],
+        json!([{"path": "pow.bits", "from": 10, "to": 11}])
+    );
+    // a removal keeps what was there, for whoever has to put it back
+    assert!(
+        all[0]["fields"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|f| f["path"] == "hosts" && f["to"].is_null())
+    );
+
+    // by integration and by number
+    let only = changes(&p, "?integration=contact");
+    assert_eq!(only.len(), 3, "import and two changes");
+    assert_eq!(changes(&p, "?limit=2").len(), 2);
+    let a = p.admin("GET", "/admin/v1/changes?limit=0", Value::Null);
+    assert_eq!(a.status, 400, "{}", a.text);
+    let a = p.admin("GET", "/admin/v1/changes?integration=nosuch", Value::Null);
+    assert_eq!(a.json()["changes"], json!([]));
+
+    // an agent reads the same list
+    let by_agent = call(&p, "list_changes", json!({"integration": "contact"})).unwrap();
+    assert_eq!(by_agent["changes"], json!(only));
+    assert!(call(&p, "list_changes", json!({"limit": 0})).is_err());
+
+    // no secret and no address ever lands in it
+    let text = json!(all).to_string();
+    assert!(!text.contains(SECRET_SHOP) && !text.contains(SECRET_CONTACT));
+    assert!(!text.contains("127.0.0.1"));
+
+    // it is in the database, so it survives a restart
+    p.stop();
+    let p = Program::start(&e, "");
+    assert_eq!(changes(&p, ""), all);
 }
