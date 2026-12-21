@@ -374,14 +374,14 @@ fn check_form(s: &Section, place: &str) -> Result<(), ConfigError> {
     let mut wrong = Vec::new();
     for host in s.hosts.iter().flatten().filter(|h| !is_host_name(h)) {
         wrong.push(format!(
-            "{place}: hosts: \"{}\" is not a host name. Write only the name, without https:// and \
+            "hosts: \"{}\" is not a host name. Write only the name, without https:// and \
              without a port (example: www.example.org)",
             host.trim()
         ));
     }
     if let Some(sitekey) = s.sitekey.as_ref().filter(|k| !is_sitekey(k)) {
         wrong.push(format!(
-            "{place}: sitekey \"{}\" may only have letters, digits, \"_\" and \"-\" \
+            "sitekey \"{}\" may only have letters, digits, \"_\" and \"-\" \
              (example: sk_example-1)",
             sitekey.trim()
         ));
@@ -389,7 +389,8 @@ fn check_form(s: &Section, place: &str) -> Result<(), ConfigError> {
     if wrong.is_empty() {
         Ok(())
     } else {
-        Err(ConfigError(wrong.join("; ")))
+        // the place once, in front: a caller can rewrite it
+        Err(ConfigError(format!("{place}: {}", wrong.join("; "))))
     }
 }
 

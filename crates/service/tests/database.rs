@@ -148,7 +148,7 @@ fn a_wrong_host_or_sitekey_stored_earlier_only_warns_at_the_start() {
     let stored = vec![
         (
             String::new(),
-            serde_json::json!({"hosts": ["*.example.org"]}),
+            serde_json::json!({"hosts": ["*.example.org", "example.org:80"]}),
         ),
         (
             "contact".into(),
@@ -173,6 +173,9 @@ fn a_wrong_host_or_sitekey_stored_earlier_only_warns_at_the_start() {
             .any(|l| l.starts_with("warning: ") && l.contains(place) && l.contains(value));
         assert!(found, "{place} {value}: {:?}", p.seen);
     }
+    // every place is named the way the API names it, also with several wrong values in one place
+    let toml = |text: &str| text.contains("[integration.") || text.contains("[defaults]");
+    assert!(!p.seen.iter().any(|l| toml(l)), "{:?}", p.seen);
     assert_eq!(p.ask("sk_partner_0002", ORIGIN_PARTNER, &[]).status, 200);
 
     // the other integration can be changed, the wrong one only into a valid form
@@ -183,6 +186,18 @@ fn a_wrong_host_or_sitekey_stored_earlier_only_warns_at_the_start() {
     assert_eq!(a.status, 200, "{}", a.text);
     let a = p.admin("PATCH", contact, off);
     assert_eq!(a.status, 400, "{}", a.text);
+    assert!(a.text.contains("sitekey") && !toml(&a.text), "{}", a.text);
+    let a = p.admin(
+        "PATCH",
+        "/admin/v1/defaults",
+        serde_json::json!({"pow": {"bits": 12}}),
+    );
+    assert_eq!(a.status, 400, "{}", a.text);
+    assert!(
+        a.text.contains("example.org:80") && !toml(&a.text),
+        "{}",
+        a.text
+    );
     let fixed = serde_json::json!({"hosts": ["www.example.org"], "sitekey": "sk_contact_0001"});
     let a = p.admin("PATCH", contact, fixed);
     assert_eq!(a.status, 200, "{}", a.text);
