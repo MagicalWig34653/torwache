@@ -2,54 +2,54 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {report} from "./local-report.mjs";
 
-test("reports separate medians for both profiles and keeps rejections distinct from raised work", () => {
-  const cases = [
-    {name:"browser", outcome:"accepted", bits:16, cpuMs:[3,100,2]},
-    {name:"duplicate", outcome:"used", cpuMs:[0.02,0.07,0.05]},
-  ];
-  const strict = [{...cases[0], bits:19, cpuMs:[9,11,7]}, cases[1]];
-  const output = report({standard:cases, strict});
-  assert.match(output, /Chromium.*durchgekommen.*3,000.*gebremst.*9,000/);
-  assert.match(output, /abgewehrt.*used.*0,050/);
-  assert.match(output, /nicht gemessen/);
-  assert.throws(() => report({standard:cases, strict:strict.slice(1)}));
-  assert.throws(() => report({standard:cases, strict:[{...strict[0],cpuMs:[]}, cases[1]]}));
-});
-
-test("tiny values are not rounded to zero and the rate thresholds are in order", () => {
-  const cases = [
-    {name:"rate_limit", outcome:"rate_limited", bits:0, cpuMs:[0,0.0002,0.0003]},
-    {name:"rate_raise", outcome:"raise", bits:18, cpuMs:[0.02,0.07,0.05]},
-  ];
-  const output = report({standard:cases, strict:cases});
-  assert.match(output, /unter 0,001 ms CPU/);
-  assert.ok(output.indexOf("40. Aufgabe") < output.indexOf("128. Aufgabe"));
+const row = (name, values) => ({name, attempts:20, accepted:20, bits:[16,16], cpuMs:12.34, reasons:{}, ...values});
+const chromium = (bits, cpuMs) => ({name:"browser", outcome:"accepted", bits, cpuMs, readyMs:[1573,1600,1575]});
+const service = {name:"duplicate", outcome:"used", bits:0, cpuMs:[0.02,0.07,0.05]};
+const refused = {accepted:0, bits:[null,null], cpuMs:0};
+const results = (standard, strict = standard) => ({
+  standard:[chromium(16, [300,1000,200]), service], strict:[chromium(19, [900,1100,700]), service],
+  form:{missing:6, confirmed:18}, bots:{standard, strict},
 });
 
 test("bot classes state the outcome, the reason in words and the cost per signup", () => {
-  const cases = [{name:"browser", outcome:"accepted", bits:16, cpuMs:[3,100,2]}];
-  const row = (name, values) => ({name, attempts:20, accepted:20, bits:[16,16], cpuMs:12.34, reasons:{}, ...values});
-  const bots = {
-    standard: [
-      row("native"),
-      row("one_address", {attempts:200, accepted:127, bits:[16,18], reasons:{rate_limited:73}}),
-      row("no_script", {accepted:0, bits:[null,null], cpuMs:0, reasons:{bad_signature:20}}),
-    ],
-    strict: [
-      row("native", {bits:[17,17]}),
-      row("one_address", {attempts:200, accepted:127, bits:[17,19], reasons:{rate_limited:73}}),
-      row("no_script", {accepted:0, bits:[null,null], cpuMs:0, reasons:{bad_signature:20}}),
-    ],
-  };
-  const output = report({standard:cases, strict:cases, bots});
+  const output = report(results([
+    row("native"),
+    row("one_address", {attempts:200, accepted:127, bits:[16,18], reasons:{rate_limited:73}}),
+    row("no_script", {...refused, reasons:{bad_signature:20}}),
+    row("replay", {accepted:0, reasons:{used:20}}),
+  ]));
   assert.match(output, /Eigenes Programm ohne Browser.*durchgekommen · 20&nbsp;von&nbsp;20.*16 Bit · 12,3 ms CPU je Anmeldung/);
   assert.match(output, /Massenversand.*gebremst, teils abgewehrt · 127&nbsp;von&nbsp;200.*16 bis 18 Bit.*73 × zu viele Anfragen/);
   assert.match(output, /ohne JavaScript.*abgewehrt · 0&nbsp;von&nbsp;20.*20 × ohne gültige Prüfung/);
-  const visitors = [row("visitors_shared_line", {attempts:10, accepted:0, bits:[null,null], reasons:{rate_limited:10}})];
-  const shared = report({standard:cases, strict:cases, bots:{standard:visitors, strict:visitors}});
-  assert.match(shared, /zu Unrecht abgewiesen · 0&nbsp;von&nbsp;10/);
-  assert.doesNotMatch(shared, /abgewehrt/);
-  const unknown = {standard:[row("other")], strict:[row("other")]};
-  assert.throws(() => report({standard:cases, strict:cases, bots:unknown}));
-  assert.throws(() => report({standard:cases, strict:cases, bots:{...bots, strict:[]}}));
+  assert.match(output, /wiederverwendet.*>abgewehrt · 0&nbsp;von&nbsp;20.*20 × schon verwendet/);
+});
+
+test("refused visitors are false positives, not a success", () => {
+  const output = report(results([row("visitors_shared_line", {...refused, attempts:10, reasons:{rate_limited:10}})]));
+  assert.match(output, /zu Unrecht abgewiesen · 0&nbsp;von&nbsp;10/);
+  assert.doesNotMatch(output, /abgewehrt/);
+});
+
+test("browser rows show the median with its range, and the raised difficulty", () => {
+  const output = report(results([row("native")]));
+  assert.match(output, /Chromium.*durchgekommen · 16&nbsp;Bit.*300 ms CPU \(200 bis 1\.000\).*gebremst, durchgekommen · 19&nbsp;Bit.*900 ms CPU \(700 bis 1\.100\)/);
+  assert.match(output, /bereit nach 1\.575 ms/);
+});
+
+test("every case appears once and no internal code is shown", () => {
+  const output = report(results([row("replay", {accepted:0, reasons:{used:20}})]));
+  assert.equal(output.match(/<th scope="row">/g).length, 2);
+  assert.doesNotMatch(output, /<code>|HTTP \d|[a-z]+_[a-z]+/);
+  assert.match(output, /höchstens 0,05 ms/);
+});
+
+test("an incomplete or unknown measurement is an error, not a gap", () => {
+  const rows = [row("native")];
+  assert.throws(() => report(results(rows, [])));
+  assert.throws(() => report(results(rows, [row("replay")])));
+  assert.throws(() => report(results([row("other")])));
+  assert.throws(() => report(results([row("native", {reasons:{other:1}})])));
+  const missing = results(rows);
+  missing.strict = [{...chromium(19, []), readyMs:[]}, service];
+  assert.throws(() => report(missing));
 });
