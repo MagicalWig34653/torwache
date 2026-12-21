@@ -190,6 +190,37 @@ fn rate_per_visitor_ip_only_from_configured_proxies() {
 }
 
 #[test]
+fn an_unlisted_proxy_is_warned_about_once_without_the_visitor_address() {
+    let e = Env::new(&config());
+    let warnings = |log: &[String]| {
+        log.iter()
+            .filter(|l| l.contains("X-Forwarded-For"))
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+
+    // behind a proxy that is not in TORWACHE_PROXIES: one warning, however many requests
+    let mut p = Program::start(&e, "");
+    for visitor in ["203.0.113.9", "203.0.113.10", "203.0.113.11"] {
+        assert_eq!(p.challenge(Some(visitor)).status, 200);
+    }
+    // a request without the header says nothing
+    assert_eq!(p.challenge(None).status, 200);
+    let log = p.finish();
+    let found = warnings(&log);
+    assert_eq!(found.len(), 1, "{log:?}");
+    assert!(found[0].contains("127.0.0.1"), "{found:?}");
+    assert!(found[0].contains("TORWACHE_PROXIES"), "{found:?}");
+    assert!(!log.join("\n").contains("203.0.113."), "{log:?}");
+
+    // listed: nothing to warn about
+    let mut p = Program::start(&e, "127.0.0.1");
+    assert_eq!(p.challenge(Some("203.0.113.9")).status, 200);
+    let log = p.finish();
+    assert!(warnings(&log).is_empty(), "{log:?}");
+}
+
+#[test]
 fn a_change_applies_without_restart_and_the_log_says_what_protects_less() {
     let e = Env::new(&config());
     let mut p = Program::start(&e, "");

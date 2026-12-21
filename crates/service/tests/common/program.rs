@@ -102,6 +102,17 @@ impl Program {
         panic!("\"{part}\" did not appear. Log:\n{}", self.seen.join("\n"));
     }
 
+    /// Stops the program and returns the whole log, including what was read before.
+    pub fn finish(&mut self) -> Vec<String> {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        // the reader ends at the end of the pipe, and with it the channel
+        while let Ok(line) = self.log.recv() {
+            self.seen.push(line);
+        }
+        std::mem::take(&mut self.seen)
+    }
+
     /// Update with `stop-first`: SIGTERM stops cleanly.
     pub fn stop(mut self) {
         let status = Command::new("kill")
