@@ -29,22 +29,23 @@ Nachrichten verschickt und keine öffentlichen Listen geladen. Weicht ein Ergebn
 Vollständige Anmeldungen über HTTP: Aufgabe holen, rechnen, einlösen, prüfen lassen. Die Rate ist aktiv, die
 Mindestzeit beträgt 1,5 Sekunden. **Standard** sind die eingebauten Werte: 16 Bit, Listen und Automatisierung
 werden nur gezählt (`count`). **Strenger** beginnt bei 17 Bit und erschwert bei Treffern um 2 Bit (`raise`).
-Die CPU-Zeit ist die Rechenzeit des Bots je durchgekommener Anmeldung.
+Die CPU-Zeit ist die Rechenzeit des Bots je durchgekommener Anmeldung. Bei der wiederverwendeten Prüfung zählt die erste,
+reguläre Einlösung nicht mit.
 
 | Bot-Klasse | Standard | Strenger | Grund der Ablehnung |
 | --- | --- | --- | --- |
-| Einfacher HTTP-Bot ohne JavaScript | abgewehrt, 0 von 20 | abgewehrt, 0 von 20 | `bad_signature` |
-| Eigenes Programm ohne Browser | durchgekommen, 20 von 20, 10,9 ms | durchgekommen, 20 von 20, 39,9 ms | |
-| Eigenes Programm, sendet sofort | abgewehrt, 0 von 20 | abgewehrt, 0 von 20 | `too_early` |
-| Eine Prüfung 20-mal verwendet | 1 von 20 | 1 von 20 | `used` |
-| Prüfung aus einem anderen Formular | abgewehrt, 0 von 20 | abgewehrt, 0 von 20 | `wrong_action` |
-| Prüfung von einer anderen Website | abgewehrt, 0 von 20 | abgewehrt, 0 von 20 | `bad_secret` |
-| Massenversand von einer Adresse | gebremst, 127 von 200, 42,7 ms | gebremst, 127 von 200, 94,4 ms | `rate_limited` |
-| Verteilt über 200 Adressen | durchgekommen, 200 von 200, 14,5 ms | durchgekommen, 200 von 200, 26,9 ms | |
-| Verteilt über Tor-Adressen | durchgekommen, 40 von 40, 14,8 ms | gebremst, 40 von 40, 110,3 ms | |
-| Verteilt über Rechenzentren | durchgekommen, 40 von 40, 14,8 ms | gebremst, 40 von 40, 113,6 ms | |
-| Verteilt über Spamhaus-DROP-Adressen | durchgekommen, 40 von 40, 11,4 ms | gebremst, 40 von 40, 100,6 ms | |
-| Bot mit Pausen wie ein Mensch | durchgekommen, 12 von 12, 18,9 ms | durchgekommen, 12 von 12, 28,3 ms | |
+| Einfacher HTTP-Bot ohne JavaScript | abgewehrt, 0 von 20 | abgewehrt, 0 von 20 | `bad_signature`, ohne gültige Prüfung |
+| Eigenes Programm ohne Browser | durchgekommen, 20 von 20, 20,5 ms | durchgekommen, 20 von 20, 35,1 ms |  |
+| Eigenes Programm, sendet sofort | abgewehrt, 0 von 20 | abgewehrt, 0 von 20 | `too_early`, zu schnell |
+| Verbrauchte Prüfung 20-mal wiederverwendet | abgewehrt, 0 von 20 | abgewehrt, 0 von 20 | `used`, schon verwendet |
+| Prüfung aus einem anderen Formular | abgewehrt, 0 von 20 | abgewehrt, 0 von 20 | `wrong_action`, falsches Formular |
+| Prüfung von einer anderen Website | abgewehrt, 0 von 20 | abgewehrt, 0 von 20 | `bad_secret`, falsche Website |
+| Massenversand von einer Adresse | gebremst, teils abgewehrt, 127 von 200, 40,8 ms | gebremst, teils abgewehrt, 127 von 200, 80,9 ms | `rate_limited`, zu viele Anfragen |
+| Verteilt über 200 Adressen | durchgekommen, 200 von 200, 12,3 ms | durchgekommen, 200 von 200, 28,1 ms |  |
+| Verteilt über Tor-Adressen | durchgekommen, 40 von 40, 17,8 ms | gebremst, durchgekommen, 40 von 40, 108,0 ms |  |
+| Verteilt über Rechenzentren | durchgekommen, 40 von 40, 17,9 ms | gebremst, durchgekommen, 40 von 40, 85,5 ms |  |
+| Verteilt über Spamhaus-DROP-Adressen | durchgekommen, 40 von 40, 17,0 ms | gebremst, durchgekommen, 40 von 40, 103,1 ms |  |
+| Bot mit Pausen wie ein Mensch | durchgekommen, 12 von 12, 8,5 ms | durchgekommen, 12 von 12, 34,6 ms |  |
 
 **Mischverkehr mit simulierten Besuchern**, während eine Adresse massenhaft Aufgaben abruft:
 
@@ -60,26 +61,28 @@ stark, deshalb unterscheiden sich Zeilen mit gleicher Bitzahl.
 ## Chromium auf der Testseite
 
 Drei Anmeldungen je Fall und Profil, macOS auf ARM64, Chromium mit Playwright 1.65.1. Alle 18 kamen durch.
-Angegeben ist der Median aus CPU-Zeit und Zeit bis zur Versandbereitschaft.
+Angegeben ist die mittlere CPU-Zeit, in Klammern der kleinste und größte Wert. Die Spanne ist groß, weil jede Aufgabe
+unterschiedlich viele Versuche braucht und andere Programme mitrechnen. Kleine Unterschiede zwischen den Zeilen sagen
+deshalb nichts aus. Versandbereit war das Formular jeweils nach 1,6 bis 2,0 Sekunden.
 
 | Chromium ohne Fenster | Standard | Strenger |
-| --- | ---: | ---: |
-| Direkt ausgefüllt | 16 Bit, 150 / 1.577 ms | 19 Bit, 495 / 1.575 ms |
-| Getippt mit 85 ms je Taste | 16 Bit, 408 / 1.595 ms | 19 Bit, 1.041 / 1.573 ms |
-| Getarnt, getippt | 16 Bit, 596 / 1.574 ms | **17 Bit**, 482 / 1.574 ms |
+| --- | --- | --- |
+| Direkt ausgefüllt | 16 Bit, 273 ms (160 bis 287) | 19 Bit, 1.485 ms (902 bis 2.403) |
+| Getippt mit 85 ms je Taste | 16 Bit, 268 ms (177 bis 447) | 19 Bit, 788 ms (107 bis 896) |
+| Getarnt, getippt | 16 Bit, 188 ms (100 bis 742) | 17 Bit, 549 ms (359 bis 1.535) |
 
 Das getarnte Chromium verbirgt `navigator.webdriver` und umgeht damit den Zuschlag für Automatisierung.
 Weitere Tarnung ist dafür nicht nötig, weil Torwache kein anderes Browsermerkmal auswertet.
 Die CPU-Zeit summiert alle Prozesse von Chromium einschließlich Seitenaufbau.
 Quelle: [`browser/signup.spec.mjs`](../../browser/signup.spec.mjs).
 
-Die CPU-Zeit einzelner Entscheidungen im Dienst steht in `report.html` und in den [Einzelwerten](samples.json).
+Die CPU-Zeit einzelner Entscheidungen im Dienst steht in den [Einzelwerten](samples.json).
 Im Median lag sie bei allen Fällen unter 0,3 ms.
 
 ## Schwächen und Empfehlungen
 
-1. **Rechnen allein hält ein eigenes Programm nicht auf.** 10.000 Anmeldungen kosten bei rund 15 ms etwa
-   zweieinhalb Minuten CPU-Zeit. Formulare brauchen zusätzlich eine Prüfung des Inhalts oder eine Bestätigung per E-Mail.
+1. **Rechnen allein hält ein eigenes Programm nicht auf.** 10.000 Anmeldungen kosten bei 9 bis 21 ms etwa
+   anderthalb bis dreieinhalb Minuten CPU-Zeit. Formulare brauchen zusätzlich eine Prüfung des Inhalts oder eine Bestätigung per E-Mail.
    Mehr Bits treffen vor allem Besucher mit schwachen Geräten: Der Browser braucht für dieselbe Aufgabe ein Vielfaches.
 2. **Verteilter Versand fällt nicht auf.** 200 Adressen mit je einer Anmeldung bleiben unter jeder Grenze.
    Empfehlung: ungewöhnlich viele Aufgaben je Einbindung über alle Adressen erkennen, zunächst nur zählen und melden.
@@ -88,8 +91,8 @@ Im Median lag sie bei allen Fällen unter 0,3 ms.
    die Wartezeit nennen.
 4. **Der Hinweis auf Automatisierung ist freiwillig.** Ein Startparameter oder ein eigenes Programm umgeht ihn.
    Er taugt für die Statistik, nicht als Schutz. Das sollte in der Beschreibung der Einstellung stehen.
-5. **Listentreffer werden im Standard nur gezählt.** Mit `raise` steigt der Aufwand etwa auf das Siebenfache, alle
-   Anmeldungen kommen trotzdem durch. Empfehlung: im Pilotbetrieb Trefferzahlen sammeln, dann je Liste entscheiden.
+5. **Listentreffer werden im Standard nur gezählt.** Mit `raise` stieg der Aufwand auf das Fünf- bis Sechsfache, alle
+   Anmeldungen kamen trotzdem durch. Empfehlung: im Pilotbetrieb Trefferzahlen sammeln, dann je Liste entscheiden.
 6. **Eine Adresse schafft dauerhaft 127 Anmeldungen je fünf Minuten**, hochgerechnet rund 36.000 am Tag.
    Empfehlung: ein zweites, längeres Zeitfenster prüfen.
 
