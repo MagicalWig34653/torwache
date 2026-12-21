@@ -174,7 +174,33 @@ fn patched(own: Option<Value>, patch: &Value) -> Result<Value, Failure> {
     write_out(&mut own);
     write_out(&mut patch);
     merge(&mut own, &patch);
+    lower_case_hosts(&mut own);
     Ok(own)
+}
+
+/// A host name is not case sensitive: one spelling is stored, so that what is stored and what is
+/// in effect never differ.
+pub(crate) fn lower_case_hosts(section: &mut Value) {
+    let hosts = section.get_mut("hosts").and_then(Value::as_array_mut);
+    for host in hosts.into_iter().flatten() {
+        if let Value::String(text) = host {
+            text.make_ascii_lowercase();
+        }
+    }
+}
+
+/// The settings checker names the place as in the TOML file (`[integration.shop]`). Over the API
+/// or MCP nobody knows that notation.
+fn plain_place(message: String) -> String {
+    let rest = |prefix: &str| message.strip_prefix(prefix).map(str::to_string);
+    if let Some(rest) = rest("[defaults]: ") {
+        return format!("defaults: {rest}");
+    }
+    let named = message.strip_prefix("[integration.");
+    match named.and_then(|m| m.split_once("]: ")) {
+        Some((name, rest)) => format!("integration \"{name}\": {rest}"),
+        None => message,
+    }
 }
 
 impl Service {
@@ -262,7 +288,7 @@ impl Service {
         }
         let (settings, new_problems) =
             build(&sections, self.loaded_lists(), |changed| changed == name)
-                .map_err(Failure::Invalid)?;
+                .map_err(|e| Failure::Invalid(plain_place(e)))?;
         let mut answer = answer(&sections, &settings, &new_problems);
         answer["saved"] = (!dry_run).into();
         if !dry_run {

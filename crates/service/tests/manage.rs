@@ -516,6 +516,9 @@ fn a_wrong_host_or_sitekey_is_refused_and_a_plain_host_name_works() {
         assert_eq!(a.status, 400, "{patch}: {}", a.text);
         let error = a.json()["error"].as_str().unwrap().to_string();
         assert!(error.contains(clue), "{patch}: {error}");
+        // the operator saved over the API and knows no file: no TOML notation
+        assert!(error.starts_with("integration \"shop\": "), "{error}");
+        assert!(!error.contains("[integration"), "{error}");
         assert!(
             error.contains("www.example.org") || error.contains("sk_example-1"),
             "{error}"
@@ -537,6 +540,9 @@ fn a_wrong_host_or_sitekey_is_refused_and_a_plain_host_name_works() {
         .unwrap()
         .to_string();
     assert_eq!(p.ask(&sitekey, ORIGIN_SHOP, &[]).status, 200);
+    // what is stored is lower case too, not only what is in effect
+    let stored = p.admin("GET", path, Value::Null).json();
+    assert_eq!(stored["own"]["hosts"], json!(["shop.example.org"]));
 
     // a bad value in an existing integration changes nothing either
     let a = p.admin(
@@ -546,4 +552,32 @@ fn a_wrong_host_or_sitekey_is_refused_and_a_plain_host_name_works() {
     );
     assert_eq!(a.status, 400, "{}", a.text);
     assert_eq!(p.ask(&sitekey, ORIGIN_SHOP, &[]).status, 200);
+}
+
+#[test]
+fn hosts_from_the_start_file_are_stored_in_lower_case_too() {
+    let e = env();
+    e.write_config(&config().replace("\"www.example.org\"", "\"WWW.Example.org\""));
+    let p = Program::start(&e, "");
+    let stored = p
+        .admin("GET", "/admin/v1/integrations/contact", Value::Null)
+        .json();
+    assert_eq!(stored["own"]["hosts"], json!(["www.example.org"]));
+    assert_eq!(
+        stored["values"]["hosts"]["value"],
+        json!(["www.example.org"])
+    );
+    assert_eq!(p.challenge(None).status, 200);
+
+    // and in the defaults
+    let a = p.admin(
+        "PATCH",
+        "/admin/v1/defaults",
+        json!({"hosts": ["Defaults.Example.org"]}),
+    );
+    assert_eq!(a.status, 200, "{}", a.text);
+    assert_eq!(
+        a.json()["defaults"]["hosts"],
+        json!(["defaults.example.org"])
+    );
 }

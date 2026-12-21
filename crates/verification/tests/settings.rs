@@ -343,7 +343,7 @@ fn hosts_must_be_plain_host_names() {
 }
 
 #[test]
-fn hosts_are_stored_in_lower_case() {
+fn hosts_in_effect_are_lower_case() {
     let toml = MINIMAL.replace("x.example.org", "WWW.Example.org");
     assert_eq!(one(&toml, "x").hosts.value, ["www.example.org"]);
 }
