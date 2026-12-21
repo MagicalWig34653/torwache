@@ -198,8 +198,9 @@ Chromium Bilder der Zustände.
 
 **Lokaler Vergleich der Schutzregeln.** Nach der Installation im Verzeichnis `browser/` auf macOS
 oder Linux `npm run check:local` ausführen und `local-results/report.html` öffnen. Das baut den
-Release-Stand, startet die Testseite und den eigenen Dienst und vergleicht zwei Profile mit je
-drei Messungen pro Fall. [Prüfbericht mit Einzelwerten und Grenzen](berichte/torwache-bottest-2026-12-21/).
+Release-Stand, startet die Testseite und den eigenen Dienst und schickt zwölf Bot-Klassen sowie simulierte
+Besucher dagegen, je einmal mit Standardwerten und strenger.
+[Bot-Simulation mit Ergebnissen, Schwächen und Grenzen](berichte/torwache-bottest-2026-12-21/).
 
 ## IP-Listen
 

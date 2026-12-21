@@ -243,3 +243,12 @@ Abhängigkeitsbaum enthaltene Bibliothek `rustix`.
 Grund: Eine lokale Prüfung der Grenzen braucht weder fremde Adressen als Netzwerkziele
 noch Last auf dem Server. Die Kosten einer einzelnen Tokenprüfung und die einer
 Browser-Anmeldung beantworten unterschiedliche Fragen.
+
+## 2026-12-21: Bot-Klassen als Test gegen das eigene Programm
+
+Entscheidung: `crates/service/tests/bot_classes.rs` startet das echte Programm auf Loopback und schickt je Bot-Klasse
+vollständige Anmeldungen durch HTTP. `npm run check:local` führt ihn im Release-Build mit und zeigt ihn im selben
+Bericht. Das Ziel ist fest der selbst gestartete Prozess. Besucheradressen gibt es nur als `X-Forwarded-For`
+eines lokalen Proxys, Listen nur mit erfundenen Einträgen. Der Test hält auch Schwächen fest, darunter
+abgewiesene Besucher am Anschluss eines Massenversenders. Wer das ändert, passt die Erwartung bewusst an.
+Grund: Der Betreiber soll selbst sehen, was der Schutz leistet, ohne dass ein Werkzeug gegen fremde Seiten entsteht.
