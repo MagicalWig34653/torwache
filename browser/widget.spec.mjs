@@ -424,3 +424,101 @@ test("a restored page discards the token, a manual widget waits for execute", as
   await expect(manual).toHaveValue(/.+/);
   await receipt(page);
 });
+
+test("status presentation keeps important messages visible", async ({page}) => {
+  await page.goto(host.url + "/explicit");
+  await page.evaluate(() => turnstile.render(".cf-turnstile", {status:"screen-reader"}));
+  const line = page.locator(".cf-turnstile [role=status]");
+  await expect(line).toHaveText(running);
+  await expect(line).toHaveCSS("clip-path", "inset(50%)");
+  expect(await line.ariaSnapshot()).toContain(running);
+  await expect(line).toHaveText(done);
+  await expect(line).toHaveCSS("clip-path", "inset(50%)");
+  expect(await line.ariaSnapshot()).toContain(done);
+  await host.stop();
+  await page.evaluate(() => turnstile.reset());
+  await expect(line).toHaveText(retry);
+  await expect(line).toHaveCSS("clip-path", "none");
+  await expect(line).toHaveAttribute("data-state", "retry");
+});
+
+test("status presentation never hides the request to submit again", async ({page}) => {
+  await page.goto(host.url + "/explicit");
+  await page.evaluate(() => {
+    turnstile.render(".cf-turnstile", {status:"screen-reader"});
+    document.querySelector("form").dispatchEvent(new Event("submit", {cancelable:true}));
+  });
+  const line = page.locator(".cf-turnstile [role=status]");
+  await expect(line).toHaveAttribute("data-state", "blocked");
+  await expect(line).toHaveCSS("clip-path", "none");
+  await expect(line).toHaveAttribute("data-state", "resubmit");
+  await expect(line).toContainText("noch einmal");
+  await expect(line).toHaveCSS("clip-path", "none");
+});
+
+test("status presentation supports CSS and resets after completion", async ({page}) => {
+  await page.goto(host.url + "/explicit");
+  await page.addStyleTag({content:".torwache-status[data-state=running] { font-weight: 700 }"});
+  await page.evaluate(() => turnstile.render(".cf-turnstile", {status:"hide-complete"}));
+  const line = page.locator(".cf-turnstile [role=status]");
+  await expect(line).toHaveText(running);
+  await expect(line).toHaveCSS("font-weight", "700");
+  await expect(line).toHaveCSS("clip-path", "none");
+  await expect(line).toHaveText(done);
+  await expect(line).toHaveCSS("clip-path", "inset(50%)");
+  expect(await line.ariaSnapshot()).toContain(done);
+  await page.evaluate(() => turnstile.reset());
+  await expect(line).toBeEmpty();
+  await expect(line).toHaveAttribute("data-state", "idle");
+  await expect(line).toHaveText(running);
+  await expect(line).toHaveCSS("clip-path", "none");
+  await expect(line).toHaveText(done);
+  await fill(page);
+  await submit(page);
+});
+
+for (const width of [390, 1280]) for (const scheme of ["light", "dark"]) {
+  const name = "newsletter-" + width + "-" + scheme;
+  test("newsletter snippet hides completion " + name, async ({page}) => {
+    await page.setViewportSize({width, height:844});
+    await page.emulateMedia({colorScheme:scheme});
+    await page.goto(host.url + "/newsletter");
+    const line = page.locator(".torwache-status");
+    await page.getByLabel("Ihre E-Mail-Adresse").fill("alex@example.org");
+    await expect(line).toHaveText(running);
+    await expect(line).toHaveCSS("clip-path", "none");
+    await expect(line).toHaveCSS("font-weight", "600");
+    await shot(page, name + "-running");
+    await expect(line).toHaveText(done);
+    await expect(line).toHaveCSS("clip-path", "inset(50%)");
+    expect(await line.ariaSnapshot()).toContain(done);
+    await expect(page.locator(".cf-turnstile")).toHaveCSS("height", "0px");
+    await shot(page, name + "-ready");
+    await page.getByRole("button", {name:"Newsletter abonnieren"}).click();
+    await expect(page.getByText("Vielen Dank für Ihre Anmeldung.")).toBeVisible();
+    await shot(page, name + "-success");
+  });
+}
+
+test("newsletter resubmission at 200% text size on a narrow phone", async ({page}) => {
+  await page.setViewportSize({width:320, height:844});
+  await page.goto(host.url + "/newsletter");
+  await page.addStyleTag({content:"html {font-size:200%}"});
+  await page.getByLabel("Ihre E-Mail-Adresse").fill("alex@example.org");
+  const button = page.getByRole("button");
+  await button.focus();
+  await page.keyboard.press("Enter");
+  const line = page.locator(".torwache-status");
+  await expect(line).toHaveAttribute("data-state", "resubmit");
+  await expect(line).toHaveCSS("clip-path", "none");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  const lines = await button.evaluate(element => {
+    const style = getComputedStyle(element);
+    const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+    return Math.round((element.clientHeight - padding) / parseFloat(style.lineHeight));
+  });
+  expect(lines).toBeLessThanOrEqual(2);
+  await shot(page, "newsletter-320-resubmit");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Vielen Dank für Ihre Anmeldung.")).toBeVisible();
+});

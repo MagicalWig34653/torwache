@@ -110,13 +110,27 @@
     const field = document.createElement("input");
     field.type = "hidden";
     field.name = "cf-turnstile-response";
+    const presentation = option("status");
     const status = document.createElement("span");
+    status.className = "torwache-status";
+    status.dataset.state = "idle";
     status.lang = /^en(-|$)/i.test(element.closest("[lang]")?.lang) ? "en" : "de";
     const text = messages[status.lang];
     status.setAttribute("role", "status");
     status.setAttribute("aria-live", "polite");
     status.setAttribute("aria-atomic", "true");
     element.append(field, status);
+
+    function announce(state) {
+      // Keep actionable messages visible and the live region in the accessibility tree.
+      const hidden = (state === "done" && presentation === "hide-complete") ||
+        (presentation === "screen-reader" && (state === "running" || state === "done"));
+      status.dataset.state = state;
+      status.style.cssText = hidden
+        ? "position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap"
+        : "";
+      status.textContent = state === "idle" ? "" : text[state];
+    }
 
     function notify(key, value) {
       const callback = option(key);
@@ -142,7 +156,7 @@
       active = controller;
       const timeout = setTimeout(() => controller.abort(), 60000);
       const pending = setTimeout(() => {
-        if (!status.textContent) status.textContent = text.running;
+        if (!status.textContent) announce("running");
       }, 1000);
       let result;
       try {
@@ -154,7 +168,7 @@
         // A reset invalidates this entire attempt, including a late failure.
         if (active !== controller) return;
         const delay = delays[failures++];
-        status.textContent = delay ? text.retry : text.unavailable;
+        announce(delay ? "retry" : "unavailable");
         if (delay) {
           retryAt = Date.now() + delay;
           timer = setTimeout(attempt, delay);
@@ -171,7 +185,7 @@
       field.value = result.token;
       expires = result.issued + refreshAfter;
       timer = setTimeout(resume, Math.max(0, expires - Date.now()));
-      if (status.textContent) status.textContent = blocked ? text.resubmit : text.done;
+      if (status.textContent) announce(blocked ? "resubmit" : "done");
       blocked = false;
       notify("callback", field.value);
     }
@@ -180,7 +194,7 @@
       if (!started || document.hidden) return;
       if (field.value && Date.now() >= expires) {
         field.value = "";
-        status.textContent = "";
+        announce("idle");
         started = engaged;
         notify("expired-callback");
       }
@@ -200,7 +214,7 @@
       active = null;
       clearTimeout(timer);
       field.value = "";
-      status.textContent = "";
+      announce("idle");
       failures = 0;
       blocked = false;
       started = !manual;
@@ -226,7 +240,7 @@
       if (field.value || manual) return;
       event.preventDefault();
       blocked = true;
-      if (!failures) status.textContent = text.blocked;
+      if (!failures) announce("blocked");
     }
 
     const observer = form && new ResizeObserver(resume);
