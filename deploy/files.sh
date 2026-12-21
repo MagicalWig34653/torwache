@@ -22,11 +22,10 @@ own_work() {
     if [ "$(g remote | tr '\n' ' ')" != "origin " ]; then
         printf 'weitere Remotes: %s\n' "$(g remote | tr '\n' ' ')"
     fi
-    own_commits | sed 's/^/eigener Commit: /'
+    if ! g rev-parse -q --verify refs/stash >/dev/null; then own_commits | sed 's/^/eigener Commit: /'; fi
 }
 own_commits() {
-    g log --format='%h %s' --all --reflog --not --remotes --glob="refs/torwache/*" --not --glob=refs/stash 2>/dev/null |
-        head -n 5
+    g log --format='%h %s' --all --reflog --not --remotes --glob="refs/torwache/*" 2>/dev/null | head -n 5
 }
 
 # Commits on the checked-out branch that the remote does not have.
@@ -47,6 +46,8 @@ refresh_files() {
         return 0
     fi
     step "Betriebsdateien holen (Branch deploy)"
+    # a file that was only rewritten must not count as changed later on
+    g update-index -q --refresh >/dev/null || true
     url=$(g remote get-url origin) || fail "Kein Remote origin"
     OWN=$(own_work)
     depth=--depth=1
@@ -158,7 +159,8 @@ shrink_checkout() {
     fi
     others=$(g for-each-ref --format='%(refname)' | grep -v -x -e refs/heads/deploy -e refs/remotes/origin/deploy -e "$INCOMING" -e refs/remotes/origin/HEAD || true)
     if [ -z "$others" ] && [ "$(g rev-list --count HEAD)" = 1 ]; then
-        g update-ref -d "$INCOMING" 2>/dev/null || true
+        # already small; forget the previous state, or the next run would take it for the operator's own
+        [ "$DRY" = 1 ] || { g update-ref -d "$INCOMING" && g reflog expire --expire=now --all; } 2>/dev/null || true
         return 0
     fi
     if [ "$DRY" = 1 ]; then would "Git-Ordner verkleinern ($(readable_kib "$(git_kib)"))"; return 0; fi

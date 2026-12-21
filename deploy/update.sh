@@ -99,6 +99,11 @@ main() {
     confirm "Ausführen (kurz nicht erreichbar)?"
     have_image "$TARGET" || docker pull -q "$TARGET" >/dev/null || fail "Image $TARGET nicht ladbar; nichts geändert"
 
+    # a setup that never started has nothing to back up
+    if [ "$SKIP_BACKUP" = 0 ] && ! have_data && { [ "$MODE" != swarm ] || ! docker service inspect "$(service_name)" >/dev/null 2>&1; }; then
+        note "Noch keine Daten: keine Sicherung."
+        SKIP_BACKUP=1
+    fi
     if [ "$SKIP_BACKUP" = 0 ]; then
         step "Sicherung"
         make_backup 14
@@ -128,7 +133,8 @@ finish() {
 # An installation from before these scripts (documented commands, no .env): record what is running.
 take_over() {
     found=
-    if [ "$(docker info -f '{{.Swarm.ControlAvailable}}')" = true ]; then
+    if [ -z "$(TORWACHE_IMAGE=${TORWACHE_IMAGE:-unused} compose ps -q torwache 2>/dev/null)" ] &&
+        [ "$(docker info -f '{{.Swarm.ControlAvailable}}')" = true ]; then
         found=$(docker service ls --format '{{.Name}}' | grep '_torwache$' || true)
     fi
     if [ -n "$found" ]; then

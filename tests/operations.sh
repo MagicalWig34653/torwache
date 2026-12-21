@@ -131,10 +131,38 @@ secret=$(cat secrets/contact_secret)
 ./restore.sh "$backup" --yes >/dev/null 2>&1
 test "$(cat secrets/contact_secret)" = "$secret"
 
+say "5b stopped and removed containers: update still backs up the data; a new server takes over a backup"
+docker compose -f stack.yml down >/dev/null 2>&1
+set -- backups/torwache-*
+count=$#
+./update.sh --yes >"$root/after-down.log" 2>&1 || { cat "$root/after-down.log"; die "update after down"; }
+set -- backups/torwache-*
+test "$#" -gt "$count" || die "no backup of the data volume"
+accept one.example.org
+printf 'TORWACHE_LIST_TOR=off\nTORWACHE_ADMIN_ADDRESS=127.0.0.1:8081\n' >>.env
+./backup.sh >"$root/backup2.log" 2>&1
+backup=$(sed -n 's/^Sicherung: //p' "$root/backup2.log")
+docker compose -f stack.yml down -v >/dev/null 2>&1
+git clone -q --depth 1 --single-branch --branch deploy "$url" "$root/install5"
+cd "$root/install5"
+./setup.sh --restore "$backup" --yes >"$root/newserver.log" 2>&1 || { cat "$root/newserver.log"; die "restore on a new server"; }
+accept one.example.org
+has .env 'TORWACHE_LIST_TOR=off'
+has .env 'TORWACHE_ADMIN_ADDRESS=127.0.0.1:8081'
+cmp secrets/torwache_key "$install/secrets/torwache_key" || die "keys not taken over"
+docker compose -f stack.yml down -v >/dev/null 2>&1
+cd "$install"
+./update.sh --redeploy --yes >/dev/null 2>&1 || die "first folder again"
+host one.example.org
+
 say "6 local changes: identical and mergeable are kept, conflict stops before anything changes"
 printf '\n# operator note at the end\n' >>stack.yml
 printf '\n# same line upstream and here\n' >>set-host.sh
-sed -i.bak 's/^# Torwache starten/# Torwache bei uns/' README.md && rm README.md.bak
+sed -i.bak 's/^# Torwache betreiben/# Torwache bei uns/' README.md && rm README.md.bak
+grep -q '^# Torwache bei uns' README.md || die "test did not change README.md"
+# rewritten with the same content: must not count as a change
+sleep 1 && cp docs/deployment.md "$root/same" && cp "$root/same" docs/deployment.md
+echo "Release note 3b" >>"$root/export/docs/deployment.md"
 printf '\n# same line upstream and here\n' >>"$root/export/set-host.sh"
 sed -i.bak 's/^Release note 2/Release note 3/' "$root/export/README.md" && rm "$root/export/README.md.bak"
 sed -i.bak 's/^version: "3.8"/version: "3.9"/' "$root/export/stack.yml" && rm "$root/export/stack.yml.bak"
@@ -144,6 +172,7 @@ has stack.yml 'operator note'
 has stack.yml 'version: "3.9"'
 has README.md 'Torwache bei uns'
 has README.md 'Release note 3'
+has docs/deployment.md 'Release note 3b'
 test "$(git diff --name-only | sort | tr '\n' ' ')" = "README.md stack.yml " || die "unexpected diff: $(git diff --name-only)"
 accept one.example.org
 sed -i.bak 's/^version: "3.9"/version: "3.7"/' stack.yml && rm stack.yml.bak
@@ -193,6 +222,12 @@ echo "Release note 5" >>"$root/export/README.md"
 publish_files "Deployment files 5"
 ./update.sh --yes >"$root/shallow-again.log" 2>&1 || { cat "$root/shallow-again.log"; die "second update of shallow checkout"; }
 has README.md 'Release note 5'
+echo "Release note 5b" >>"$root/export/README.md"
+publish_files "Deployment files 5b"
+./update.sh --yes >"$root/third.log" 2>&1 || { cat "$root/third.log"; die "third update of shallow checkout"; }
+has README.md 'Release note 5b'
+lacks "$root/third.log" 'nicht verkleinert'
+test "$(git rev-list --count HEAD)" = 1 || die "history grows again"
 
 say "9 stash and worktree prevent shrinking and are named"
 rich="$root/install3"

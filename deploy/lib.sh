@@ -206,7 +206,12 @@ data_volume() {
         printf '%s_data' "$STACK"
     else
         id=$(compose ps -a -q torwache | head -n 1)
-        [ -n "$id" ] || return 0
+        if [ -z "$id" ]; then
+            # containers removed (compose down): the volume keeps its name
+            name=$(compose config 2>/dev/null | sed -n 's/^name: //p')
+            [ -z "$name" ] || printf '%s_data' "$name"
+            return 0
+        fi
         docker inspect -f '{{range .Mounts}}{{if eq .Destination "/var/lib/torwache"}}{{.Name}}{{end}}{{end}}' "$id"
     fi
 }
@@ -227,10 +232,12 @@ start_service() {
     if [ "$MODE" = swarm ]; then docker service scale "$(service_name)=1" >/dev/null
     else compose start torwache >/dev/null 2>&1; fi
 }
-volume_here() {
+have_data() {
     volume=$(data_volume)
-    { [ -n "$volume" ] && docker volume inspect "$volume" >/dev/null 2>&1; } ||
-        fail "Das Datenvolume liegt nicht auf diesem Rechner (im Swarm: auf dem Knoten mit dem Label torwache=true ausführen)"
+    [ -n "$volume" ] && docker volume inspect "$volume" >/dev/null 2>&1
+}
+volume_here() {
+    have_data || fail "Das Datenvolume liegt nicht auf diesem Rechner (im Swarm: auf dem Knoten mit dem Label torwache=true ausführen)"
 }
 # Stops the service, packs data volume, secrets and local settings into backups/, starts it again.
 make_backup() { # KEEP -> BACKUP

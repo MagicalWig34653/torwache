@@ -142,6 +142,12 @@ env_set TORWACHE_MODE "$MODE"
 [ "$MODE" != swarm ] || env_set TORWACHE_STACK "$STACK"
 env_set TORWACHE_SETTINGS_FILE ./settings.local.toml
 [ -z "$PROXIES" ] || env_set TORWACHE_PROXIES "$PROXIES"
+if [ -n "$RESTORE" ]; then
+    # further values of the old server, such as list sources and the management address
+    grep -E '^TORWACHE_(LIST_[A-Z_]+|ADMIN_ADDRESS)=' "$RESTORE/.env" >"$ENV_FILE.kept" 2>/dev/null || true
+    while IFS= read -r line; do env_set "${line%%=*}" "${line#*=}"; done <"$ENV_FILE.kept"
+    rm -f "$ENV_FILE.kept"
+fi
 repo_setting=$(image_repo)
 [ "$repo_setting" = "$DEFAULT_REPO" ] || env_set TORWACHE_IMAGE_REPO "$repo_setting"
 
