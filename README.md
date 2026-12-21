@@ -78,7 +78,7 @@ Oberfläche (PWA) folgt später und nutzt dieselbe API.
 `PATCH` nimmt nur die zu ändernden Felder (JSON Merge Patch): `hosts`, `secret_file`, `sitekey`, `active`, `min_age`,
 `pow`, `rate`, `automation`, `ip_lists`, `exempt_ips`, wie in der Beispieldatei. `null` nimmt einen Wert zurück, dann
 gilt wieder der geerbte. `?dry_run=true` zeigt das Ergebnis, ohne zu speichern. Ist etwas falsch, ändert sich nichts und
-`error` nennt den Grund. Eine neue Einbindung braucht `hosts` und `secret_file`; ohne `sitekey` bekommt sie einen aus ihrem Namen (`sk_<name>_<8 Zeichen>`); die Vorschau zeigt schon denselben.
+`error` nennt den Grund. Eine neue Einbindung braucht `hosts` und `secret_file`; `hosts` sind nur Namen wie `www.example.org` (ohne `https://`, Port, Pfad und Platzhalter, Großbuchstaben werden klein gelesen), ein `sitekey` hat nur Buchstaben, Ziffern, `_` und `-`; sonst lehnt der Dienst mit 400 ab und speichert nichts; ohne `sitekey` bekommt sie einen aus ihrem Namen (`sk_<name>_<8 Zeichen>`); die Vorschau zeigt schon denselben.
 
 ```sh
 curl -X PATCH http://127.0.0.1:8081/admin/v1/integrations/newsletter \

@@ -322,6 +322,17 @@ fn check_section(s: &Section, place: &str, loaded: &[IpList]) -> Result<(), Conf
         in_range(place, &field, signal.extra_bits, 1..=6)?;
     }
     networks(place, s.exempt_ips.as_deref())?;
+    if let Some(hosts) = &s.hosts {
+        for host in hosts {
+            if !is_host_name(host) {
+                return Err(ConfigError(format!(
+                    "{place}: hosts: \"{}\" is not a host name. Write only the name, without \
+                     https:// and without a port (example: www.example.org)",
+                    host.trim()
+                )));
+            }
+        }
+    }
     for (list, field, signal) in [
         (IpList::Tor, "tor", &s.ip_lists.tor),
         (
@@ -344,6 +355,27 @@ fn check_section(s: &Section, place: &str, loaded: &[IpList]) -> Result<(), Conf
         }
     }
     Ok(())
+}
+
+/// A host name as in the `Origin` of a browser: labels of letters, digits and hyphens, separated
+/// by single dots (no scheme, port, path, wildcard or trailing dot).
+fn is_host_name(host: &str) -> bool {
+    host.len() <= 253
+        && host.split('.').all(|label| {
+            (1..=63).contains(&label.len())
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        })
+}
+
+/// A sitekey is public (it stands in the HTML of the form): letters, digits, `_` and `-`.
+fn is_sitekey(sitekey: &str) -> bool {
+    sitekey
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
 fn networks(place: &str, texts: Option<&[String]>) -> Result<Option<Vec<Network>>, ConfigError> {
@@ -387,9 +419,22 @@ fn resolve(
 ) -> Result<Integration, ConfigError> {
     let missing = |field: &str| ConfigError(format!("{place}: {field} is missing"));
     let sitekey = own.sitekey.clone().filter(|s| !s.is_empty());
-    let hosts = pick(vec![], defaults.hosts.clone(), own.hosts.clone());
+    if let Some(sitekey) = &sitekey
+        && !is_sitekey(sitekey)
+    {
+        return Err(ConfigError(format!(
+            "{place}: sitekey \"{}\" may only have letters, digits, \"_\" and \"-\" \
+             (example: sk_example-1)",
+            sitekey.trim()
+        )));
+    }
+    let mut hosts = pick(vec![], defaults.hosts.clone(), own.hosts.clone());
     if hosts.value.is_empty() {
         return Err(missing("hosts"));
+    }
+    // a host name is not case sensitive: keep one spelling
+    for host in &mut hosts.value {
+        host.make_ascii_lowercase();
     }
 
     // only the built-in value can still be switched on here (see `check_section`)

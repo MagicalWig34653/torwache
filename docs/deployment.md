@@ -182,5 +182,9 @@ Port 8081 weder am Host noch über den öffentlichen Website-Proxy.
 - Den TLS-Reverse-Proxy mit dem Standardnetz des Stacks verbinden und an `http://torwache:8080`
   weiterleiten. Nur die tatsächlichen Proxy-Adressen in `TORWACHE_PROXIES` exportieren.
   Der Proxy muss eingehende `X-Forwarded-For`-Werte ersetzen. Den Verwaltungsport 8081 nicht öffentlich weiterleiten.
+  Fehlt der Proxy dort, sieht der Dienst nur dessen Adresse, und alle Besucher teilen sich eine Rate. Darauf weist
+  eine Warnung im Log hin (höchstens einmal pro Stunde): „X-Forwarded-For from 172.18.0.5 is ignored. Is this the
+  reverse proxy, and is it listed in TORWACHE_PROXIES?“ Sie nennt nur Adressen aus dem eigenen Netz, nie eine
+  Besucheradresse. Trage dann die genannte Adresse oder ihr Netz ein und starte den Dienst neu.
 - Für die eingebauten [Listenquellen](https://github.com/MagicalWig34653/torwache/blob/main/README.md#ip-listen) die drei `TORWACHE_LIST_*`-Zeilen
   im Stack entfernen. Für eigene Quellen vor dem Start die entsprechenden HTTPS-Adressen exportieren.

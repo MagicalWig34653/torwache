@@ -313,3 +313,48 @@ fn a_wrong_type_without_a_name_in_the_line_names_no_wrong_one() {
         assert_eq!(load(toml, ALL).unwrap_err().to_string(), expected, "{toml}");
     }
 }
+
+#[test]
+fn hosts_must_be_plain_host_names() {
+    for host in [
+        "https://www.example.org",
+        "www.example.org:8443",
+        "www.example.org/path",
+        "*.example.org",
+        "WWW.Example.org.",
+        "www.example.org ",
+        "-bad.example.org",
+        "a..example.org",
+        "",
+    ] {
+        let toml = MINIMAL.replace("x.example.org", host);
+        let error = load(&toml, ALL).expect_err(host).to_string();
+        // names the value and gives an example
+        assert!(error.contains("hosts"), "{host:?}: {error}");
+        assert!(error.contains(host.trim()), "{host:?}: {error}");
+        assert!(error.contains("www.example.org"), "{host:?}: {error}");
+    }
+    // also in [defaults], even if every integration overrides it
+    fails(
+        &format!("[defaults]\nhosts = [\"https://a.example.org\"]\n{MINIMAL}"),
+        "hosts",
+    );
+}
+
+#[test]
+fn hosts_are_stored_in_lower_case() {
+    let toml = MINIMAL.replace("x.example.org", "WWW.Example.org");
+    assert_eq!(one(&toml, "x").hosts.value, ["www.example.org"]);
+}
+
+#[test]
+fn a_sitekey_has_only_letters_digits_underscore_and_hyphen() {
+    for sitekey in ["a b\\n", "sk x", "sk/x", "sk.x", "schlüssel"] {
+        let toml = MINIMAL.replace("sk_x", sitekey);
+        let error = load(&toml, ALL).expect_err(sitekey).to_string();
+        assert!(error.contains("sitekey"), "{sitekey:?}: {error}");
+        assert!(error.contains("sk_example-1"), "{sitekey:?}: {error}");
+    }
+    let toml = MINIMAL.replace("sk_x", "Sk_Example-1");
+    assert_eq!(one(&toml, "x").sitekey, "Sk_Example-1");
+}
