@@ -4,19 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Torwache Verwaltung: Mockups</title>
-<!-- Static mockup of the planned admin PWA (no build). Open with ?screen=login|overview|integration|access&theme=light|dark -->
+<!-- Static mockup of the planned admin PWA (no build). Open with ?screen=<name>&theme=light|dark; names are the keys of `screens` below -->
 <style>
 :root {
-  --bg: #ffffff; --muted-bg: #f4f4f5; --card: #ffffff; --fg: #09090b; --muted: #71717a;
+  --bg: #ffffff; --muted-bg: #f4f4f5; --card: #ffffff; --fg: #09090b; --muted: #52525b;
   --border: #e4e4e7; --primary: #18181b; --primary-fg: #fafafa; --accent: #2563eb;
   --ok: #15803d; --ok-bg: #dcfce7; --warn: #a16207; --warn-bg: #fef9c3; --bad: #b91c1c;
-  --bar-pass: #2563eb; --bar-reject: #f59e0b; --sel: #eff6ff;
+  --bar-pass: #2563eb; --bar-reject: #c2410c; --sel: #eff6ff; --switch-off: #71717a;
 }
 .dark {
   --bg: #09090b; --muted-bg: #18181b; --card: #0f0f12; --fg: #fafafa; --muted: #a1a1aa;
   --border: #27272a; --primary: #fafafa; --primary-fg: #18181b; --accent: #60a5fa;
   --ok: #4ade80; --ok-bg: #14532d; --warn: #facc15; --warn-bg: #422006; --bad: #f87171;
-  --bar-pass: #60a5fa; --bar-reject: #fbbf24; --sel: #172554;
+  --bar-pass: #60a5fa; --bar-reject: #fbbf24; --sel: #172554; --switch-off: #a1a1aa;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--fg); }
@@ -59,7 +59,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .b-ok { background: var(--ok-bg); color: var(--ok); }
 .b-warn { background: var(--warn-bg); color: var(--warn); }
 .b-off { background: var(--muted-bg); color: var(--muted); border: 1px solid var(--border); }
-.sw { display: inline-block; width: 36px; height: 20px; border-radius: 999px; background: var(--border); position: relative; vertical-align: middle; }
+.sw { display: inline-block; width: 36px; height: 20px; border-radius: 999px; background: var(--switch-off); position: relative; vertical-align: middle; }
 .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); }
 .sw.on { background: var(--accent); }
 .sw.on::after { left: 18px; }
@@ -88,6 +88,22 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .input { border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px; color: var(--muted); background: var(--card); }
 .mono { font-family: "SF Mono", Menlo, monospace; font-size: 12.5px; }
 .hint { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+.link { color: var(--accent); }
+.help { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+.input.fg { color: var(--fg); }
+.chip { border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px; font-size: 13px; }
+.overlay { position: fixed; inset: 0; background: rgba(9,9,11,.55); display: grid; place-items: center; padding: 16px; }
+.dialog { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 22px; width: 100%; max-width: 460px; box-shadow: 0 20px 50px rgba(0,0,0,.3); }
+.keybox { justify-content: space-between; border: 1px solid var(--border); border-radius: 8px; padding: 6px 6px 6px 11px; background: var(--muted-bg); }
+.keybox.secret { border-color: var(--warn); }
+.mini { display: flex; gap: 22px; margin-bottom: 10px; }
+.mini b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+.mini span { font-size: 12.5px; color: var(--muted); }
+.strip { display: flex; gap: 28px; flex-wrap: wrap; padding: 12px 16px; }
+.cards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.spark { display: flex; align-items: flex-end; gap: 4px; height: 56px; border-bottom: 1px solid var(--border); }
+.spark i { flex: 1; background: var(--bar-pass); border-radius: 2px 2px 0 0; }
+.danger-zone { border-color: var(--bad); }
 /* Phone layout: navigation moves to a bottom tab bar, tables become lists */
 @media (max-width: 640px) {
   .side { display: none; }
@@ -106,6 +122,8 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   .settings td:nth-child(3), .settings th:nth-child(3) { display: none; }
   .m-origin { display: block !important; }
   .select { min-width: 0; }
+  .cards { grid-template-columns: 1fr; }
+  .grid2 .field { margin-bottom: 10px; }
 }
 </style>
 </head>
@@ -118,27 +136,59 @@ const screen = params.get("screen") || "overview";
 if (params.get("theme") === "dark") document.documentElement.classList.add("dark");
 
 const nav = [["Übersicht", "▦"], ["Standardwerte", "≡"], ["IP-Listen", "◎"], ["Zugänge", "⚿"]];
-const active = { overview: "Übersicht", empty: "Übersicht", integration: "Übersicht", access: "Zugänge" }[screen];
+const active = {
+  overview: "Übersicht", overview_b: "Übersicht", empty: "Übersicht", integration: "Übersicht", create: "Übersicht", created: "Übersicht",
+  defaults: "Standardwerte", ip_lists: "IP-Listen", access: "Zugänge", connect: "Zugänge",
+}[screen];
 const side = `<aside class="side" style="position:relative">
   <div class="brand"><div class="logo">T</div>Torwache</div>
   <nav class="nav">${nav.map(([n]) => `<a class="${n === active ? "on" : ""}">${n}</a>`).join("")}</nav>
-  <div class="user muted">Angemeldet als <b style="color:var(--fg)">Lino</b><br>Abmelden</div>
+  <div class="user muted">Angemeldet als <b style="color:var(--fg)">Lino</b></div>
 </aside>`;
-const tabbar = `<nav class="tabbar">${nav.map(([n, i]) => `<a class="${n === active ? "on" : ""}"><b>${i}</b>${n === "Standardwerte" ? "Standard" : n}</a>`).join("")}</nav>`;
+const tabbar = `<nav class="tabbar">${nav.map(([n, i]) => `<a class="${n === active ? "on" : ""}"><b>${i}</b>${n}</a>`).join("")}</nav>`;
+const page = (body) => `<div class="app">${side}<main class="main">${body}</main>${tabbar}</div>`;
+const modal = (behind, body) => `${behind}<div class="overlay"><div class="dialog">${body}</div></div>`;
+const cardHead = (title, action = "") => `<div class="row" style="justify-content:space-between;padding:10px 10px 4px"><h2 style="margin:0">${title}</h2>${action}</div>`;
 
 const days = [["Mo", 412, 18], ["Di", 455, 22], ["Mi", 398, 141], ["Do", 470, 25], ["Fr", 521, 19], ["Sa", 233, 11], ["So", 268, 14]];
-const max = 560;
-const chart = `<div class="chart">${days.map(([, p, r]) => `<div class="col"><i style="height:${p / max * 140}px;background:var(--bar-pass)"></i><i style="height:${r / max * 140}px;background:var(--bar-reject)"></i></div>`).join("")}</div>
+const chart = (scale = 1, height = 140) => `<div class="chart" style="height:${height + 10}px">${days.map(([, p, r]) => `<div class="col"><i style="height:${p * scale / 560 * height}px;background:var(--bar-pass)"></i><i style="height:${r * scale / 560 * height}px;background:var(--bar-reject)"></i></div>`).join("")}</div>
 <div class="axis">${days.map(([d]) => `<span>${d}</span>`).join("")}</div>
 <div class="legend"><span><i class="dot" style="background:var(--bar-pass)"></i>Bestanden</span><span><i class="dot" style="background:var(--bar-reject)"></i>Abgewiesen</span></div>`;
 
 const routes = [
-  ["Newsletter-Anmeldung", "www.example.org", "on", "ok", 1840, 61],
-  ["Newsletter direkt", "newsletter.example.org", "on", "ok", 655, 12],
-  ["Kontaktformular", "www.example.org", "on", "warn", 412, 176],
-  ["SDK im Browser", "shop.example.net", "off", "off", 0, 0],
+  ["Newsletter-Anmeldung", "www.example.org", "ok", 1840, 61, [260, 270, 240, 290, 300, 230, 250]],
+  ["Newsletter direkt", "newsletter.example.org", "ok", 655, 12, [90, 95, 80, 100, 110, 85, 95]],
+  ["Kontaktformular", "www.example.org", "warn", 412, 176, [50, 60, 140, 55, 60, 20, 27]],
+  ["SDK im Browser", "shop.example.net", "off", 0, 0, [0, 0, 0, 0, 0, 0, 0]],
 ];
 const statusBadge = (s) => s === "ok" ? `<span class="badge b-ok">Geschützt</span>` : s === "warn" ? `<span class="badge b-warn">Schutz abgeschwächt</span>` : `<span class="badge b-off">Ausgeschaltet</span>`;
+const fmt = (n) => n.toLocaleString("de-DE");
+const period = `<div class="seg"><span>24 Std.</span><span class="on">7 Tage</span><span>30 Tage</span><span>12 Monate</span></div>`;
+const kpis = `<div class="kpis">
+  <div class="card kpi"><p class="muted small">Aufgaben ausgegeben</p><div class="v">3.420</div><div class="d">davon gelöst 3.190 (93 %)</div></div>
+  <div class="card kpi"><p class="muted small">Prüfungen bestanden</p><div class="v">2.907</div><div class="d">+6 % zur Vorwoche</div></div>
+  <div class="card kpi"><p class="muted small">Abgewiesen</p><div class="v">249</div><div class="d">meist „zu schnell“, am Mittwoch</div></div>
+  <div class="card kpi"><p class="muted small">Erschwert</p><div class="v">318</div><div class="d">davon Tor-Netz 204</div></div>
+</div>`;
+const reasons = `<div class="card"><h2>Gründe für Abweisungen</h2><div class="reasons">
+  <div><span>Zu schnell abgeschickt</span><b>162</b></div>
+  <div><span>Zu viele Versuche von einer Adresse</span><b>58</b></div>
+  <div><span>Schon benutzt</span><b>21</b></div>
+  <div><span>Abgelaufen</span><b>8</b></div></div>
+  <p class="hint">Gespeichert ohne IP-Adressen und ohne Formularinhalte. Typische Lösezeit für Besucher: 1,9 Sekunden.</p></div>`;
+
+// Settings table shared by a single route and by the defaults page; rows: [name, value, explanation, origin]
+const settingRows = (rows) => `<table class="settings"><tr><th>Prüfung</th><th>Wert</th><th>Herkunft</th></tr>
+${rows.map(([name, value, help, origin, changed]) => {
+  const own = origin !== "Standardwert" && origin !== "Eingebaut";
+  const reset = origin === "Eigener Wert" ? ` · <a class="link">Zurücksetzen</a>` : "";
+  return `<tr><td>${name}${help ? `<span class="help">${help}</span>` : ""}<span class="m-origin${own ? " own" : ""}">${origin}${reset}</span></td>
+  <td><span class="select${changed ? " changed" : ""}">${value}</span></td>
+  <td><span class="origin${own ? " own" : ""}">${origin}</span>${reset ? `<span class="small">${reset}</span>` : ""}</td></tr>`;
+}).join("")}</table>
+<p class="hint" style="padding:0 10px 12px">Zählen: Treffer erscheinen nur in der Statistik. Erschweren: Die Aufgabe dauert für diesen Besucher etwas länger. Abweisen können nur „Mindestzeit“ und „Versuche je Adresse“.</p>`;
+const changes = (rows) => `<div class="card" style="padding:6px 6px 2px;margin-top:14px">${cardHead("Änderungen")}
+  <table>${rows.map(([when, who, what]) => `<tr><td class="muted" style="width:130px">${when}</td><td>${what}</td><td class="muted hide-m" style="text-align:right">${who}</td></tr>`).join("")}</table></div>`;
 
 const screens = {
   login: () => `<div class="login"><div class="card">
@@ -154,30 +204,26 @@ const screens = {
     <p class="hint">Dieser Weg erscheint nur, wenn er unter „Zugänge“ eingeschaltet ist.</p>
   </div></div>`,
 
-  overview: () => `<div class="app">${side}<main class="main">
-    <div class="head"><div><h1>Übersicht</h1><p class="muted">Alle Eingangswege, letzte 7 Tage. Ein Eingangsweg ist eine Stelle, an der Besucher etwas abschicken.</p></div>
-      <div class="seg"><span>24 Std.</span><span class="on">7 Tage</span><span>30 Tage</span><span>12 Monate</span></div></div>
-    <div class="kpis">
-      <div class="card kpi"><p class="muted small">Prüfungen bestanden</p><div class="v">2.907</div><div class="d">+6 % zur Vorwoche</div></div>
-      <div class="card kpi"><p class="muted small">Abgewiesen</p><div class="v">249</div><div class="d">Meist „zu schnell“ (Mittwoch)</div></div>
-      <div class="card kpi"><p class="muted small">Erschwert</p><div class="v">318</div><div class="d">Davon Tor-Netz 204</div></div>
-      <div class="card kpi"><p class="muted small">Lösezeit (Median)</p><div class="v">1,9 s</div><div class="d">Ziel unter 3 s</div></div>
-    </div>
-    <div class="grid2">
-      <div class="card"><h2>Verlauf</h2>${chart}</div>
-      <div class="card"><h2>Gründe für Abweisungen</h2><div class="reasons">
-        <div><span>Zu schnell abgeschickt</span><b>162</b></div>
-        <div><span>Zu viele Versuche von einer Adresse</span><b>58</b></div>
-        <div><span>Schon benutzt</span><b>21</b></div>
-        <div><span>Abgelaufen</span><b>8</b></div></div>
-        <p class="hint">Ohne IP-Adressen und ohne Formularinhalte gespeichert.</p></div>
-    </div>
-    <div class="card" style="padding:6px 6px 2px"><div class="row" style="justify-content:space-between;padding:10px 10px 4px"><h2 style="margin:0">Eingangswege</h2><button class="btn">Eingangsweg anlegen</button></div>
+  overview: () => page(`
+    <div class="head"><div><h1>Übersicht</h1><p class="muted">Alle Eingangswege, letzte 7 Tage. Ein Eingangsweg ist eine Stelle, an der Besucher etwas abschicken.</p></div>${period}</div>
+    ${kpis}
+    <div class="grid2"><div class="card"><h2>Verlauf</h2>${chart()}</div>${reasons}</div>
+    <div class="card" style="padding:6px 6px 2px">${cardHead("Eingangswege", `<button class="btn">Eingangsweg anlegen</button>`)}
       <table><tr><th>Name</th><th class="hide-m">Website</th><th>Zustand</th><th class="num">Bestanden</th><th class="num hide-m">Abgewiesen</th><th></th></tr>
-      ${routes.map(([n, h, a, s, p, r]) => `<tr><td><b>${n}</b><div class="small muted" style="display:none">${h}</div></td><td class="hide-m muted">${h}</td><td>${statusBadge(s)}</td><td class="num">${p.toLocaleString("de-DE")}</td><td class="num hide-m">${r}</td><td class="num muted">›</td></tr>`).join("")}</table></div>
-  </main>${tabbar}</div>`,
+      ${routes.map(([n, h, s, p, r]) => `<tr><td><b>${n}</b></td><td class="hide-m muted">${h}</td><td>${statusBadge(s)}</td><td class="num">${fmt(p)}</td><td class="num hide-m">${r}</td><td class="num muted">›</td></tr>`).join("")}</table></div>`),
 
-  empty: () => `<div class="app">${side}<main class="main">
+  // Variant B: one card per route with its own small history instead of one shared chart and a table
+  overview_b: () => page(`
+    <div class="head"><div><h1>Übersicht</h1><p class="muted">Alle Eingangswege, letzte 7 Tage</p></div>${period}</div>
+    <div class="strip card"><span><b>3.420</b> Aufgaben</span><span><b>2.907</b> bestanden</span><span><b>249</b> abgewiesen</span><span><b>318</b> erschwert</span></div>
+    <div class="row" style="justify-content:space-between;margin:18px 0 10px"><h2 style="margin:0">Eingangswege</h2><button class="btn">Eingangsweg anlegen</button></div>
+    <div class="cards">${routes.map(([n, h, s, p, r, spark]) => `<div class="card">
+      <div class="row" style="justify-content:space-between"><b>${n}</b>${statusBadge(s)}</div>
+      <p class="small muted" style="margin:2px 0 10px">${h}</p>
+      <div class="spark">${spark.map((v) => `<i style="height:${Math.max(v / 300 * 54, 2)}px"></i>`).join("")}</div>
+      <div class="row small" style="justify-content:space-between;margin-top:8px"><span>${fmt(p)} bestanden</span><span class="muted">${r} abgewiesen</span></div></div>`).join("")}</div>`),
+
+  empty: () => page(`
     <div class="head"><div><h1>Übersicht</h1><p class="muted">Noch nichts eingerichtet</p></div></div>
     <div class="card" style="text-align:center;padding:36px 20px">
       <div class="logo" style="margin:0 auto 14px;width:44px;height:44px;font-size:22px">T</div>
@@ -185,44 +231,106 @@ const screens = {
       <p class="muted" style="max-width:420px;margin:0 auto 18px">Ein Eingangsweg ist eine Stelle, an der Besucher etwas abschicken, z. B. dein Kontaktformular. Lege den ersten an; danach erscheinen hier die Zahlen.</p>
       <button class="btn primary">Eingangsweg anlegen</button>
     </div>
-    <div class="card" style="margin-top:14px;border-color:var(--bad)"><b style="color:var(--bad)">Die IP-Listen konnten nicht geladen werden.</b> <span class="muted">Der Schutz läuft weiter, nur ohne diese Listen. Nächster Versuch in 52 Minuten.</span><div style="margin-top:8px"><a style="color:var(--accent)">Zu den IP-Listen</a></div></div>
-  </main>${tabbar}</div>`,
+    <div class="card" style="margin-top:14px;border-color:var(--bad)"><b style="color:var(--bad)">Die IP-Listen konnten nicht geladen werden.</b> <span class="muted">Der Schutz läuft weiter, nur ohne diese Listen. Nächster Versuch in 52 Minuten.</span><div style="margin-top:8px"><a class="link">Zu den IP-Listen</a></div></div>`),
 
-  integration: () => `<div class="app">${side}<main class="main">
+  integration: () => page(`
     <div class="crumb">Übersicht › Kontaktformular</div>
-    <div class="head"><div><h1>Kontaktformular</h1><p class="muted">www.example.org · Schlüssel für die Seite <span class="mono">sk_contact_0001</span></p></div>
+    <div class="head"><div><h1>Kontaktformular</h1><p class="muted">www.example.org</p></div>
       <div class="row"><span class="muted">Aktiv</span><span class="sw on"></span></div></div>
-    <div class="card" style="margin-bottom:14px;border-color:var(--warn)"><b style="color:var(--warn)">Schutz abgeschwächt.</b> Mindestzeit ist hier ausgeschaltet; Abschicken in unter 1,5 s wird nicht abgewiesen. Unten bei „Mindestzeit“ wieder einschalten.</div>
-    <div class="card" style="padding:6px 6px 2px"><div class="row" style="justify-content:space-between;padding:10px 10px 4px"><h2 style="margin:0">Einstellungen</h2><span class="small muted hide-m">Ohne eigenen Wert gilt der Standardwert</span></div>
-    <table class="settings"><tr><th>Prüfung</th><th>Wert</th><th>Herkunft</th></tr>
-      <tr><td>Mindestzeit bis zum Abschicken<span class="m-origin own">Eigener Wert</span></td><td><span class="select">Aus</span></td><td><span class="origin own">Eigener Wert</span> · <a style="color:var(--accent)" class="small">Zurücksetzen</a></td></tr>
-      <tr><td>Rechenaufwand<span class="m-origin">Standardwert</span></td><td><span class="select">16 Bit</span></td><td class="origin">Standardwert</td></tr>
-      <tr><td>Versuche je Adresse<span class="m-origin">Standardwert</span></td><td><span class="select">40 / 128 in 5 Min.</span></td><td class="origin">Standardwert</td></tr>
-      <tr><td>Automatisierter Browser<span class="m-origin">Standardwert</span></td><td><span class="select">Zählen</span></td><td class="origin">Standardwert</td></tr>
-      <tr><td>Tor-Netz<span class="m-origin own">Geändert, nicht gespeichert</span></td><td><span class="select changed">Erschweren</span></td><td><span class="origin own">Geändert, nicht gespeichert</span></td></tr>
-      <tr><td>Spamhaus-Sperrliste<span class="m-origin">Standardwert</span></td><td><span class="select">Zählen</span></td><td class="origin">Standardwert</td></tr>
-      <tr><td>Rechenzentren<span class="m-origin">Standardwert</span></td><td><span class="select">Zählen</span></td><td class="origin">Standardwert</td></tr>
-      <tr><td>Ausnahmen (eigene Netze)<span class="m-origin">Standardwert</span></td><td><span class="select">Keine</span></td><td class="origin">Standardwert</td></tr>
-    </table></div>
+    <div class="card" style="margin-bottom:14px;border-color:var(--warn)"><b style="color:var(--warn)">Schutz abgeschwächt.</b> Die Mindestzeit ist hier ausgeschaltet; wer in unter 1,5 Sekunden abschickt, wird nicht abgewiesen. Unten bei „Mindestzeit“ wieder einschalten.</div>
+    <div class="grid2">
+      <div class="card"><h2>Diese Woche</h2>
+        <div class="mini"><div><b>412</b><span>bestanden</span></div><div><b>176</b><span>abgewiesen</span></div><div><b>61</b><span>erschwert</span></div></div>${chart(0.55, 70)}</div>
+      <div class="card"><h2>Allgemein</h2>
+        <div class="field"><label>Name</label><div class="input fg">Kontaktformular</div></div>
+        <div class="field"><label>Websites, auf denen das Formular steht</label><div class="row" style="flex-wrap:wrap"><span class="chip">www.example.org ×</span><a class="link small">Website hinzufügen</a></div></div>
+        <div class="field" style="margin-bottom:0"><label>Kennung für die Website</label><div class="row"><span class="mono">sk_contact_0001</span><a class="link small">Einbau-Anleitung</a></div>
+        <p class="hint">Steht öffentlich im Formular und sagt Torwache, welcher Eingangsweg gemeint ist.</p></div></div>
+    </div>
+    <div class="card" style="padding:6px 6px 2px">${cardHead("Einstellungen", `<span class="small muted hide-m">Ohne eigenen Wert gilt der Standardwert</span>`)}
+    ${settingRows([
+      ["Mindestzeit bis zum Abschicken", "Aus", "Wer schneller abschickt, wird abgewiesen.", "Eigener Wert"],
+      ["Rechenaufwand", "Normal (etwa 1 s)", "Wie lange das Gerät des Besuchers unbemerkt rechnet.", "Standardwert"],
+      ["Versuche je Adresse", "Normal", "Ab 40 Versuchen in 5 Minuten schwerer, ab 128 abgewiesen.", "Standardwert"],
+      ["Automatisierter Browser", "Zählen", "", "Standardwert"],
+      ["Tor-Netz", "Erschweren", "", "Geändert, nicht gespeichert", true],
+      ["Spamhaus-Sperrliste", "Zählen", "", "Standardwert"],
+      ["Rechenzentren", "Zählen", "", "Standardwert"],
+      ["Ausnahmen (eigene Netze)", "Keine", "Adressen, die nie erschwert werden, z. B. das Büro.", "Standardwert"],
+    ])}</div>
+    ${changes([["18.12., 09:14", "Lino", "Mindestzeit von „An“ auf „Aus“"], ["02.12., 16:40", "Claude", "Website www.example.org hinzugefügt"]])}
+    <div class="card danger-zone" style="margin-top:14px">
+      <div class="row" style="justify-content:space-between;flex-wrap:wrap"><div><b>Geheimen Schlüssel erneuern</b><p class="small muted">Der alte gilt danach nicht mehr; das Formular-System braucht den neuen.</p></div><button class="btn">Erneuern …</button></div>
+      <div class="row" style="justify-content:space-between;flex-wrap:wrap;margin-top:14px"><div><b>Eingangsweg löschen</b><p class="small muted">Das Formular ist danach nicht mehr geschützt. Die Statistik bleibt 13 Monate.</p></div><button class="btn danger">Löschen …</button></div>
+    </div>
     <div class="preview"><div><b>1 Änderung: Tor-Netz von „Zählen“ auf „Erschweren“.</b><p class="small" style="margin-top:2px">Letzte 7 Tage wären 204 Aufgaben etwas schwerer gewesen, keine abgewiesen. Gilt nur für neue Besucher.</p></div>
-      <div class="row"><button class="btn">Verwerfen</button><button class="btn primary">Speichern</button></div></div>
-  </main>${tabbar}</div>`,
+      <div class="row"><button class="btn">Verwerfen</button><button class="btn primary">Speichern</button></div></div>`),
 
-  access: () => `<div class="app">${side}<main class="main">
+  defaults: () => page(`
+    <div class="head"><div><h1>Standardwerte</h1><p class="muted">Gelten für jeden Eingangsweg, der keinen eigenen Wert hat. Betrifft gerade 3 von 4 Eingangswegen.</p></div></div>
+    <div class="card" style="padding:6px 6px 2px">
+    ${settingRows([
+      ["Mindestzeit bis zum Abschicken", "1,5 Sekunden", "Wer schneller abschickt, wird abgewiesen.", "Eingebaut"],
+      ["Rechenaufwand", "Normal (etwa 1 s)", "Wie lange das Gerät des Besuchers unbemerkt rechnet.", "Eingebaut"],
+      ["Versuche je Adresse", "Normal", "Ab 40 Versuchen in 5 Minuten schwerer, ab 128 abgewiesen.", "Eingebaut"],
+      ["Automatisierter Browser", "Zählen", "", "Eingebaut"],
+      ["Tor-Netz", "Zählen", "", "Eingebaut"],
+      ["Spamhaus-Sperrliste", "Zählen", "", "Eingebaut"],
+      ["Rechenzentren", "Erschweren", "", "Dein Standard"],
+      ["Ausnahmen (eigene Netze)", "198.51.100.0/24", "Adressen, die nie erschwert werden, z. B. das Büro.", "Dein Standard"],
+    ]).replace(/Herkunft<\/th>/, "Herkunft</th>")}</div>
+    ${changes([["15.12., 11:02", "Lino", "Rechenzentren von „Zählen“ auf „Erschweren“"], ["15.12., 10:58", "Lino", "Ausnahme 198.51.100.0/24 hinzugefügt"]])}`),
+
+  ip_lists: () => page(`
+    <div class="head"><div><h1>IP-Listen</h1><p class="muted">Öffentliche Listen bekannter Netze. Ein Treffer wird gezählt oder macht die Aufgabe schwerer, gesperrt wird dadurch nie.</p></div><button class="btn">Jetzt aktualisieren</button></div>
+    <div class="card" style="margin-bottom:14px;border-color:var(--warn)"><b style="color:var(--warn)">Rechenzentren seit 3 Tagen nicht aktualisiert.</b> Es gilt weiter der Stand vom 18.12.; der nächste Versuch läuft in 40 Minuten.</div>
+    <div class="card" style="padding:6px 6px 2px"><table>
+      <tr><th>Liste</th><th>Zustand</th><th class="num">Einträge</th><th class="hide-m">Stand</th><th class="hide-m">Treffer (7 Tage)</th></tr>
+      <tr><td><b>Tor-Netz</b><span class="help">Anonymisierungsnetz</span></td><td><span class="badge b-ok">Aktuell</span></td><td class="num">1.351</td><td class="hide-m muted">heute, 19:12</td><td class="hide-m">204</td></tr>
+      <tr><td><b>Spamhaus-Sperrliste</b><span class="help">Netze, die für Missbrauch bekannt sind</span></td><td><span class="badge b-ok">Aktuell</span></td><td class="num">1.854</td><td class="hide-m muted">heute, 06:00</td><td class="hide-m">3</td></tr>
+      <tr><td><b>Rechenzentren</b><span class="help">Server statt Haushalte</span></td><td><span class="badge b-warn">Veraltet</span></td><td class="num">54.761</td><td class="hide-m muted">18.12., 06:00</td><td class="hide-m">111</td></tr>
+    </table><p class="hint" style="padding:0 10px 12px">Woher die Listen kommen, legt der Betrieb des Servers fest. Wie stark eine Liste wirkt, stellst du unter „Standardwerte“ oder je Eingangsweg ein.</p></div>`),
+
+  create: () => modal(screens.overview(), `
+    <h2 style="font-size:17px">Eingangsweg anlegen</h2>
+    <p class="small muted" style="margin-bottom:14px">Für jede Stelle, an der Besucher etwas abschicken, einen eigenen.</p>
+    <div class="field"><label>Name</label><div class="input fg">Bewerbungsformular</div><p class="hint">Nur für dich, z. B. in der Statistik.</p></div>
+    <div class="field"><label>Website, auf der das Formular steht</label><div class="input fg">karriere.example.org</div></div>
+    <p class="small muted" style="margin:4px 0 16px">Alle Prüfungen starten mit den Standardwerten. Ändern kannst du sie danach.</p>
+    <div class="row" style="justify-content:flex-end"><button class="btn">Abbrechen</button><button class="btn primary">Anlegen</button></div>`),
+
+  created: () => modal(screens.overview(), `
+    <h2 style="font-size:17px">Bewerbungsformular ist angelegt</h2>
+    <p class="small muted" style="margin-bottom:14px">Trage beides in dein Formular-System ein. Der geheime Schlüssel wird nur jetzt angezeigt.</p>
+    <div class="field"><label>Kennung für die Website (öffentlich)</label><div class="row keybox"><span class="mono">sk_career_0005</span><button class="btn">Kopieren</button></div></div>
+    <div class="field"><label>Geheimer Schlüssel (nur für den Server)</label><div class="row keybox secret"><span class="mono">tw_sec_8f3k…q9Zr</span><button class="btn primary">Kopieren</button></div>
+      <p class="hint">Verloren? Auf der Seite des Eingangswegs „Geheimen Schlüssel erneuern“.</p></div>
+    <div class="row" style="justify-content:space-between;margin-top:16px"><a class="link small">Einbau-Anleitung</a><button class="btn">Fertig</button></div>`),
+
+  access: () => page(`
     <div class="head"><div><h1>Zugänge</h1><p class="muted">Wer die Verwaltung öffnen darf: Personen und KI-Assistenten</p></div></div>
-    <div class="card" style="padding:6px 6px 2px;margin-bottom:14px"><div class="row" style="justify-content:space-between;padding:10px 10px 4px"><h2 style="margin:0">Personen</h2><button class="btn">Person einladen</button></div>
+    <div class="card" style="padding:6px 6px 2px;margin-bottom:14px">${cardHead("Personen", `<button class="btn">Person einladen</button>`)}
       <table><tr><th>Name</th><th>Anmeldung</th><th class="hide-m">Zuletzt</th><th></th></tr>
-      <tr><td><b>Lino</b> <span class="small muted">(du)</span></td><td>2 Passkeys</td><td class="hide-m muted">heute, 19:40</td><td class="num"><button class="btn">Passkey hinzufügen</button></td></tr>
+      <tr><td><b>Lino</b> <span class="small muted">(du)</span></td><td>2 Passkeys</td><td class="hide-m muted">heute, 19:40</td><td class="num"><div class="row" style="justify-content:flex-end;flex-wrap:wrap"><button class="btn">Passkey hinzufügen</button><button class="btn">Abmelden</button></div></td></tr>
       <tr><td><b>Alex Beispiel</b></td><td>1 Passkey</td><td class="hide-m muted">vor 3 Tagen</td><td class="num"><button class="btn danger">Entfernen</button></td></tr></table></div>
     <div class="card" style="margin-bottom:14px"><div class="row" style="justify-content:space-between"><div><h2 style="margin:0 0 4px">Anmeldung mit Benutzername und Passwort</h2><p class="small muted">Zusätzlich zu Passkeys, z. B. für ein Gerät ohne Passkey. Standard: aus.</p></div><span class="sw"></span></div></div>
-    <div class="card" style="padding:6px 6px 2px"><div class="row" style="justify-content:space-between;padding:10px 10px 4px"><h2 style="margin:0">KI-Assistenten</h2><button class="btn">Assistent verbinden</button></div>
+    <div class="card" style="padding:6px 6px 2px">${cardHead("KI-Assistenten", `<button class="btn">Assistent verbinden</button>`)}
       <table><tr><th>Name</th><th>Darf</th><th class="hide-m">Zuletzt</th><th></th></tr>
       <tr><td><b>Claude</b></td><td>Lesen und ändern</td><td class="hide-m muted">vor 2 Std.</td><td class="num"><button class="btn danger">Widerrufen</button></td></tr>
       <tr><td><b>Statistik-Bericht</b></td><td>Nur lesen</td><td class="hide-m muted">gestern</td><td class="num"><button class="btn danger">Widerrufen</button></td></tr></table>
-      <p class="hint" style="padding:0 10px 12px">Der Schlüssel wird beim Anlegen einmal angezeigt. Assistenten verbinden sich über die MCP-Adresse und sehen dieselben Funktionen wie hier, nicht mehr.</p></div>
-  </main>${tabbar}</div>`,
+      <p class="hint" style="padding:0 10px 12px">Assistenten sehen dieselben Funktionen wie hier, nicht mehr. Zugänge selbst kann nur eine Person vergeben.</p></div>`),
+
+  connect: () => modal(screens.access(), `
+    <h2 style="font-size:17px">Assistent verbunden</h2>
+    <p class="small muted" style="margin-bottom:14px">„Wochenbericht“ darf <b>nur lesen</b>. Trage Adresse und Schlüssel im Assistenten ein. Der Schlüssel wird nur jetzt angezeigt.</p>
+    <div class="field"><label>Adresse</label><div class="row keybox"><span class="mono">https://verwaltung.example.org/mcp</span><button class="btn">Kopieren</button></div></div>
+    <div class="field"><label>Schlüssel</label><div class="row keybox secret"><span class="mono">tw_mcp_2Hd9…v7Lp</span><button class="btn primary">Kopieren</button></div></div>
+    <div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn">Fertig</button></div>`),
 };
 document.getElementById("root").innerHTML = screens[screen]();
+// Headless screenshots cannot scroll, so a later part of a long page is shifted up instead.
+const offset = Number(params.get("scroll")) || 0;
+if (offset) document.querySelector(".main").style.marginTop = `-${offset}px`;
 </script>
 </body>
 </html>

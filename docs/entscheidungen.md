@@ -132,3 +132,11 @@ Grund: Der erste Start braucht weder ein veröffentlichtes Paket noch ausgehende
 ## 2026-12-20: Verwaltungs-PWA, Entwurf 1 (zur Entscheidung)
 Entscheidung (Vorschlag, Review an Lino): Vier Bereiche (Übersicht mit Eingangswegen, Standardwerte, IP-Listen, Zugänge), Eingangsweg als Unterseite. SvelteKit mit shadcn-svelte, vom Dienst ausgeliefert. Jede Funktion genau einmal in der PWA und genau ein MCP-Werkzeug; Zugänge nur in der PWA (Frage 4). Vier Ja/Nein-Fragen in `docs/admin-pwa/concept.pdf`.
 Grund: Abschnitt 15 verlangt das Review der Oberfläche vor dem Bau; der Schalter „Aktiv“ und die Liste der Eingangswege stehen je nur an einer Stelle, damit nichts doppelt ist.
+
+## 2026-12-20: Verwaltungs-PWA: vier Fragen entschieden
+Entscheidung (Lino, Review 00091AE7, 20.12. 22:38): Passwort-Anmeldung als Schalter (Standard aus); mehrere Personen ohne Rollen; die PWA erzeugt das Secret eines Eingangswegs, zeigt es einmal an und speichert es verschlüsselt (nur der Signaturschlüssel bleibt Docker-Secret); Zugänge nur in der PWA, nicht per MCP.
+Grund: Empfehlungen aus `docs/admin-pwa/concept.pdf`, von Lino angenommen.
+
+## 2026-12-21: Statistik der PWA und Angriffs-Einblick teilen Kennungen und Texte
+Entscheidung: Gründe für Abweisungen haben im Kern eine feste Kennung und einen deutschen Text; die PWA zählt sie, der Angriffs-Einblick des Formular-Backends zeigt sie an einzelnen Anfragen. Neu ist der Zähler `solved` (Paket 6). Sperren und Einzelanfragen gibt es nur im Angriffs-Einblick, Einstellungen und Statistik nur in Torwache.
+Grund: Karte F162E562 verlangt dieselben Kennzahlen wie der Angriffs-Einblick (74ECA104) und keine doppelte Funktion.

@@ -510,10 +510,10 @@ Die Statistik ist Teil von Torwache selbst und in beiden Betriebsarten gleich:
 - **Entscheidung 7 ist ersetzt** (Abschnitt 14): Statt „nur Datei“ gibt es im Eigenbetrieb eine **Management-PWA** für Menschen, eine API
   und MCP. Die PWA zeigt je Einbindung Wert, Herkunft, Schalter und Statistik (wie `show` in Abschnitt 6) mit Vorschau vor dem Speichern;
   Anmeldung per Passkey. Tastatur, VoiceOver, hell und dunkel gelten (Abschnitt 8). **Die Oberfläche geht vor dem Bau als Review an Lino.**
-  Entwurf 1 mit Mockups und Fragen: `docs/admin-pwa/concept.pdf`.
+  Konzept mit Mockups und Linos Entscheidungen: `docs/admin-pwa/concept.pdf`.
 - **Eigene Datenbank** statt Dateien: Einstellungen, Verbrauchsliste und Statistik. Abschnitt 2 („keine Datenbank“) gilt bis dahin weiter.
   Mit der Datenbank wird die Konfigurationsdatei einmal übernommen und dann entfernt, samt `check` und Neuladen per Signal; einen zweiten Weg
-  zum Ändern gibt es nicht. Geheimnisse bleiben Docker-Secrets.
+  zum Ändern gibt es nicht. Der Signaturschlüssel bleibt Docker-Secret; die Secrets der Eingangswege erzeugt die PWA, zeigt sie einmal an und speichert sie verschlüsselt (Lino 20.12., Frage 3 der PWA).
 - **Branch `deploy`:** enthält nur, was der Server zum Start braucht (Stack-Datei, Beispielwerte), ohne Verlauf; das Image entsteht aus `main`.
 - Weiter gilt: eine Instanz, kein Deploy und kein neues GHCR-Paket ohne Linos Ja.
 
