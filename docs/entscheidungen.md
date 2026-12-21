@@ -217,3 +217,8 @@ Grund: v0.3.0 hat jeden Wert gespeichert; das Update darf nicht am Start scheite
 
 Entscheidung: Bei `pageshow` mit `persisted` macht das Widget ein `reset` und ruft, wenn ein Token im Feld stand, `expired-callback` auf.
 Grund: Die Seite aus dem Vor-/Zurück-Speicher hält das verbrauchte Token (in Chromium nachgestellt); die Gastseite muss erfahren, dass es nicht mehr gilt. Der Browsertest startet dafür ein eigenes Chromium mit eingeschaltetem Speicher, weil Playwright ihn abschaltet.
+
+## 2026-12-21: Gespeicherter falscher Host oder Sitekey zeigt `restricted` (Karte 2484F177)
+
+Entscheidung: `Integration::state(secret_missing, wrong_value)` kennt einen fünften Zustand `restricted` (Vorrang: fehlendes Secret vor `off` vor `restricted` vor `weakened`); es ist weiter die einzige Stelle. Der Dienst merkt sich beim Bauen der Einstellungen, welche Einbindung einen früher gespeicherten Wert falscher Form hat (ein falscher Host in den Standardwerten trifft jede Einbindung ohne eigene `hosts`). `healthz` zeigt den Zustand, die Übersicht (API und MCP, gleiche Funktion) zusätzlich `problem` mit deutschem Klartext: welcher Wert, wie beheben. Start wird nicht verweigert (Entscheidung F8DC9539).
+Grund: Bisher stand die Warnung nur einmal im Log; `healthz` sagte `ok`, Besucher bekamen still `bad_origin`. `healthz` bleibt ohne Werte (öffentlich), der Klartext steht nur in der Verwaltung.
