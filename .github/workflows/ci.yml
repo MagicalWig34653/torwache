@@ -34,3 +34,4 @@ jobs:
       - uses: actions/checkout@v5
       - run: docker build -t torwache:local .
       - run: tests/container.sh
+      - run: tests/swarm.sh
