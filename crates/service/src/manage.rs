@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 
+use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use verification::settings::{Integration, IpList, Level, Mode, Setting, Signal};
@@ -10,13 +11,16 @@ use verification::settings::{Integration, IpList, Level, Mode, Setting, Signal};
 use verification::StatisticsError;
 pub use verification::StatisticsQuery;
 
-use crate::{Problems, Service, build};
+use crate::db::{Author, ChangeRow};
+use crate::{Problems, Service, build, http};
 
 #[derive(Debug)]
 pub enum Failure {
     NotFound(String),
     /// The request is wrong; nothing was changed.
     Invalid(String),
+    /// Not let in; says no more than that.
+    Denied(String),
     /// The database failed.
     Storage(String),
 }
@@ -24,9 +28,78 @@ pub enum Failure {
 impl Failure {
     pub fn message(&self) -> &str {
         match self {
-            Failure::NotFound(m) | Failure::Invalid(m) | Failure::Storage(m) => m,
+            Failure::NotFound(m)
+            | Failure::Invalid(m)
+            | Failure::Denied(m)
+            | Failure::Storage(m) => m,
         }
     }
+}
+
+const CHANGES_DEFAULT: usize = 50;
+const CHANGES_MAX: usize = 500;
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChangesQuery {
+    /// One integration, or everything.
+    pub integration: Option<String>,
+    /// 1 to 500, default 50.
+    pub limit: Option<usize>,
+}
+
+/// Every value of a section by its path, `rate.reject_at`; lists stay whole.
+fn flatten(prefix: &str, value: &Value, into: &mut BTreeMap<String, Value>) {
+    match value {
+        Value::Object(map) => {
+            for (key, inner) in map {
+                let path = if prefix.is_empty() {
+                    key.clone()
+                } else {
+                    format!("{prefix}.{key}")
+                };
+                flatten(&path, inner, into);
+            }
+        }
+        other => {
+            into.insert(prefix.to_string(), other.clone());
+        }
+    }
+}
+
+fn flat(section: Option<&Value>) -> BTreeMap<String, Value> {
+    let mut written = section.cloned().unwrap_or(Value::Null);
+    write_out(&mut written);
+    let mut into = BTreeMap::new();
+    if written.is_object() {
+        flatten("", &written, &mut into);
+    }
+    into
+}
+
+/// The fields that differ; a field that is not there reads `null` (it is inherited).
+fn fields(before: Option<&Value>, after: Option<&Value>) -> Vec<Value> {
+    let (before, after) = (flat(before), flat(after));
+    let paths: std::collections::BTreeSet<&String> = before.keys().chain(after.keys()).collect();
+    paths
+        .into_iter()
+        .filter_map(|path| {
+            let (from, to) = (before.get(path), after.get(path));
+            (from != to).then(|| json!({"path": path, "from": from, "to": to}))
+        })
+        .collect()
+}
+
+fn shown_change(row: &ChangeRow) -> Value {
+    json!({
+        "id": row.id,
+        "time": row.time_ms,
+        "actor": row.actor,
+        "via": row.via,
+        "integration": (!row.name.is_empty()).then_some(&row.name),
+        "action": row.action,
+        "fields": fields(row.before.as_ref(), row.after.as_ref()),
+    })
 }
 
 fn missing(name: &str) -> Failure {
@@ -277,6 +350,7 @@ impl Service {
         &self,
         name: &str,
         dry_run: bool,
+        author: &Author,
         edit: impl FnOnce(Option<Value>) -> Result<Option<Value>, Failure>,
         answer: impl FnOnce(&BTreeMap<String, Value>, &verification::Settings, &Problems) -> Value,
     ) -> Result<Value, Failure> {
@@ -297,7 +371,7 @@ impl Service {
         answer["saved"] = (!dry_run).into();
         if !dry_run {
             self.db
-                .save(name, after.as_ref())
+                .save(name, after.as_ref(), author, http::now_ms())
                 .map_err(Failure::Storage)?;
             self.guard.replace(settings);
             *problems = new_problems;
@@ -315,6 +389,7 @@ impl Service {
         name: &str,
         patch: &Value,
         dry_run: bool,
+        author: &Author,
     ) -> Result<Value, Failure> {
         let edit = |own: Option<Value>| {
             let new = own.is_none();
@@ -331,32 +406,65 @@ impl Service {
             }
             Ok(Some(body))
         };
-        self.change(name, dry_run, edit, |sections, settings, problems| {
-            let shown = settings
-                .integrations()
-                .get(name)
-                .map(|i| view(name, i, sections.get(name), problems, self.loaded_lists()));
-            json!({"integration": shown})
-        })
+        self.change(
+            name,
+            dry_run,
+            author,
+            edit,
+            |sections, settings, problems| {
+                let shown = settings
+                    .integrations()
+                    .get(name)
+                    .map(|i| view(name, i, sections.get(name), problems, self.loaded_lists()));
+                json!({"integration": shown})
+            },
+        )
     }
 
-    pub fn remove_integration(&self, name: &str) -> Result<Value, Failure> {
+    pub fn remove_integration(&self, name: &str, author: &Author) -> Result<Value, Failure> {
         let edit = |own: Option<Value>| match own {
             Some(_) if !name.is_empty() => Ok(None),
             _ => Err(missing(name)),
         };
-        self.change(name, false, edit, |_, _, _| json!({"removed": name}))
+        self.change(
+            name,
+            false,
+            author,
+            edit,
+            |_, _, _| json!({"removed": name}),
+        )
     }
 
     /// Changes the fields named in `patch` for every integration that says nothing else.
-    pub fn set_defaults(&self, patch: &Value, dry_run: bool) -> Result<Value, Failure> {
+    pub fn set_defaults(
+        &self,
+        patch: &Value,
+        dry_run: bool,
+        author: &Author,
+    ) -> Result<Value, Failure> {
         let edit = |own| patched(own, patch).map(Some);
-        self.change("", dry_run, edit, |sections, settings, problems| {
+        self.change("", dry_run, author, edit, |sections, settings, problems| {
             json!({
                 "defaults": sections.get(""),
                 "integrations": self.views(sections, settings, problems),
             })
         })
+    }
+
+    /// What was changed, newest first: who, when, which way, and field by field what. Of one
+    /// integration if `integration` is given.
+    pub fn changes(&self, query: &ChangesQuery) -> Result<Value, Failure> {
+        let limit = query.limit.unwrap_or(CHANGES_DEFAULT);
+        if !(1..=CHANGES_MAX).contains(&limit) {
+            return Err(Failure::Invalid(format!(
+                "limit must be between 1 and {CHANGES_MAX}"
+            )));
+        }
+        let rows = self
+            .db
+            .changes(query.integration.as_deref(), limit)
+            .map_err(Failure::Storage)?;
+        Ok(json!({"changes": rows.iter().map(shown_change).collect::<Vec<_>>()}))
     }
 
     /// Sums and history per integration. No addresses are ever part of it.

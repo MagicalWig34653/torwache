@@ -515,7 +515,8 @@ Die Statistik ist Teil von Torwache selbst und in beiden Betriebsarten gleich:
   „Übernahme der Konfigurationsdatei“, „Verwaltung über API und MCP“). Geheimnisse bleiben Docker-Secrets.
 - **Offen: Management-PWA.** Entscheidung 7 ist ersetzt: Statt „nur Datei“ gibt es für Menschen eine PWA auf derselben API. Sie zeigt je
   Einbindung Wert, Herkunft, Schalter und Statistik mit Vorschau vor dem Speichern; Anmeldung per Passkey. Tastatur, VoiceOver, hell und
-  dunkel gelten (Abschnitt 8). **Die Oberfläche geht vor dem Bau als Review an Lino.**
+  dunkel gelten (Abschnitt 8). Konzept mit Mockups und Linos
+  Entscheidungen (angenommen am 20.12., Review 00091AE7): `docs/admin-pwa/concept.pdf`.
 - **Image und Branch `deploy`:** siehe Abschnitt 11.
 - Weiter gilt: eine Instanz, kein Deploy und kein neues GHCR-Paket ohne Linos Ja.
 

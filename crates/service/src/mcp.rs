@@ -5,13 +5,14 @@ use std::sync::{Arc, LazyLock};
 
 use axum::Json;
 use axum::body::Bytes;
-use axum::extract::State;
+use axum::extract::{Extension, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use crate::manage::{Failure, StatisticsQuery};
+use crate::admin::Actor;
+use crate::manage::{ChangesQuery, Failure, StatisticsQuery};
 use crate::{Service, admin, http};
 
 /// Protocol versions that work with this server; the first one is offered to a newer client.
@@ -30,7 +31,7 @@ struct Tool {
     description: &'static str,
     properties: Value,
     required: &'static [&'static str],
-    run: fn(&Service, Value) -> Result<Value, Failure>,
+    run: fn(&Service, &Actor, Value) -> Result<Value, Failure>,
 }
 
 impl Tool {
@@ -56,7 +57,7 @@ static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
                           from, the defaults and the IP lists.",
             properties: json!({}),
             required: &[],
-            run: |service, given| {
+            run: |service, _, given| {
                 let Nothing {} = arguments(given)?;
                 service.overview(http::now_ms())
             },
@@ -66,7 +67,7 @@ static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
             description: "One integration with every value that applies and where it comes from.",
             properties: json!({"name": name}),
             required: &["name"],
-            run: |service, given| service.integration(&arguments::<Named>(given)?.name),
+            run: |service, _, given| service.integration(&arguments::<Named>(given)?.name),
         },
         Tool {
             name: "set_integration",
@@ -74,9 +75,9 @@ static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
                           one needs hosts and secret_file.",
             properties: json!({"name": name, "settings": settings, "dry_run": dry_run}),
             required: &["name", "settings"],
-            run: |service, given| {
+            run: |service, actor, given| {
                 let a: SetIntegration = arguments(given)?;
-                service.set_integration(&a.name, &a.settings, a.dry_run)
+                service.set_integration(&a.name, &a.settings, a.dry_run, &actor.author("mcp"))
             },
         },
         Tool {
@@ -84,16 +85,18 @@ static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
             description: "Removes an integration; its forms are unknown from then on.",
             properties: json!({"name": name}),
             required: &["name"],
-            run: |service, given| service.remove_integration(&arguments::<Named>(given)?.name),
+            run: |service, actor, given| {
+                service.remove_integration(&arguments::<Named>(given)?.name, &actor.author("mcp"))
+            },
         },
         Tool {
             name: "set_defaults",
             description: "Changes the values of every integration that says nothing else.",
             properties: json!({"settings": settings, "dry_run": dry_run}),
             required: &["settings"],
-            run: |service, given| {
+            run: |service, actor, given| {
                 let a: SetDefaults = arguments(given)?;
-                service.set_defaults(&a.settings, a.dry_run)
+                service.set_defaults(&a.settings, a.dry_run, &actor.author("mcp"))
             },
         },
         Tool {
@@ -107,12 +110,52 @@ static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
                 "resolution": {"type": "string", "enum": ["hour", "day"]},
             }),
             required: &[],
-            run: |service, given| {
+            run: |service, _, given| {
                 service.statistics(&arguments::<StatisticsQuery>(given)?, http::now_ms())
             },
         },
+        Tool {
+            name: "list_changes",
+            description: "What was changed in the settings, newest first: who, when, by which way and field by field from what to what (null: inherited).",
+            properties: json!({"integration": name, "limit": {"type": "integer", "description": "1 to 500, default 50."}}),
+            required: &[],
+            run: |service, _, given| service.changes(&arguments::<ChangesQuery>(given)?),
+        },
+        Tool {
+            name: "create_setup_link",
+            description: "A link for setting up one more passkey for the management page. Valid for 15 minutes, works once.",
+            properties: json!({}),
+            required: &[],
+            run: |service, _, given| {
+                let Nothing {} = arguments(given)?;
+                service.create_setup_link(http::now_ms())
+            },
+        },
+        Tool {
+            name: "list_passkeys",
+            description: "The passkeys that may sign in to the management page, with name, creation and last use.",
+            properties: json!({}),
+            required: &[],
+            run: |service, _, given| {
+                let Nothing {} = arguments(given)?;
+                service.passkeys()
+            },
+        },
+        Tool {
+            name: "remove_passkey",
+            description: "Takes a passkey away; its sessions end with it.",
+            properties: json!({"id": {"type": "string", "description": "Id from list_passkeys."}}),
+            required: &["id"],
+            run: |service, _, given| service.remove_passkey(&arguments::<PasskeyId>(given)?.id),
+        },
     ]
 });
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PasskeyId {
+    id: String,
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -156,6 +199,7 @@ fn result(id: Value, result: Value) -> Response {
 
 pub(crate) async fn handle(
     State(service): State<Arc<Service>>,
+    Extension(actor): Extension<Actor>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
@@ -208,7 +252,7 @@ pub(crate) async fn handle(
                 None | Some(Value::Null) => json!({}),
                 Some(given) => given,
             };
-            let answer = admin::run(service, move |s| run(s, given)).await;
+            let answer = admin::run(service, move |s| run(s, &actor, given)).await;
             let content = |text: String| json!([{"type": "text", "text": text}]);
             result(
                 id,

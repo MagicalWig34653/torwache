@@ -252,3 +252,34 @@ Bericht. Das Ziel ist fest der selbst gestartete Prozess. Besucheradressen gibt 
 eines lokalen Proxys, Listen nur mit erfundenen Einträgen. Der Test hält auch Schwächen fest, darunter
 abgewiesene Besucher am Anschluss eines Massenversenders. Wer das ändert, passt die Erwartung bewusst an.
 Grund: Der Betreiber soll selbst sehen, was der Schutz leistet, ohne dass ein Werkzeug gegen fremde Seiten entsteht.
+
+## 2026-12-21: Vorarbeit zur Verwaltungs-PWA (Branch `torwache/prework-verwaltung`, Linos Ja: Review 00091AE7)
+Bestand in main vor dieser Arbeit: Statistik mit Verlauf im Kern, Datenbank, Übernahme der Konfigurationsdatei, Verwaltung über API und MCP mit Admin-Token. Neu und konzeptunabhängig: die folgenden vier Einträge. Die Oberfläche selbst bleibt dem Konzept vorbehalten.
+
+## 2026-12-21: Feste Kennungen mit deutschem Text im Kern
+Entscheidung: `verification::NAMES` hält zu jedem gezählten Namen Kennung, Art (`step`, `passed`, `rejected`, `signal`) und deutschen Text (`text_de`); `Guard::statistics` liefert `names` für alle vorkommenden Namen mit. Ein Test liest `guard.rs` und scheitert an jedem gezählten Namen ohne Eintrag.
+Grund: Wer Zahlen zeigt (PWA, Newsletter-System, Angriffs-Einblick), soll keine Kennung übersetzen müssen und keine zweite Liste führen; Kennungen bleiben für API und MCP englisch, der Text ist Nutzertext.
+
+## 2026-12-21: Änderungsverlauf in der Datenbank
+Entscheidung: Jede gespeicherte Änderung (auch die Übernahme der Datei) schreibt in derselben Transaktion eine Zeile (`changes`: Zeit, Wer, Weg `api`/`mcp`/`import`, Abschnitt, vorher, nachher). `GET /admin/v1/changes` und `list_changes` zeigen sie neueste zuerst mit den geänderten Feldern von → nach (`null` heißt geerbt). 396 Tage, wie die Tageswerte. Datenbank-Layout 2 (Umstieg aus 1 beim Start). Kein „Rückgängig“ in dieser Stufe.
+Grund: Die PWA braucht „wer hat was geändert“; ohne zweite Quelle für API und MCP. Vorher und nachher stehen so da, wie sie geschrieben wurden (nur Pfade von Dateien, nie Secrets).
+
+## 2026-12-21: Passkey-Anmeldung, Sitzungen und Einrichtungslink
+Entscheidung: `TORWACHE_ADMIN_ORIGIN` (https, für Versuche `http://localhost`) schaltet die Anmeldung ein; Relying-Party-ID ist dessen Host. Nur ES256, Nutzerprüfung verlangt, Attestation `none`, auffindbare Passkeys; Prüfung mit `p256` und `ciborium` im Dienst, kein fertiges WebAuthn-Paket (zieht OpenSSL, das Image ist musl). Den ersten Einrichtungslink erzeugt der Besitzer des Admin-Tokens (API oder MCP), 15 Minuten, einmal; weitere Geräte genauso. Sitzung: Cookie `HttpOnly`, `SameSite=Strict`, `Path=/admin`, bei https `Secure`; in der Datenbank nur als Digest; 8 Stunden Leerlauf, 7 Tage höchstens. Schreibende Anfragen mit Sitzung brauchen `Origin` gleich der Verwaltungsseite. MCP bleibt beim Token (Entscheidung vom 20.12.: MCP ohne Sitzungen). Jede Anmeldung scheitert mit derselben Meldung; Zähler eines Passkeys muss wachsen (außer er meldet immer 0). Datenbank-Layout 3.
+Grund: KONZEPT.md Abschnitt 15 (Anmeldung per Passkey); das Token bleibt der Weg für Agenten und für den Anfang. Ein Passkey-Zähler schützt vor kopierten Passkeys, `Origin` vor Formularen fremder Seiten, die das Cookie mitschicken.
+
+## 2026-12-21: Eine Quelle für alle Wege der Verwaltung
+Entscheidung: Einrichtungslinks, Passkeys anzeigen und entfernen, Verlauf und Statistik gibt es je einmal in `manage.rs`/`auth.rs`; API (Token oder Sitzung) und MCP (Token) rufen dieselben Funktionen, der Verlauf nennt den Weg und, bei Sitzungen, den Passkey (`passkey:<Name>`).
+Grund: Linos Regel „jede Funktion einmal in der Oberfläche und per MCP“; keine zweite Rechnung.
+
+## 2026-12-20: Verwaltungs-PWA, Entwurf 1
+Entscheidung (angenommen, Review 00091AE7): Vier Bereiche (Übersicht mit Eingangswegen, Standardwerte, IP-Listen, Zugänge), Eingangsweg als Unterseite. SvelteKit mit shadcn-svelte, vom Dienst ausgeliefert. Jede Funktion genau einmal in der PWA und genau ein MCP-Werkzeug; Zugänge nur in der PWA (Frage 4). Vier Ja/Nein-Fragen in `docs/admin-pwa/concept.pdf`.
+Grund: Abschnitt 15 verlangt das Review der Oberfläche vor dem Bau; der Schalter „Aktiv“ und die Liste der Eingangswege stehen je nur an einer Stelle, damit nichts doppelt ist.
+
+## 2026-12-20: Verwaltungs-PWA: vier Fragen entschieden
+Entscheidung (Lino, Review 00091AE7, 20.12. 22:38): Passwort-Anmeldung als Schalter (Standard aus); mehrere Personen ohne Rollen; die PWA erzeugt das Secret eines Eingangswegs, zeigt es einmal an und speichert es verschlüsselt (nur der Signaturschlüssel bleibt Docker-Secret); Zugänge nur in der PWA, nicht per MCP.
+Grund: Empfehlungen aus `docs/admin-pwa/concept.pdf`, von Lino angenommen.
+
+## 2026-12-21: Statistik der PWA und Angriffs-Einblick teilen Kennungen und Texte
+Entscheidung: Gründe für Abweisungen haben im Kern eine feste Kennung und einen deutschen Text; die PWA zählt sie, der Angriffs-Einblick des Formular-Backends zeigt sie an einzelnen Anfragen. Neu ist der Zähler `solved` (Paket 6). Sperren und Einzelanfragen gibt es nur im Angriffs-Einblick, Einstellungen und Statistik nur in Torwache.
+Grund: Karte F162E562 verlangt dieselben Kennzahlen wie der Angriffs-Einblick (74ECA104) und keine doppelte Funktion.

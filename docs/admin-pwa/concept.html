@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Torwache: Verwaltungs-PWA (Konzept, Fassung 2)</title>
+<!-- Source of concept.pdf. Print with a headless Chromium (see README in this folder). -->
+<style>
+@page { size: A4; margin: 13mm 14mm 13mm 14mm; }
+body { font: 9.8pt/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif; color: #18181b; margin: 0; }
+h1 { font-size: 21pt; margin: 0 0 4pt; letter-spacing: -0.01em; }
+h2 { font-size: 13.5pt; margin: 16pt 0 6pt; border-bottom: 1px solid #e4e4e7; padding-bottom: 3pt; }
+h3 { font-size: 11pt; margin: 12pt 0 4pt; }
+p { margin: 0 0 6pt; }
+ul { margin: 0 0 6pt; padding-left: 16pt; }
+li { margin-bottom: 2pt; }
+.sub { color: #52525b; margin-bottom: 12pt; }
+table { width: 100%; table-layout: fixed; border-collapse: collapse; overflow-wrap: anywhere; margin: 4pt 0 8pt; font-size: 9.5pt; }
+th { text-align: left; background: #f4f4f5; font-weight: 600; }
+th, td { border: 1px solid #e4e4e7; padding: 4pt 6pt; vertical-align: top; }
+code { font-family: Menlo, monospace; font-size: 8.6pt; background: #f4f4f5; padding: 0 2pt; border-radius: 2pt; }
+.q { border: 1px solid #d4d4d8; border-left: 4px solid #15803d; border-radius: 4pt; padding: 7pt 10pt; margin: 0 0 7pt; break-inside: avoid; }
+.q b.rec { color: #15803d; }
+figure { margin: 6pt 0 10pt; break-inside: avoid; }
+figure img { border: 1px solid #d4d4d8; border-radius: 4pt; display: block; max-width: 100%; margin: 0 auto; }
+figcaption { font-size: 9pt; color: #3f3f46; margin-top: 4pt; }
+.row { display: flex; gap: 10pt; align-items: flex-start; }
+.row figure { flex: 1; min-width: 0; }
+.page { break-before: page; }
+h2, h3 { break-after: avoid; }
+tr { break-inside: avoid; }
+.box { background: #f4f4f5; border-radius: 4pt; padding: 8pt 10pt; margin-bottom: 8pt; }
+</style>
+</head>
+<body>
+
+<h1>Torwache: Verwaltungs-PWA</h1>
+<p class="sub">Konzept, Fassung 2, 21.12.2026 · Grundlage: KONZEPT.md Abschnitt 6 und 15 (Eigenbetrieb, Paket 7) · Fassung 1 hat Lino am 20.12. angenommen (Review 00091AE7); Fassung 2 ergänzt die fehlenden Ansichten nach der Abnahme · Noch kein Bau</p>
+
+<div class="box"><b>Kurz:</b> Im Eigenbetrieb verwaltet man Torwache in einer kleinen Web-App (PWA) statt in einer Datei: Eingangswege anlegen, einstellen und löschen,
+Statistik ansehen, IP-Listen prüfen, Zugänge vergeben. Anmeldung per Passkey. Jede Funktion gibt es genau einmal in der Oberfläche und genau einmal per MCP für KI-Assistenten;
+einzige Ausnahme sind die Zugänge selbst. Die vier Fragen aus Fassung 1 sind entschieden (Abschnitt 7).</div>
+
+<h2>1. Grundsätze</h2>
+<ul>
+  <li><b>Technik wie die anderen Projekte:</b> SvelteKit mit shadcn-svelte (wie Timetrack-PWA und Newsletter), statisch gebaut und vom Dienst <code>torwache</code> selbst ausgeliefert. Kein zweiter Container.</li>
+  <li><b>Für Menschen:</b> deutsche Texte ohne Fachbegriffe („Zu schnell abgeschickt“, „Rechenaufwand: Normal (etwa 1 s)“), jede Einstellung mit einer Zeile Erklärung, hell und dunkel, Tastatur und VoiceOver, Kontrast mindestens 4,5:1 für Text und 3:1 für Grafiken (Abschnitt 8), auf dem Handy voll bedienbar.</li>
+  <li><b>Nichts doppelt:</b> Jede Funktion hat genau einen Platz in der Oberfläche und genau ein MCP-Werkzeug (Abschnitt 4). Beide rufen dieselbe interne Schnittstelle.</li>
+  <li><b>Ein Weg zum Ändern:</b> Mit der Datenbank (Paket 7) wird die Konfigurationsdatei einmal übernommen und entfällt (Entscheidung vom 20.12.). Die PWA ist dann der einzige Ort für Menschen.</li>
+  <li><b>Ehrlich und sicher:</b> Vorschau vor jedem Speichern; Änderungen gelten nur für neue Besucher; abgeschwächter Schutz ist markiert; jede Änderung steht mit Person und Zeit im Verlauf. Keine IP-Adressen und keine Formularinhalte in der Statistik.</li>
+</ul>
+
+<h2>2. Aufbau: vier Bereiche und eine Unterseite</h2>
+<table>
+  <tr><th style="width:22%">Bereich</th><th>Was man dort sieht und tut</th></tr>
+  <tr><td><b>Übersicht</b></td><td>Statistik aller Eingangswege (24 Std. / 7 Tage / 30 Tage / 12 Monate): Aufgaben ausgegeben und gelöst, bestanden, abgewiesen nach Grund, erschwert. Liste der Eingangswege mit Zustand, „Eingangsweg anlegen“.</td></tr>
+  <tr><td><b>Eingangsweg</b> (Unterseite, Klick in der Liste)</td><td>Schalter „Aktiv“, eigene Statistik, Name und Websites, Kennung für die Website mit Einbau-Anleitung, Einstellungen mit Herkunft und „Zurücksetzen“, Vorschau vor dem Speichern, Änderungen, „Geheimen Schlüssel erneuern“, „Löschen“.</td></tr>
+  <tr><td><b>Standardwerte</b></td><td>Dieselbe Einstellungstabelle für alle Eingangswege ohne eigenen Wert (Herkunft „Eingebaut“ oder „Dein Standard“), Vorschau „betrifft 3 Eingangswege“, Änderungen.</td></tr>
+  <tr><td><b>IP-Listen</b></td><td>Zustand, Einträge, Stand und Treffer je Liste; Hinweis bei veralteter Liste; „Jetzt aktualisieren“. Die Quellen legt der Betrieb fest (Entscheidung vom 20.12.).</td></tr>
+  <tr><td><b>Zugänge</b></td><td>Personen (einladen, entfernen, eigene Passkeys, Abmelden), Schalter „Benutzername und Passwort“, KI-Assistenten (verbinden mit Recht „Nur lesen“ oder „Lesen und ändern“, widerrufen).</td></tr>
+</table>
+<p>Auf dem Rechner steht die Navigation links, auf dem Handy unten als Leiste mit denselben vier Namen. Tabellen werden auf dem Handy zu Listen; Herkunft und „Zurücksetzen“ stehen dann unter dem Namen.</p>
+
+<h2 class="page">3. Mockups (Variante A, mit Fassung 1 angenommen)</h2>
+<figure><img src="images/01-overview-desktop-light.png" style="max-height:112mm"><figcaption><b>Bild 01: Übersicht, Rechner, hell.</b> Hier prüfen: Sind die vier Kennzahlen und die Gründe ohne Erklärung verständlich?</figcaption></figure>
+<figure><img src="images/02-overview-desktop-dark.png" style="max-height:112mm"><figcaption><b>Bild 02: Übersicht, Rechner, dunkel.</b> Gleiche Ansicht im dunklen Modus.</figcaption></figure>
+
+<div class="row page">
+  <figure><img src="images/03-overview-phone-light.png" style="max-height:200mm"><figcaption><b>Bild 03: Übersicht, Handy, hell.</b> Kennzahlen zweispaltig, Navigation unten.</figcaption></figure>
+  <figure><img src="images/04-overview-phone-dark.png" style="max-height:200mm"><figcaption><b>Bild 04: Übersicht, Handy, dunkel.</b> Ein Tipp auf einen Eingangsweg öffnet ihn.</figcaption></figure>
+  <figure><img src="images/16-empty-phone-light.png" style="max-height:120mm"><figcaption><b>Bild 16: Erster Start und Fehler, Handy, hell.</b> Eine Hauptaktion; der Fehlerhinweis führt zur Seite IP-Listen.</figcaption></figure>
+</div>
+
+<figure class="page"><img src="images/05-route-desktop-light.png" style="max-height:232mm"><figcaption><b>Bild 05: Eingangsweg „Kontaktformular“, Rechner, hell.</b> Hier prüfen: eigene Statistik, Name und Websites, Einstellungen in Klartext mit Herkunft, Änderungen, Schlüssel erneuern und Löschen unten, Vorschau vor dem Speichern.</figcaption></figure>
+<div class="row">
+  <figure><img src="images/06-route-phone-dark.png" style="max-height:150mm"><figcaption><b>Bild 06: Eingangsweg, Handy, dunkel:</b> Einstellungen mit „Zurücksetzen“ unter dem eigenen Wert.</figcaption></figure>
+  <figure><img src="images/06b-route-phone-dark-bottom.png" style="max-height:150mm"><figcaption><b>Bild 06b: Eingangsweg, Handy, dunkel, weiter unten:</b> Änderungen, Schlüssel erneuern, Löschen.</figcaption></figure>
+  <figure><img src="images/10-create-phone-light.png" style="max-height:150mm"><figcaption><b>Bild 10: Eingangsweg anlegen, Handy, hell.</b> Zwei Angaben, Prüfungen starten mit den Standardwerten.</figcaption></figure>
+</div>
+
+<figure class="page"><img src="images/11-created-desktop-light.png" style="max-height:108mm"><figcaption><b>Bild 11: Nach dem Anlegen, Rechner, hell.</b> Hier prüfen: Kennung und geheimer Schlüssel; der Schlüssel wird nur jetzt angezeigt (Entscheidung 3).</figcaption></figure>
+<figure><img src="images/07-defaults-desktop-light.png" style="max-height:115mm"><figcaption><b>Bild 07: Standardwerte, Rechner, hell.</b> Herkunft „Eingebaut“ oder „Dein Standard“, darunter die Änderungen.</figcaption></figure>
+
+<figure class="page"><img src="images/08-ip-lists-desktop-dark.png" style="max-height:95mm"><figcaption><b>Bild 08: IP-Listen, Rechner, dunkel.</b> Hier prüfen: Ist der Hinweis auf die veraltete Liste klar, und dass Listen nie sperren?</figcaption></figure>
+<figure><img src="images/12-access-desktop-dark.png" style="max-height:108mm"><figcaption><b>Bild 12: Zugänge, Rechner, dunkel.</b> Personen mit „Abmelden“ in der eigenen Zeile, Passwort-Schalter, KI-Assistenten.</figcaption></figure>
+<figure class="page"><img src="images/14-connect-desktop-dark.png" style="max-height:100mm"><figcaption><b>Bild 14: Assistent verbunden, Rechner, dunkel.</b> Adresse und Schlüssel, der Schlüssel nur jetzt sichtbar.</figcaption></figure>
+
+<div class="row">
+  <figure><img src="images/09-ip-lists-phone-light.png" style="max-height:112mm"><figcaption><b>Bild 09: IP-Listen, Handy, hell.</b> Stand und Treffer unter dem Namen.</figcaption></figure>
+  <figure><img src="images/13-access-phone-light.png" style="max-height:112mm"><figcaption><b>Bild 13: Zugänge, Handy, hell.</b> „Abmelden“ auch auf dem Handy erreichbar, „Zuletzt“ unter dem Namen.</figcaption></figure>
+  <figure><img src="images/15-login-phone-light.png" style="max-height:112mm"><figcaption><b>Bild 15: Anmeldung, Handy, hell.</b> Passkey zuerst; der Passwort-Teil erscheint nur, wenn er eingeschaltet ist.</figcaption></figure>
+</div>
+
+<h2 class="page">4. Jede Funktion genau einmal: Oberfläche und MCP</h2>
+<table>
+  <tr><th>Funktion</th><th>Platz in der PWA</th><th>MCP-Werkzeug</th></tr>
+  <tr><td>Statistik ansehen</td><td>Übersicht (alle); Eingangsweg (nur dieser)</td><td><code>get_stats</code> (optional ein Eingangsweg)</td></tr>
+  <tr><td>Eingangswege auflisten, einen ansehen</td><td>Übersicht, Liste; Eingangsweg</td><td><code>list_integrations</code>, <code>get_integration</code></td></tr>
+  <tr><td>Eingangsweg anlegen (Kennung und Schlüssel einmal)</td><td>Übersicht › „Eingangsweg anlegen“</td><td><code>create_integration</code></td></tr>
+  <tr><td>Eingangsweg ändern (Name, Websites, Aktiv, Einstellungen, Zurücksetzen) mit Vorschau</td><td>Eingangsweg › Speichern</td><td><code>update_integration</code> (<code>dry_run</code> = Vorschau)</td></tr>
+  <tr><td>Geheimen Schlüssel erneuern</td><td>Eingangsweg › „Erneuern …“</td><td><code>rotate_integration_secret</code></td></tr>
+  <tr><td>Eingangsweg löschen</td><td>Eingangsweg › „Löschen …“ (Rückfrage)</td><td><code>delete_integration</code></td></tr>
+  <tr><td>Standardwerte ansehen und ändern mit Vorschau</td><td>Standardwerte</td><td><code>get_defaults</code>, <code>update_defaults</code> (<code>dry_run</code>)</td></tr>
+  <tr><td>Änderungen ansehen (wer, wann, was)</td><td>unten auf der Seite, deren Werte sich geändert haben (Eingangsweg, Standardwerte). Änderungen an Zugängen stehen unten auf „Zugänge“ (Bild 12). Ein gelöschter Eingangsweg bleibt mit seiner Statistik 13 Monate in der Übersicht, als „Gelöscht“ markiert; seine Seite zeigt dann nur Statistik und Änderungen.</td><td><code>list_changes</code> (optional ein Eingangsweg)</td></tr>
+  <tr><td>IP-Listen ansehen und aktualisieren</td><td>IP-Listen</td><td><code>get_ip_lists</code>, <code>refresh_ip_lists</code></td></tr>
+  <tr><td>Personen, Passwort-Schalter, Assistenten</td><td>Zugänge</td><td>bewusst keins (Entscheidung 4)</td></tr>
+  <tr><td>Passkey hinzufügen, Abmelden</td><td>Zugänge, eigene Zeile</td><td>entfällt: betrifft nur die Sitzung im Browser</td></tr>
+</table>
+
+<h3>Zustände</h3>
+<ul>
+  <li><b>Leer:</b> „Noch kein Eingangsweg“ mit Erklärung und Knopf „Eingangsweg anlegen“ (Bild 16); die Statistik erscheint erst danach.</li>
+  <li><b>Laden:</b> graue Platzhalter in Form der Kacheln und Zeilen, kein Ladetext.</li>
+  <li><b>Fehler:</b> „Die Daten konnten nicht geladen werden. Erneut versuchen“; beim Speichern bleibt die Eingabe stehen.</li>
+  <li><b>IP-Liste veraltet oder nicht geladen:</b> gelber bzw. roter Hinweis mit Alter und nächstem Versuch (Bilder 08, 16).</li>
+  <li><b>Ohne Rechte:</b> Ein Assistent mit „Nur lesen“ bekommt beim Ändern eine klare Meldung; Personen haben alle dieselben Rechte (Entscheidung 2).</li>
+</ul>
+
+<h3>Technik in Stichworten</h3>
+<ul>
+  <li>Anmeldung per WebAuthn (Passkey) im Dienst, danach Sitzungs-Cookie (HttpOnly, SameSite=Strict). Der erste Zugang entsteht über einen einmaligen Einrichtungslink aus dem Log beim ersten Start.</li>
+  <li>Eigene Adresse der Verwaltung (z. B. <code>verwaltung.example.org</code>) hinter dem Reverse Proxy, getrennt vom öffentlichen Prüfpfad; Passkeys brauchen HTTPS und einen festen Namen.</li>
+  <li>MCP unter <code>/mcp</code> derselben Adresse, Schlüssel je Assistent, nur gehasht gespeichert. Secrets der Eingangswege verschlüsselt in der Datenbank; der Signaturschlüssel bleibt Docker-Secret.</li>
+  <li>Datenbank SQLite (Abschnitt 15): Personen, Passkeys, Assistenten-Schlüssel, Eingangswege, Einstellungen, Statistik (Stunden 14 Tage, Tage 13 Monate), Verbrauchsliste, Änderungen.</li>
+</ul>
+
+<h2>5. Statistik und Angriffs-Einblick: dieselben Zahlen, keine doppelte Funktion</h2>
+<p>Der Angriffs-Einblick (Karte 74ECA104) gehört zum Formular-Backend und zeigt <b>einzelne</b> abgewiesene Anfragen mit Adresse, Browser und Inhalt; dort wird auch gesperrt.
+Torwache zählt nur. Nach KONZEPT.md Abschnitt 15 übernimmt das Gastsystem von Torwache nur den <b>Grund</b>; so wird nichts doppelt gezählt.</p>
+<table>
+  <tr><th style="width:30%">Kennzahl</th><th>Zähler bzw. Grund (heute im Dienst)</th><th>Torwache-PWA</th><th>Angriffs-Einblick</th></tr>
+  <tr><td>Aufgaben ausgegeben / gelöst</td><td><code>challenge</code> (heute), <code>solved</code> (neu in Paket 6)</td><td>Übersicht, Eingangsweg</td><td>nicht gezeigt (keine Anfrage am Formular)</td></tr>
+  <tr><td>Prüfungen bestanden</td><td><code>ok</code> (heute, bei der Prüfung)</td><td>Übersicht, Eingangsweg</td><td>nicht gezeigt</td></tr>
+  <tr><td>Zu schnell abgeschickt</td><td><code>too_early</code></td><td rowspan="5">Anzahl je Grund, gleicher deutscher Text</td><td rowspan="5">Grund jeder einzelnen Anfrage, <b>gleicher Text</b>; Summe je Eingangsweg und Zeitraum stimmt mit Torwache überein</td></tr>
+  <tr><td>Zu viele Versuche von einer Adresse</td><td><code>rate_limited</code></td></tr>
+  <tr><td>Schon benutzt</td><td><code>used</code></td></tr>
+  <tr><td>Abgelaufen</td><td><code>expired</code></td></tr>
+  <tr><td>Ungültig (Fälschung, falsche Website oder Aktion)</td><td><code>bad_signature</code>, <code>bad_origin</code>, <code>wrong_action</code>, <code>bad_solution</code></td></tr>
+  <tr><td>Erschwert je Prüfung und Liste</td><td><code>&lt;name&gt;_raised</code></td><td>Übersicht, IP-Listen</td><td>Hinweis an der Anfrage („erschwert: Tor-Netz“)</td></tr>
+  <tr><td>Abgewiesen vom Formular-Backend selbst (z. B. falsche Aufrufart)</td><td>Gründe des Backends</td><td>nicht gezeigt, Torwache sieht sie nicht</td><td>ja</td></tr>
+</table>
+<ul>
+  <li><b>Eine Quelle für die Texte:</b> Kennung und deutscher Text je Grund liegen im Kern (<code>verification</code>) und werden von beiden Oberflächen übernommen.</li>
+  <li><b>Getrennte Aufgaben:</b> Einstellen, Erschweren und Statistik nur in Torwache; Einzelanfragen, Sperren von Netzen und Meldungen nur im Angriffs-Einblick. Nichts davon gibt es zweimal.</li>
+</ul>
+
+<h2 class="page">6. Gestaltung: zwei Varianten</h2>
+<div class="row">
+  <figure style="flex:2.2"><img src="images/17-variant-b-desktop-light.png" style="max-height:54mm"><figcaption><b>Bild 17: Variante B, Rechner, hell:</b> eine Karte je Eingangsweg mit eigenem kleinen Verlauf, Gesamtzahlen als schmale Leiste.</figcaption></figure>
+  <figure style="flex:1"><img src="images/18-variant-b-phone-dark.png" style="max-height:54mm"><figcaption><b>Bild 18: Variante B, Handy, dunkel.</b></figcaption></figure>
+</div>
+<p><b>Empfehlung: Variante A</b> (Bilder 01 bis 04, mit Fassung 1 angenommen). Sie zeigt Gründe und Verlauf auf einen Blick und lässt sich bei vielen Eingangswegen als Tabelle vergleichen.
+Variante B ist übersichtlicher bei zwei oder drei Eingangswegen, versteckt aber die Gründe für Abweisungen. Ohne neue Vorgabe bleibt es bei A.</p>
+
+<h2>7. Entscheidungen (Lino, 20.12.2026, Review 00091AE7)</h2>
+<p>Lino hat Fassung 1 am 20.12. um 22:38 ohne Kommentar angenommen (Review 00091AE7). Laut Review-Text heißt das: Alle vier Fragen gelten wie empfohlen.</p>
+<div class="q"><b>1. Benutzername und Passwort als zweiter Anmeldeweg, als Schalter unter „Zugänge“, standardmäßig aus.</b> <b class="rec">Ja.</b> Passkey bleibt der Standard (Bilder 12, 15). Ist der Schalter an, legt jede Person ihr Passwort selbst fest: in der eigenen Zeile unter „Zugänge“ mit „Passwort festlegen“, neben „Passkey hinzufügen“.</div>
+<div class="q"><b>2. Mehrere Personen, alle mit denselben Rechten, keine Rollen in Version 1.</b> <b class="rec">Ja.</b> Die letzte Person kann sich nicht selbst entfernen.</div>
+<div class="q"><b>3. Die PWA erzeugt den geheimen Schlüssel eines neuen Eingangswegs und zeigt ihn einmal an.</b> <b class="rec">Ja.</b> Der Schlüssel liegt verschlüsselt in der Datenbank; nur der Signaturschlüssel bleibt Docker-Secret (Bild 11). KONZEPT.md Abschnitt 15 ist angepasst.</div>
+<div class="q"><b>4. Zugänge (Personen und KI-Assistenten) nur in der PWA, nicht per MCP.</b> <b class="rec">Ja.</b> Ein Assistent kann sich so weder selbst noch anderen Zugang geben.</div>
+
+<h2>8. Was unabhängig davon gebaut werden muss</h2>
+<ul>
+  <li>Statistik mit Verlauf, festen Kennungen und deutschen Texten je Grund im Kern (Paket 6), gemeinsam mit dem Angriffs-Einblick.</li>
+  <li>Datenbank des Eigenbetriebs mit einmaliger Übernahme der Konfigurationsdatei und Änderungsverlauf (Paket 7).</li>
+  <li>Passkey-Anmeldung mit Sitzungen und Einrichtungslink.</li>
+  <li>Interne Verwaltungs-Schnittstelle, die PWA und MCP gemeinsam nutzen.</li>
+</ul>
+<p>Reihenfolge wie beschlossen: Die PWA kommt mit Paket 7 (Meilenstein 2), nach dem Torwache-Modul im Newsletter-System.</p>
+
+</body>
+</html>

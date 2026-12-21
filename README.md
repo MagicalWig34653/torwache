@@ -26,6 +26,7 @@ Einbindungen, Vorgaben und Zahlen liegen in einer eigenen Datenbank (SQLite, ein
 | `TORWACHE_ADDRESS` | `0.0.0.0:8080` | API, hinter einen Reverse Proxy mit TLS |
 | `TORWACHE_ADMIN_ADDRESS` | `127.0.0.1:8081` | Verwaltungs-API und MCP, nicht öffentlich machen |
 | `TORWACHE_ADMIN_TOKEN_FILE` | `/run/secrets/admin_token` | Token der Verwaltung, mindestens 32 Zeichen; ohne Datei ist sie aus |
+| `TORWACHE_ADMIN_ORIGIN` | leer | Adresse der Verwaltungsseite, z. B. `https://torwache.example.org`; schaltet die Anmeldung per Passkey ein (`http` nur für `localhost`) |
 | `TORWACHE_PROXIES` | leer | Netze, deren `X-Forwarded-For` gilt, mit Komma getrennt |
 | `TORWACHE_LIST_DIR` | `/var/lib/torwache/lists` | geladene IP-Listen, auf ein Volume |
 | `TORWACHE_LIST_TOR` | Tor Project | Adressen der Liste, mit Komma getrennt, oder `off` |
@@ -63,8 +64,9 @@ ausgeschaltete Wege eingeschlossen), `rejected` (abgewiesen, auch ohne Token), `
 
 ## Verwaltung
 
-Auf `TORWACHE_ADMIN_ADDRESS`, jede Anfrage mit `Authorization: Bearer <Admin-Token>`. API und MCP tun dasselbe; eine
-Oberfläche (PWA) folgt später und nutzt dieselbe API.
+Auf `TORWACHE_ADMIN_ADDRESS`, jede Anfrage mit `Authorization: Bearer <Admin-Token>` oder (nur API, nicht MCP) mit der
+Sitzung einer Passkey-Anmeldung, siehe unten. API und MCP tun dasselbe; eine Oberfläche (PWA) folgt später und nutzt
+dieselbe API.
 
 | API | MCP-Werkzeug (`POST /mcp`) | Wirkung |
 |---|---|---|
@@ -73,7 +75,11 @@ Oberfläche (PWA) folgt später und nutzt dieselbe API.
 | `PATCH /admin/v1/integrations/{name}` | `set_integration` | anlegen oder ändern, wirkt sofort für neue Besucher |
 | `DELETE /admin/v1/integrations/{name}` | `remove_integration` | löschen |
 | `PATCH /admin/v1/defaults` | `set_defaults` | Werte für alle, die selbst nichts sagen |
-| `GET /admin/v1/stats` | `get_statistics` | Zahlen je Einbindung; `integration`, `from`, `to` (Millisekunden), `resolution=hour\|day` |
+| `GET /admin/v1/stats` | `get_statistics` | Zahlen je Einbindung; `integration`, `from`, `to` (Millisekunden), `resolution=hour\|day`; `names` gibt zu jedem Namen Art und deutschen Text |
+| `GET /admin/v1/changes` | `list_changes` | Änderungsverlauf, neueste zuerst: wer, wann, auf welchem Weg (`api`, `mcp`, `import`), je Feld von → nach; `integration`, `limit` (1 bis 500) |
+| `POST /admin/v1/setup-links` | `create_setup_link` | Link, um einen Passkey einzurichten; 15 Minuten, einmal |
+| `GET /admin/v1/passkeys` | `list_passkeys` | Passkeys mit Name, Anlage und letzter Nutzung, nie die Schlüssel |
+| `DELETE /admin/v1/passkeys/{id}` | `remove_passkey` | Passkey entfernen, seine Sitzungen enden mit |
 
 `PATCH` nimmt nur die zu ändernden Felder (JSON Merge Patch): `hosts`, `secret_file`, `sitekey`, `active`, `min_age`,
 `pow`, `rate`, `automation`, `ip_lists`, `exempt_ips`, wie in der Beispieldatei. `null` nimmt einen Wert zurück, dann
@@ -85,6 +91,17 @@ curl -X PATCH http://127.0.0.1:8081/admin/v1/integrations/newsletter \
   -H "Authorization: Bearer $(cat admin_token)" \
   -d '{"hosts": ["www.example.org"], "secret_file": "/run/secrets/newsletter_secret"}'
 ```
+
+**Anmeldung per Passkey (für die Oberfläche):** Mit `TORWACHE_ADMIN_ORIGIN` gibt es zusätzlich Sitzungen. Den ersten
+Link erzeugt, wer das Admin-Token hat (`POST /admin/v1/setup-links`, auch per MCP); wer den Link öffnet, richtet in
+15 Minuten einmal einen Passkey ein und ist danach angemeldet. Weitere Geräte richtet man mit einem weiteren Link ein
+(angemeldet oder mit dem Token). Eine Sitzung ist ein Cookie (`HttpOnly`, `SameSite=Strict`, bei `https` auch `Secure`),
+sie endet nach 8 Stunden ohne Nutzung, spätestens nach 7 Tagen, und wird beim Abmelden oder beim Entfernen des Passkeys
+sofort beendet. Eine Sitzung darf nur schreiben, wenn die Anfrage von der Verwaltungsseite kommt (`Origin`); MCP
+nimmt nur das Token. Die Schritte der Anmeldung (ohne Sitzung erreichbar): `POST /admin/v1/auth/register/options` und
+`…/register` (Link-Code), `POST /admin/v1/auth/login/options` und `…/login`; dazu `GET /admin/v1/auth/session` und
+`POST /admin/v1/auth/logout`. Optionen und Antworten haben die JSON-Form von `PublicKeyCredential`
+(`parseCreationOptionsFromJSON`, `toJSON`); verlangt sind ES256 und Nutzerprüfung am Gerät.
 
 Secrets bleiben Dateien und stehen weder in der Datenbank noch in Antworten. Sie werden beim Start und bei jeder
 Änderung gelesen; nach einem Wechsel des Inhalts neu starten. Fehlt beim Start eine Datei, läuft der Dienst trotzdem,

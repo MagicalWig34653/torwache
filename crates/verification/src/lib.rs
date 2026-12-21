@@ -17,12 +17,14 @@ pub const WIDGET: &str = include_str!("../widget/api.js");
 mod browser;
 mod guard;
 pub mod ip_list;
+mod names;
 mod rate;
 pub mod settings;
 mod statistics;
 
 pub use browser::BrowserAnswer;
 pub use guard::{Guard, Issued, ListStatus, Rejection, Request, SECRET_MIN, Settings};
+pub use names::{Kind, NAMES, Name, describe};
 pub use statistics::{
     Count, DAY_MS, HOUR_MS, IntegrationStatistics, Resolution, Slot, Statistics, StatisticsError,
     StatisticsQuery,
@@ -87,6 +89,18 @@ pub enum Reason {
 }
 
 impl Reason {
+    pub const ALL: [Reason; 9] = [
+        Reason::Expired,
+        Reason::Used,
+        Reason::BadSignature,
+        Reason::WrongAction,
+        Reason::BadSecret,
+        Reason::BeforeStart,
+        Reason::TooEarly,
+        Reason::BadSolution,
+        Reason::Unavailable,
+    ];
+
     pub fn code(self) -> &'static str {
         match self {
             Reason::Expired => "expired",
