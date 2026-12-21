@@ -1,1 +1,6 @@
 /secrets/
+/backups/
+/.env
+/.env.new
+/settings.local.toml
+/stack.override.yml

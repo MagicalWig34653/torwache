@@ -90,7 +90,7 @@ test("release signup and local policy report", async ({browser, browserName, req
     await page.emulateMedia({colorScheme});
     await page.goto(pathToFileURL(file).href);
     await expect(page.locator("#bots tbody tr")).toHaveCount(14);
-    await expect(page.locator("tbody tr:not(.group)")).toHaveCount(28);
+    await expect(page.locator("#browsers tbody tr")).toHaveCount(3);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     await page.screenshot({path:resolve(dir, `report-${width}-${colorScheme}.png`), fullPage:true});
   }

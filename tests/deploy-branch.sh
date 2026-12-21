@@ -4,7 +4,9 @@ dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 deploy/branch/export.sh "$dir/export"
 test -s "$dir/export/README.md"
-test -x "$dir/export/set-host.sh"
+for script in set-host setup update backup restore healthcheck; do
+    test -x "$dir/export/$script.sh"
+done
 for file in deploy/* deploy/.gitignore; do
     [ -f "$file" ] || continue
     cmp "$file" "$dir/export/${file##*/}"

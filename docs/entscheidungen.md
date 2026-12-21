@@ -253,6 +253,14 @@ eines lokalen Proxys, Listen nur mit erfundenen Einträgen. Der Test hält auch 
 abgewiesene Besucher am Anschluss eines Massenversenders. Wer das ändert, passt die Erwartung bewusst an.
 Grund: Der Betreiber soll selbst sehen, was der Schutz leistet, ohne dass ein Werkzeug gegen fremde Seiten entsteht.
 
+## 2026-12-21: Betrieb über Skripte im Branch `deploy` (Karte 9B6E4235)
+Entscheidung: `setup.sh`, `update.sh`, `backup.sh`, `restore.sh`, `healthcheck.sh` nach dem Muster newsletter-rs, ein Satz für Compose und Swarm, POSIX-sh ohne weitere Werkzeuge. `.env` hält Betriebsart und das festgehaltene Image (Digest oder Tag, nie `latest`); Sicherung heißt: Dienst kurz anhalten, Volume samt Schlüsseln packen. `update.sh` holt nur `deploy` mit Tiefe 1, hält bei Konflikten und eigenen Commits vor jeder Änderung an und verkleinert den Git-Ordner nur ohne Eigenes.
+Grund: Ein Weg je Vorgang statt Handbefehle in der Anleitung; ein Rückweg braucht ein Image, das sich nicht unter dem Namen ändert.
+
+## 2026-12-21: Startwerte in `settings.local.toml`, `torwache.toml` bleibt Beispiel
+Entscheidung: `setup.sh` schreibt die Startdatei mit dem Host als nicht versionierte Datei; die Übernahme eines alten Betriebs kopiert die bisherige. `stack.yml` liest `TORWACHE_SETTINGS_FILE`. Ergänzt „Betriebsdateien aus main und Hostwechsel nach dem Start“ (20.12.): `set-host.sh` bleibt der Weg nach dem Start.
+Grund: Eine versionierte Datei darf der Betreiber nicht ändern müssen, und Swarm lehnt einen geänderten Config-Inhalt ab; so kann das Beispiel sich ändern, ohne einen Betrieb zu brechen.
+
 ## 2026-12-22: Externe Domains mit DNS-Prüfung (Karte 43942973)
 
 Entscheidung: Eine Domain (`check.kunde.example`) wird über API (`/admin/v1/domains`) und MCP (`add_domain`, `check_domain`, `list_domains`, `remove_domain`, `get_embed_code`) eingetragen, in einer eigenen Tabelle `domains` gespeichert (`CREATE TABLE IF NOT EXISTS`, kein neuer `user_version`, ältere Programme ignorieren sie). Aktiv wird sie nur durch eine bestandene Prüfung (`domains::check`: CNAME-Kette bis 8 Schritte, A, AAAA; falsche IPv4 oder abweichende IPv6 sind Fehler, fehlendes AAAA nur ein Hinweis); jede spätere Prüfung kann sie wieder abschalten. Die Server-Adresse kommt aus `TORWACHE_PUBLIC_HOST`/`TORWACHE_PUBLIC_IPS`. Die Prüfung fragt über den Trait `Resolver`; echt ist `UdpResolver` (eigener kleiner DNS-Client, keine neue Abhängigkeit), in Tests ein simulierter Name-Server auf Loopback. Sobald eine Domain eingetragen ist, antworten nur die Browser-Wege (api.js, challenge, solve) ausschließlich unter aktiven Domains (`421`); `verify`, `siteverify` und `healthz` bleiben hostunabhängig, weil die Gastserver sie unter internen Namen aufrufen. Ohne eingetragene Domain ändert sich nichts.
