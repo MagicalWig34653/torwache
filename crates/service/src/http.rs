@@ -279,12 +279,9 @@ async fn healthz(State(app): State<AppState>) -> impl IntoResponse {
     let mut health = json!(app.service.health());
     let lists: serde_json::Map<_, _> = app
         .service
-        .list_status(now_ms())
+        .list_states(now_ms())
         .into_iter()
-        .map(|l| {
-            let status = json!({"state": l.state, "age_hours": l.age_hours, "entries": l.entries});
-            (l.name.to_string(), status)
-        })
+        .map(|(name, state)| (name.to_string(), state))
         .collect();
     if !lists.is_empty() {
         health["ip_lists"] = lists.into();

@@ -206,11 +206,8 @@ impl Service {
 
     /// Like [`Guard::health`], with `secret_missing` for an integration that cannot work.
     pub fn health(&self) -> BTreeMap<String, &'static str> {
-        let mut health = self.guard.health();
-        for name in self.problems().keys() {
-            health.insert(name.clone(), "secret_missing");
-        }
-        health
+        let problems = self.problems();
+        self.guard.health(|name| problems.contains_key(name))
     }
 
     /// For the log: which integration protects less or does not work, and why.

@@ -130,6 +130,25 @@ fn a_list_older_than_seven_days_does_not_count() {
 }
 
 #[test]
+fn the_overview_lists_the_status_of_every_list_loaded() {
+    let e = Env::new(CONFIG_LISTS);
+    let s = e.service_with_lists(T);
+    load(&s, IpList::Tor, 300, &[TOR_EXIT], T).unwrap();
+    assert_eq!(
+        s.overview(T + HOUR).unwrap()["ip_lists"],
+        serde_json::json!([
+            {"name": "tor", "state": "ok", "age_hours": 1, "entries": 301},
+            {"name": "spamhaus_drop", "state": "missing", "age_hours": null, "entries": 0},
+            {"name": "datacenter", "state": "missing", "age_hours": null, "entries": 0},
+        ])
+    );
+    // a service that loads no list shows none
+    let e = Env::new(CONFIG);
+    let s = e.service();
+    assert_eq!(s.overview(T).unwrap()["ip_lists"], serde_json::json!([]));
+}
+
+#[test]
 fn a_bad_update_keeps_the_last_good_list_across_restarts() {
     let e = Env::new(CONFIG_LISTS);
     let s = e.service_with_lists(T);
