@@ -207,6 +207,14 @@
       if (started) attempt();
     }
 
+    // A page from the back/forward cache still holds a token that may already be used up.
+    function restore(event) {
+      if (!event.persisted) return resume();
+      const hadToken = !!field.value;
+      reset();
+      if (hadToken) notify("expired-callback");
+    }
+
     function interact() {
       engaged = true;
       if ((!started && !manual) || failures > delays.length) execute();
@@ -228,7 +236,7 @@
       active = null;
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", resume);
-      window.removeEventListener("pageshow", resume);
+      window.removeEventListener("pageshow", restore);
       if (form) {
         for (const event of ["focusin", "input", "pointerdown"]) form.removeEventListener(event, interact);
         form.removeEventListener("submit", guard, true);
@@ -244,7 +252,7 @@
       expired: () => expires > 0 && Date.now() >= expires,
     });
     document.addEventListener("visibilitychange", resume);
-    window.addEventListener("pageshow", resume);
+    window.addEventListener("pageshow", restore);
     if (form) {
       for (const event of ["focusin", "input", "pointerdown"]) form.addEventListener(event, interact);
       form.addEventListener("submit", guard, true);

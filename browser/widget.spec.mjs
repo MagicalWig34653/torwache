@@ -363,3 +363,64 @@ test("submitted hidden forms stop refreshing", async ({page}) => {
   await page.waitForTimeout(100);
   expect(requests).toEqual([]);
 });
+
+async function receipt(page) {
+  await page.fill("#email", "alex@example.org");
+  await page.fill("textarea", message);
+  await page.locator("button").click();
+  await expect(page.locator("body")).toContainText("angekommen");
+}
+
+// Playwright switches the back/forward cache off, so this test starts its own Chromium with it.
+test("back from the back/forward cache solves anew and can be sent again", async ({browserName, playwright}) => {
+  test.skip(browserName !== "chromium", "the cache is only available in this Chromium");
+  const browser = await playwright.chromium.launch({channel: "chromium", ignoreDefaultArgs: ["--disable-back-forward-cache"]});
+  try {
+    const page = await browser.newPage();
+    await page.addInitScript(() => addEventListener("pageshow", e => { window.restored = e.persisted; }));
+    await page.goto(host.url + "/native");
+    await expect(page.locator(field)).toHaveValue(/.+/);
+    const first = await page.locator(field).inputValue();
+    await receipt(page);
+    await page.goBack({waitUntil: "commit"});
+    await expect.poll(() => page.evaluate(() => window.restored)).toBe(true);
+    await expect(page.locator(field)).toHaveValue(/.+/);
+    await expect(page.locator(field)).not.toHaveValue(first);
+    await shot(page, "back-solved-anew");
+    await receipt(page);
+    await shot(page, "back-sent-again");
+  } finally {
+    await browser.close();
+  }
+});
+
+test("a restored page discards the token, a manual widget waits for execute", async ({page}) => {
+  await page.goto(host.url + "/native");
+  await expect(page.locator(field)).toHaveValue(/.+/);
+  await page.evaluate(sitekey => {
+    const box = document.createElement("div");
+    box.id = "manual";
+    document.body.append(box);
+    window.expiredCalls = 0;
+    turnstile.render(box, {sitekey, execution: "execute", "expired-callback": () => window.expiredCalls++});
+    turnstile.execute(box);
+  }, host.sitekey);
+  const form = page.locator("form " + field);
+  const manual = page.locator("#manual " + field);
+  await expect(manual).toHaveValue(/.+/);
+  const first = await form.inputValue();
+
+  // an ordinary pageshow keeps the token
+  await page.evaluate(() => dispatchEvent(new PageTransitionEvent("pageshow", {persisted: false})));
+  await expect(form).toHaveValue(first);
+
+  await page.evaluate(() => dispatchEvent(new PageTransitionEvent("pageshow", {persisted: true})));
+  await expect(manual).toHaveValue("");
+  expect(await page.evaluate(() => window.expiredCalls)).toBe(1);
+  await expect(form).toHaveValue(/.+/);
+  await expect(form).not.toHaveValue(first);
+  await expect(manual).toHaveValue("");
+  await page.evaluate(() => turnstile.execute("#manual"));
+  await expect(manual).toHaveValue(/.+/);
+  await receipt(page);
+});

@@ -115,6 +115,8 @@ Für einen neuen Einbau dieses Element ins Formular setzen und die Funktionen de
   `ready(token)` schaltet den Versand frei, `expired()` sperrt ihn nach vier Minuten wieder.
   Bei einem begonnenen Formular im sichtbaren Tab erneuert das Widget das Token dann automatisch.
   Bleibt das Formular unberührt, startet die nächste Prüfung erst bei Benutzung.
+  Kommt die Seite über „Zurück“ aus dem Speicher des Browsers, verwirft das Widget das Token (mit
+  `expired()`) und prüft neu; manuelle Widgets warten auf `execute`.
 - Auch ohne eigene Callbacks hält das Widget ein zu frühes Absenden im automatischen Modus an.
   Die Statuszeile meldet sofort, dass noch nichts gesendet wurde, und bittet nach erfolgreicher Prüfung
   um erneutes Absenden. Das Widget sendet keine Eingaben nachträglich von selbst.

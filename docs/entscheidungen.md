@@ -212,3 +212,8 @@ Grund: Ein vertippter Vorschau-Wunsch hat vorher gespeichert oder gelöscht. MCP
 
 Entscheidung: Die Formprüfung für `hosts` und `sitekey` gilt beim Ändern (nur für die geänderte Einbindung bzw. die Standardwerte) und beim Import der Startdatei. Für schon gespeicherte Zeilen gibt es beim Start nur eine Warnung mit Ort und Wert. Die Bibliothek prüft weiter streng (`resolve_all`); der Dienst nutzt `resolve_all_with`.
 Grund: v0.3.0 hat jeden Wert gespeichert; das Update darf nicht am Start scheitern, sonst ist auch die Verwaltung zum Reparieren weg.
+
+## 2026-12-21: Nach „Zurück“ neues Token (Karte 70004CE7)
+
+Entscheidung: Bei `pageshow` mit `persisted` macht das Widget ein `reset` und ruft, wenn ein Token im Feld stand, `expired-callback` auf.
+Grund: Die Seite aus dem Vor-/Zurück-Speicher hält das verbrauchte Token (in Chromium nachgestellt); die Gastseite muss erfahren, dass es nicht mehr gilt. Der Browsertest startet dafür ein eigenes Chromium mit eingeschaltetem Speicher, weil Playwright ihn abschaltet.
