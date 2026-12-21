@@ -148,6 +148,9 @@ fn an_unknown_mcp_tool_is_an_error_and_every_listed_tool_is_known() {
             "remove_integration",
             "set_defaults",
             "get_statistics",
+            "get_defaults",
+            "get_ip_lists",
+            "refresh_ip_lists",
             "list_changes"
         ]
     );

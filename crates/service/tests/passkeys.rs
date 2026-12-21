@@ -550,7 +550,7 @@ fn the_history_names_who_made_a_link_and_who_gained_or_lost_access() {
 
     // newest first: who, how, what; times are real
     let history = access_history(&p, &phone_session);
-    let shown: Vec<(&str, &str, &str, &str, &str)> = history
+    let shown: Vec<(&str, &str, &str, &str, &str, &str)> = history
         .iter()
         .map(|c| {
             (
@@ -559,17 +559,33 @@ fn the_history_names_who_made_a_link_and_who_gained_or_lost_access() {
                 c["action"].as_str().unwrap(),
                 c["what"].as_str().unwrap(),
                 c["label"].as_str().unwrap_or(""),
+                c["linked_by"].as_str().unwrap_or(""),
             )
         })
         .collect();
+    // a new passkey names who made the link it was set up with
     assert_eq!(
         shown,
         [
-            ("passkey:Phone", "api", "remove", "passkey", "Laptop"),
-            ("passkey:Laptop", "api", "create", "passkey", "Laptop"),
-            ("passkey:Phone", "api", "create", "setup_link", ""),
-            ("passkey:Phone", "api", "create", "passkey", "Phone"),
-            ("start-up", "log", "create", "setup_link", ""),
+            ("passkey:Phone", "api", "remove", "passkey", "Laptop", ""),
+            (
+                "passkey:Laptop",
+                "api",
+                "create",
+                "passkey",
+                "Laptop",
+                "passkey:Phone"
+            ),
+            ("passkey:Phone", "api", "create", "setup_link", "", ""),
+            (
+                "passkey:Phone",
+                "api",
+                "create",
+                "passkey",
+                "Phone",
+                "start-up"
+            ),
+            ("start-up", "log", "create", "setup_link", "", ""),
         ]
     );
     assert!(history[0]["time"].as_u64().unwrap() > 1_700_000_000_000);
@@ -734,4 +750,98 @@ fn the_origin_must_be_a_secure_page_or_localhost() {
         let result = e.service().with_admin_origin(origin);
         assert_eq!(result.is_ok(), fine, "{origin}");
     }
+}
+
+/// What the operator runs on the machine of the service (`docker exec … torwache recovery-link`).
+fn recovery_link(e: &Env, origin: &str) -> std::process::Output {
+    let mut command = command(e);
+    command.arg("recovery-link");
+    if !origin.is_empty() {
+        command.env("TORWACHE_ADMIN_ORIGIN", origin);
+    }
+    command.output().unwrap()
+}
+
+#[test]
+fn a_lost_passkey_is_replaced_with_a_link_from_the_machine_itself() {
+    let e = Env::new(CONFIG);
+    let mut p = start(&e);
+    let mut lost = authenticator(7);
+    let _ = enroll_first(&mut p, &mut lost, "Phone");
+
+    // the way back is not one for agents: the admin token still reaches no access
+    assert_eq!(
+        p.admin("POST", "/admin/v1/setup-links", Value::Null).status,
+        403
+    );
+
+    // whoever can run a command on the machine gets a link, also while the service runs
+    let out = recovery_link(&e, ORIGIN);
+    assert!(out.status.success(), "{out:?}");
+    let said = String::from_utf8(out.stdout).unwrap();
+    let url = said.lines().find(|l| l.contains("/setup?code=")).unwrap();
+    assert!(url.starts_with(ORIGIN), "{said}");
+    let code = url.split_once("code=").unwrap().1.trim().to_string();
+
+    // the new device is set up with it, and then the lost one can go
+    let mut found = authenticator(8);
+    let a = register(&p, &mut found, &code, "New phone");
+    assert_eq!(a.status, 200, "{}", a.text);
+    let session = cookie(&a);
+    let list = request(
+        &p,
+        "GET",
+        "/admin/v1/passkeys",
+        &with_cookie(&session, None),
+        Value::Null,
+    )
+    .json();
+    assert_eq!(list["passkeys"].as_array().unwrap().len(), 2, "{list}");
+    let old = list["passkeys"][0]["id"].as_str().unwrap();
+    let a = request(
+        &p,
+        "DELETE",
+        &format!("/admin/v1/passkeys/{old}"),
+        &with_cookie(&session, Some(ORIGIN)),
+        Value::Null,
+    );
+    assert_eq!(a.status, 200, "{}", a.text);
+    assert_eq!(login(&p, &mut lost).status, 401);
+    assert_eq!(login(&p, &mut found).status, 200);
+
+    // the history says who made the link and for which passkey
+    let history = access_history(&p, &session);
+    let entry = history
+        .iter()
+        .find(|c| c["via"] == "cli")
+        .unwrap_or_else(|| panic!("{history:?}"));
+    assert_eq!(
+        (entry["actor"].as_str(), entry["what"].as_str()),
+        (Some("operator"), Some("setup_link"))
+    );
+    let added = history
+        .iter()
+        .find(|c| c["label"] == "New phone" && c["action"] == "create")
+        .unwrap();
+    assert_eq!(added["linked_by"], "operator");
+}
+
+#[test]
+fn the_recovery_link_needs_a_database_and_an_address_of_the_page() {
+    let e = Env::new(CONFIG);
+    // no database yet: it is not made up out of nothing
+    let out = recovery_link(&e, ORIGIN);
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("no database"));
+    assert!(!std::path::Path::new(&e.path("torwache.db")).exists());
+
+    let mut p = start(&e);
+    let _ = enroll_first(&mut p, &mut authenticator(7), "Phone");
+    p.stop();
+    let out = recovery_link(&e, "");
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("TORWACHE_ADMIN_ORIGIN"));
+    // another word after the command is a mistake, not a start of the service
+    let out = command(&e).args(["recovery-link", "now"]).output().unwrap();
+    assert!(!out.status.success());
 }

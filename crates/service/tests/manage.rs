@@ -233,6 +233,9 @@ fn an_agent_does_the_same_over_mcp() {
             "remove_integration",
             "set_defaults",
             "get_statistics",
+            "get_defaults",
+            "get_ip_lists",
+            "refresh_ip_lists",
             "list_changes"
         ]
     );
@@ -698,4 +701,35 @@ fn every_change_is_kept_with_who_when_and_what() {
     p.stop();
     let p = Program::start(&e, "");
     assert_eq!(changes(&p, ""), all);
+}
+
+#[test]
+fn the_defaults_can_be_read_by_api_and_mcp_and_say_whom_they_concern() {
+    let e = env();
+    let p = Program::start(&e, "");
+    let a = p.admin("GET", "/admin/v1/defaults", Value::Null);
+    assert_eq!(a.status, 200, "{}", a.text);
+    let read = a.json();
+    assert_eq!(read["defaults"]["pow"]["bits"], 10, "{read}");
+    // every integration with the value that applies to it and where it comes from
+    let names: Vec<&str> = read["integrations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["name"].as_str().unwrap())
+        .collect();
+    assert!(
+        names.contains(&"contact") && names.contains(&"partner"),
+        "{read}"
+    );
+    assert_eq!(call(&p, "get_defaults", json!({})).unwrap(), read);
+
+    // reading changes nothing
+    assert_eq!(
+        p.admin("GET", "/admin/v1/changes", Value::Null).json()["changes"]
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
 }

@@ -15,7 +15,7 @@ use verification::{Count, Reason, Resolution, Store};
 pub mod access;
 
 /// Version of the layout below, kept in `user_version`.
-const VERSION: i64 = 3;
+const VERSION: i64 = 4;
 
 const LAYOUT: &str = "
 CREATE TABLE meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
@@ -49,7 +49,8 @@ CREATE INDEX changes_by_name ON changes (name, id);
 ";
 
 /// What version 3 added: who may sign in (see `access`). `sessions` and `setup_codes` keep
-/// digests, never the secrets themselves.
+/// digests, never the secrets themselves. Version 4 added `made_by` to the setup codes (see
+/// `ACCESS_MADE_BY`).
 const ACCESS: &str = "
 CREATE TABLE passkeys (
     id TEXT PRIMARY KEY,
@@ -67,9 +68,13 @@ CREATE TABLE sessions (
 ) WITHOUT ROWID;
 CREATE TABLE setup_codes (
     code_hash TEXT PRIMARY KEY,
-    expires_ms INTEGER NOT NULL
+    expires_ms INTEGER NOT NULL,
+    made_by TEXT NOT NULL DEFAULT ''
 ) WITHOUT ROWID;
 ";
+
+/// From layout 3: who made a setup link is kept with it, for the history of the passkey.
+const ACCESS_MADE_BY: &str = "ALTER TABLE setup_codes ADD COLUMN made_by TEXT NOT NULL DEFAULT '';";
 
 /// The name under which changes of who may sign in are kept in `changes`: no integration can
 /// have it, and the history of the settings never shows it.
@@ -316,7 +321,11 @@ fn upgrade(connection: &mut Connection, from: i64) -> rusqlite::Result<()> {
     if from < 2 {
         transaction.execute_batch(HISTORY)?;
     }
-    transaction.execute_batch(ACCESS)?;
+    if from < 3 {
+        transaction.execute_batch(ACCESS)?;
+    } else if from < 4 {
+        transaction.execute_batch(ACCESS_MADE_BY)?;
+    }
     transaction.pragma_update(None, "user_version", VERSION)?;
     transaction.commit()
 }
@@ -350,7 +359,7 @@ impl Db {
             .map_err(|e| fail(&e))?;
         match version {
             0 => create(&mut connection, now_ms, initial)?,
-            1 | 2 => upgrade(&mut connection, version).map_err(|e| fail(&e))?,
+            1..=3 => upgrade(&mut connection, version).map_err(|e| fail(&e))?,
             VERSION => {}
             _ => return Err(fail(&"written by a newer version of torwache")),
         }

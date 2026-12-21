@@ -10,7 +10,7 @@ use axum::extract::{
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::middleware::{Next, from_fn_with_state, map_response};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, patch, post};
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -71,7 +71,9 @@ pub fn router(service: Arc<Service>, token: TokenDigest) -> Router {
                 .patch(set_integration)
                 .delete(remove_integration),
         )
-        .route("/admin/v1/defaults", patch(set_defaults))
+        .route("/admin/v1/defaults", get(defaults).patch(set_defaults))
+        .route("/admin/v1/ip-lists", get(ip_lists))
+        .route("/admin/v1/ip-lists/refresh", post(refresh_ip_lists))
         .route("/admin/v1/stats", get(statistics))
         .route("/admin/v1/changes", get(changes))
         .route("/admin/v1/setup-links", post(setup_link))
@@ -304,6 +306,23 @@ async fn set_defaults(
         run(service, move |s| {
             let dry_run = dry_run_of(query.as_deref())?;
             s.set_defaults(&patch_of(&body)?, dry_run, &actor.author("api"))
+        })
+        .await,
+    )
+}
+
+async fn defaults(State(service): State<Arc<Service>>) -> Response {
+    respond(run(service, |s| s.defaults()).await)
+}
+
+async fn ip_lists(State(service): State<Arc<Service>>) -> Response {
+    respond(run(service, |s| s.ip_lists(http::now_ms())).await)
+}
+
+async fn refresh_ip_lists(State(service): State<Arc<Service>>) -> Response {
+    respond(
+        run(service, |s| {
+            s.request_refresh().map(|lists| json!({"requested": lists}))
         })
         .await,
     )

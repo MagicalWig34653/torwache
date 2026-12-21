@@ -307,23 +307,37 @@ impl Service {
             .collect()
     }
 
-    /// The defaults, every integration and the IP lists.
-    pub fn overview(&self, now_ms: u64) -> Result<Value, Failure> {
-        let problems = self.problems();
-        let sections = self.sections()?;
-        let ip_lists: Vec<Value> = self
-            .list_states(now_ms)
+    /// The state of every loaded IP list, by name, in one shape for every reader.
+    fn ip_list_views(&self, now_ms: u64) -> Vec<Value> {
+        self.list_states(now_ms)
             .into_iter()
             .map(|(name, mut state)| {
                 state["name"] = name.into();
                 state
             })
-            .collect();
+            .collect()
+    }
+
+    /// Age, size and state of the loaded IP lists.
+    pub fn ip_lists(&self, now_ms: u64) -> Result<Value, Failure> {
+        Ok(json!({"ip_lists": self.ip_list_views(now_ms)}))
+    }
+
+    /// The defaults as written, and every integration with what applies to it and from where.
+    pub fn defaults(&self) -> Result<Value, Failure> {
+        let problems = self.problems();
+        let sections = self.sections()?;
         Ok(json!({
             "defaults": sections.get("").cloned().unwrap_or_else(|| json!({})),
             "integrations": self.views(&sections, &self.settings(), &problems),
-            "ip_lists": ip_lists,
         }))
+    }
+
+    /// The defaults, every integration and the IP lists.
+    pub fn overview(&self, now_ms: u64) -> Result<Value, Failure> {
+        let mut shown = self.defaults()?;
+        shown["ip_lists"] = self.ip_list_views(now_ms).into();
+        Ok(shown)
     }
 
     pub fn integration(&self, name: &str) -> Result<Value, Failure> {

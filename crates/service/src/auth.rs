@@ -91,6 +91,53 @@ fn clean_label(label: Option<&str>) -> Result<String, Failure> {
     Ok(label.into())
 }
 
+/// The link, kept as a digest next to who made it. The service and the command on the machine
+/// (`recovery_link`) make links the same way.
+fn make_setup_link(
+    db: &crate::db::Db,
+    origin: &Origin,
+    now_ms: u64,
+    author: &Author,
+) -> Result<Value, Failure> {
+    let code = b64(&random::<32>());
+    let expires = now_ms + SETUP_CODE_MS;
+    db.add_setup_code(&digest(&code), expires, author, now_ms)
+        .map_err(storage)?;
+    Ok(json!({
+        "code": code,
+        "url": format!("{}/setup?code={code}", origin.origin),
+        "expires": expires,
+    }))
+}
+
+/// The way back when the only passkey is lost: a link made on the machine of the service by
+/// someone who can run a command there (`torwache recovery-link`). No token, API or MCP reaches
+/// it, so an assistant cannot give itself access with it. The database must exist already.
+pub fn recovery_link(
+    db_path: &std::path::Path,
+    origin: &str,
+    now_ms: u64,
+) -> Result<String, String> {
+    let origin = Origin::parse(origin)
+        .map_err(|e| format!("TORWACHE_ADMIN_ORIGIN is needed for a link: {e}"))?;
+    if !db_path.exists() {
+        return Err(format!(
+            "no database at {}: the service has not started with it yet",
+            db_path.display()
+        ));
+    }
+    let db = crate::db::Db::open(db_path, 0, now_ms, || {
+        Err("the database is empty".to_string())
+    })?;
+    let author = Author {
+        actor: "operator".into(),
+        via: "cli",
+    };
+    let link =
+        make_setup_link(&db, &origin, now_ms, &author).map_err(|f| f.message().to_string())?;
+    Ok(link["url"].as_str().unwrap_or_default().to_string())
+}
+
 impl Service {
     /// Turns passkey sign-in on for the page `origin` (`TORWACHE_ADMIN_ORIGIN`).
     pub fn with_admin_origin(mut self, origin: &str) -> Result<Self, String> {
@@ -120,17 +167,7 @@ impl Service {
 
     /// A link for setting up one more passkey; valid for 15 minutes, once.
     pub fn create_setup_link(&self, now_ms: u64, author: &Author) -> Result<Value, Failure> {
-        let origin = self.origin_or_off()?;
-        let code = b64(&random::<32>());
-        let expires = now_ms + SETUP_CODE_MS;
-        self.db
-            .add_setup_code(&digest(&code), expires, author, now_ms)
-            .map_err(storage)?;
-        Ok(json!({
-            "code": code,
-            "url": format!("{}/setup?code={code}", origin.origin),
-            "expires": expires,
-        }))
+        make_setup_link(&self.db, self.origin_or_off()?, now_ms, author)
     }
 
     /// The link for the very first passkey, made at start-up while nobody can sign in. `None`
@@ -338,6 +375,7 @@ impl Service {
                     "action": row.action,
                     "what": seen.map(|v| v["what"].clone()),
                     "label": seen.and_then(|v| v.get("label")),
+                    "linked_by": seen.and_then(|v| v.get("linked_by")),
                 })
             })
             .collect();

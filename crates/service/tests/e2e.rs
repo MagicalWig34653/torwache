@@ -503,3 +503,72 @@ fn the_widget_script_is_cacheable_and_everything_else_is_not() {
     let verify = send(p.api, "POST", "/v1/verify", &[], "{}");
     assert_eq!(verify.header("cache-control"), Some("no-store"));
 }
+
+#[test]
+fn ip_lists_are_shown_and_refreshed_on_request_by_api_and_mcp() {
+    let e = Env::new(&config());
+    // the source changes while the service runs
+    let content = std::sync::Arc::new(std::sync::Mutex::new(list_of(300, &[])));
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = server.local_addr().unwrap();
+    let served = content.clone();
+    std::thread::spawn(move || {
+        for mut stream in server.incoming().map_while(Result::ok) {
+            let mut lines = BufReader::new(stream.try_clone().unwrap()).lines();
+            let _ = lines.next();
+            for line in lines.map_while(Result::ok) {
+                if line.is_empty() {
+                    break;
+                }
+            }
+            let body = served.lock().unwrap().clone();
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    let tor = format!("http://{address}/tor");
+    let mut p = Program::start_with(&e, "", &[("TORWACHE_LIST_TOR", tor.as_str())]);
+    p.wait_for("IP list tor: 300 entries");
+
+    let listed = p.admin("GET", "/admin/v1/ip-lists", Value::Null);
+    assert_eq!(listed.status, 200, "{}", listed.text);
+    let lists = listed.json();
+    assert_eq!(lists["ip_lists"].as_array().unwrap().len(), 1, "{lists}");
+    assert_eq!(lists["ip_lists"][0]["name"], "tor");
+    assert_eq!(lists["ip_lists"][0]["state"], "ok");
+    assert_eq!(lists["ip_lists"][0]["entries"], 300);
+    // an assistant sees the same
+    assert_eq!(call(&p, "get_ip_lists", json!({})).unwrap(), lists);
+
+    // "update now": the new content is taken over within seconds, not after the hours of the cycle
+    *content.lock().unwrap() = list_of(400, &[]);
+    let a = p.admin("POST", "/admin/v1/ip-lists/refresh", Value::Null);
+    assert_eq!(a.status, 200, "{}", a.text);
+    assert_eq!(a.json()["requested"], json!(["tor"]));
+    p.wait_for("IP list tor: 400 entries");
+    assert_eq!(
+        p.admin("GET", "/admin/v1/ip-lists", Value::Null).json()["ip_lists"][0]["entries"],
+        400
+    );
+
+    *content.lock().unwrap() = list_of(500, &[]);
+    let by_agent = call(&p, "refresh_ip_lists", json!({})).unwrap();
+    assert_eq!(by_agent["requested"], json!(["tor"]));
+    p.wait_for("IP list tor: 500 entries");
+}
+
+#[test]
+fn refreshing_without_a_loaded_list_says_so() {
+    let e = Env::new(&config());
+    let p = Program::start(&e, "");
+    let a = p.admin("POST", "/admin/v1/ip-lists/refresh", Value::Null);
+    assert_eq!(a.status, 400, "{}", a.text);
+    assert!(a.json()["error"].as_str().unwrap().contains("no IP list"));
+    assert_eq!(
+        p.admin("GET", "/admin/v1/ip-lists", Value::Null).json()["ip_lists"],
+        json!([])
+    );
+}

@@ -115,6 +115,41 @@ static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
             },
         },
         Tool {
+            name: "get_defaults",
+            description: "The values every integration gets that says nothing else, and each \
+                          integration with the value that applies to it and where it comes from.",
+            properties: json!({}),
+            required: &[],
+            run: |service, _, given| {
+                let Nothing {} = arguments(given)?;
+                service.defaults()
+            },
+        },
+        Tool {
+            name: "get_ip_lists",
+            description: "The IP lists that are loaded: state, age in hours and number of \
+                          entries. They only make the task harder, they never block.",
+            properties: json!({}),
+            required: &[],
+            run: |service, _, given| {
+                let Nothing {} = arguments(given)?;
+                service.ip_lists(http::now_ms())
+            },
+        },
+        Tool {
+            name: "refresh_ip_lists",
+            description: "Fetches every loaded IP list now instead of when it is due; the \
+                          result shows in get_ip_lists after a few seconds.",
+            properties: json!({}),
+            required: &[],
+            run: |service, _, given| {
+                let Nothing {} = arguments(given)?;
+                service
+                    .request_refresh()
+                    .map(|lists| json!({"requested": lists}))
+            },
+        },
+        Tool {
             name: "list_changes",
             description: "What was changed in the settings, newest first: who, when, by which way and field by field from what to what (null: inherited).",
             properties: json!({"integration": name, "limit": {"type": "integer", "description": "1 to 500, default 50."}}),

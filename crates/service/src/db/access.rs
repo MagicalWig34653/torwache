@@ -77,8 +77,8 @@ impl Db {
         let transaction = state.connection.transaction().map_err(text)?;
         transaction
             .execute(
-                "INSERT INTO setup_codes VALUES (?1, ?2)",
-                params![code_hash, signed(expires_ms)],
+                "INSERT INTO setup_codes (code_hash, expires_ms, made_by) VALUES (?1, ?2, ?3)",
+                params![code_hash, signed(expires_ms), author.actor],
             )
             .map_err(text)?;
         let after = json!({"what": "setup_link"}).to_string();
@@ -132,15 +132,20 @@ impl Db {
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(text)?;
-        let used = transaction
-            .execute(
-                "DELETE FROM setup_codes WHERE code_hash = ?1 AND expires_ms > ?2",
+        let made_by: Option<String> = transaction
+            .query_row(
+                "SELECT made_by FROM setup_codes WHERE code_hash = ?1 AND expires_ms > ?2",
                 params![code_hash, signed(now_ms)],
+                |row| row.get(0),
             )
+            .optional()
             .map_err(text)?;
-        if used == 0 {
+        let Some(made_by) = made_by else {
             return Ok(false);
-        }
+        };
+        transaction
+            .execute("DELETE FROM setup_codes WHERE code_hash = ?1", [code_hash])
+            .map_err(text)?;
         transaction
             .execute(
                 "INSERT INTO passkeys (id, label, public_key, sign_count, created_ms)
@@ -160,7 +165,8 @@ impl Db {
                 params![session_hash, passkey.id, signed(now_ms)],
             )
             .map_err(text)?;
-        let after = json!({"what": "passkey", "label": passkey.label}).to_string();
+        let after =
+            json!({"what": "passkey", "label": passkey.label, "linked_by": made_by}).to_string();
         let author = Author {
             actor: format!("passkey:{}", passkey.label),
             via: "api",
