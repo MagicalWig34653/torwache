@@ -107,6 +107,9 @@ Für einen neuen Einbau dieses Element ins Formular setzen und die Funktionen de
 <script src="https://guard.example.org/turnstile/v0/api.js" async defer></script>
 ```
 
+- Der Dienst liefert das Skript mit `Cache-Control: public, max-age=3600` und einem `ETag` aus dem Inhalt (eine
+  unveränderte Datei ergibt `304`). Ein neuer Stand des Widgets erreicht Besucher also spätestens nach einer Stunde.
+  Alle anderen Wege des Dienstes sind `no-store`.
 - **Empfohlen wie auf der [Beispielseite](browser/contact.html)** ist der automatische Start beim Öffnen
   des Formulars. Der Web Worker beginnt vor der ersten Eingabe. Kurze Prüfungen bleiben unsichtbar.
   `ready(token)` schaltet den Versand frei, `expired()` sperrt ihn nach vier Minuten wieder.

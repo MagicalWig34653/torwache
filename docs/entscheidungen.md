@@ -194,3 +194,7 @@ Grund: Ein falscher Eintrag wurde gespeichert, `healthz` meldete `ok`, und jede 
 ## 2026-12-21: Warnung bei `X-Forwarded-For` von einem nicht eingetragenen Proxy
 Entscheidung: Kommt `X-Forwarded-For` von einer Verbindung, die nicht in `TORWACHE_PROXIES` steht, schreibt der Dienst höchstens einmal pro Stunde (ein Zeitgeber für den ganzen Dienst, im Speicher) eine Warnung ins Log. Sie nennt die Adresse der Verbindung nur, wenn sie aus dem eigenen Netz kommt (privat, Loopback, link-local, ULA); bei einer öffentlichen Adresse steht „a public address“, den Header-Inhalt nennt sie nie. Der Header bleibt wie bisher ohne Wirkung.
 Grund: Hinter einem Proxy ohne Eintrag teilen sich alle Besucher eine Rate, die Standardwerte drosseln dann die ganze Website (Fehlalarm), und im Log stand nichts. Wird der Dienst direkt erreicht, ist die Verbindungsadresse ein Besucher; Besucheradressen kommen nicht ins Log.
+
+## 2026-12-21: Das Widget-Skript ist eine Stunde cachebar
+Entscheidung: `/turnstile/v0/api.js` kommt mit `Cache-Control: public, max-age=3600` und einem `ETag` (SHA-256 des Inhalts, gekürzt); `If-None-Match` ergibt `304`. `no_store` setzt `no-store` nur, wo eine Route noch keinen `Cache-Control` gesetzt hat. Alle anderen Wege (auch Verwaltung) bleiben `no-store`.
+Grund: Jeder Seitenaufruf lud das Skript neu, auf schwachen Handys spürbar. Eine Stunde ist die Verzögerung, mit der eine neue Fassung bei Besuchern ankommt; wer das Skript selbst ausliefert (Gastsystem), entscheidet über seine eigenen Header.
