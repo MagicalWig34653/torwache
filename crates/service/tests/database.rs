@@ -2,6 +2,7 @@
 
 mod common;
 
+use common::program::Program;
 use common::*;
 use service::db::Db;
 use verification::{Count, Reason, Resolution, Store};
@@ -137,4 +138,53 @@ fn the_database_is_readable_only_by_its_owner() {
             .mode();
         assert_eq!(mode & 0o077, 0, "{name}: {mode:o}");
     }
+}
+
+/// v0.3.0 saved any host and sitekey. Such a row must not stop the update.
+#[test]
+fn a_wrong_host_or_sitekey_stored_earlier_only_warns_at_the_start() {
+    let e = Env::new(CONFIG);
+    let row = |sitekey: &str, host: &str, secret: &str| serde_json::json!({"sitekey": sitekey, "hosts": [host], "secret_file": e.path(secret)});
+    let stored = vec![
+        (
+            String::new(),
+            serde_json::json!({"hosts": ["*.example.org"]}),
+        ),
+        (
+            "contact".into(),
+            row("a b", "https://www.example.org", "contact_secret"),
+        ),
+        (
+            "partner".into(),
+            row("sk_partner_0002", "partner.example.org", "partner_secret"),
+        ),
+    ];
+    drop(Db::open(&e.path("torwache.db"), 10, T, || Ok(stored)).unwrap());
+
+    let p = Program::start(&e, "");
+    for (place, value) in [
+        ("defaults:", "\"*.example.org\""),
+        ("integration \"contact\":", "\"https://www.example.org\""),
+        ("integration \"contact\":", "sitekey \"a b\""),
+    ] {
+        let found = p
+            .seen
+            .iter()
+            .any(|l| l.starts_with("warning: ") && l.contains(place) && l.contains(value));
+        assert!(found, "{place} {value}: {:?}", p.seen);
+    }
+    assert_eq!(p.ask("sk_partner_0002", ORIGIN_PARTNER, &[]).status, 200);
+
+    // the other integration can be changed, the wrong one only into a valid form
+    let partner = "/admin/v1/integrations/partner";
+    let contact = "/admin/v1/integrations/contact";
+    let off = serde_json::json!({"active": "off"});
+    let a = p.admin("PATCH", partner, off.clone());
+    assert_eq!(a.status, 200, "{}", a.text);
+    let a = p.admin("PATCH", contact, off);
+    assert_eq!(a.status, 400, "{}", a.text);
+    let fixed = serde_json::json!({"hosts": ["www.example.org"], "sitekey": "sk_contact_0001"});
+    let a = p.admin("PATCH", contact, fixed);
+    assert_eq!(a.status, 200, "{}", a.text);
+    assert_eq!(p.ask("sk_contact_0001", ORIGIN_CONTACT, &[]).status, 200);
 }
