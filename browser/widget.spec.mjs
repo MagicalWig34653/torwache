@@ -522,3 +522,20 @@ test("newsletter resubmission at 200% text size on a narrow phone", async ({page
   await page.keyboard.press("Enter");
   await expect(page.getByText("Vielen Dank für Ihre Anmeldung.")).toBeVisible();
 });
+
+test("status transitions preserve the page's inline formatting", async ({page}) => {
+  await page.goto(host.url + "/explicit");
+  await page.evaluate(() => {
+    turnstile.render(".cf-turnstile", {status:"screen-reader"});
+    const line = document.querySelector(".torwache-status");
+    line.style.color = "purple";
+    line.style.width = "80%";
+  });
+  const line = page.locator(".torwache-status");
+  await expect(line).toHaveText(done);
+  await expect(line).toHaveCSS("color", "rgb(128, 0, 128)");
+  await expect(line).toHaveCSS("width", "1px");
+  await page.evaluate(() => turnstile.reset());
+  expect(await line.evaluate(el => el.style.width)).toBe("80%");
+  await expect(line).toHaveCSS("color", "rgb(128, 0, 128)");
+});
