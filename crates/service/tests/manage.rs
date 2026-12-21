@@ -230,10 +230,7 @@ fn an_agent_does_the_same_over_mcp() {
             "remove_integration",
             "set_defaults",
             "get_statistics",
-            "list_changes",
-            "create_setup_link",
-            "list_passkeys",
-            "remove_passkey"
+            "list_changes"
         ]
     );
     for tool in tools {

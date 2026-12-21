@@ -65,8 +65,8 @@ ausgeschaltete Wege eingeschlossen), `rejected` (abgewiesen, auch ohne Token), `
 ## Verwaltung
 
 Auf `TORWACHE_ADMIN_ADDRESS`, jede Anfrage mit `Authorization: Bearer <Admin-Token>` oder (nur API, nicht MCP) mit der
-Sitzung einer Passkey-Anmeldung, siehe unten. API und MCP tun dasselbe; eine Oberfläche (PWA) folgt später und nutzt
-dieselbe API.
+Sitzung einer Passkey-Anmeldung, siehe unten. Einbindungen, Vorgaben, Statistik und Verlauf gibt es in API und MCP
+gleich; eine Oberfläche (PWA) folgt später und nutzt dieselbe API. Zugänge gibt es nur in der API (siehe unten).
 
 | API | MCP-Werkzeug (`POST /mcp`) | Wirkung |
 |---|---|---|
@@ -77,9 +77,16 @@ dieselbe API.
 | `PATCH /admin/v1/defaults` | `set_defaults` | Werte für alle, die selbst nichts sagen |
 | `GET /admin/v1/stats` | `get_statistics` | Zahlen je Einbindung; `integration`, `from`, `to` (Millisekunden), `resolution=hour\|day`; `names` gibt zu jedem Namen Art und deutschen Text |
 | `GET /admin/v1/changes` | `list_changes` | Änderungsverlauf, neueste zuerst: wer, wann, auf welchem Weg (`api`, `mcp`, `import`), je Feld von → nach; `integration`, `limit` (1 bis 500) |
-| `POST /admin/v1/setup-links` | `create_setup_link` | Link, um einen Passkey einzurichten; 15 Minuten, einmal |
-| `GET /admin/v1/passkeys` | `list_passkeys` | Passkeys mit Name, Anlage und letzter Nutzung, nie die Schlüssel |
-| `DELETE /admin/v1/passkeys/{id}` | `remove_passkey` | Passkey entfernen, seine Sitzungen enden mit |
+
+Zugänge (nur API mit Sitzung einer angemeldeten Person; **kein MCP-Werkzeug**, und das Admin-Token bekommt hier 403,
+damit sich ein Assistent weder selbst noch anderen Zugang gibt):
+
+| API | Wirkung |
+|---|---|
+| `POST /admin/v1/setup-links` | Link, um einen Passkey einzurichten; 15 Minuten, einmal |
+| `GET /admin/v1/passkeys` | Passkeys mit Name, Anlage und letzter Nutzung, nie die Schlüssel |
+| `DELETE /admin/v1/passkeys/{id}` | Passkey entfernen, seine Sitzungen enden mit; der letzte bleibt |
+| `GET /admin/v1/access/changes` | Verlauf der Zugänge: wer einen Link machte, wer Zugang bekam oder verlor (`limit`) |
 
 `PATCH` nimmt nur die zu ändernden Felder (JSON Merge Patch): `hosts`, `secret_file`, `sitekey`, `active`, `min_age`,
 `pow`, `rate`, `automation`, `ip_lists`, `exempt_ips`, wie in der Beispieldatei. `null` nimmt einen Wert zurück, dann
@@ -92,10 +99,12 @@ curl -X PATCH http://127.0.0.1:8081/admin/v1/integrations/newsletter \
   -d '{"hosts": ["www.example.org"], "secret_file": "/run/secrets/newsletter_secret"}'
 ```
 
-**Anmeldung per Passkey (für die Oberfläche):** Mit `TORWACHE_ADMIN_ORIGIN` gibt es zusätzlich Sitzungen. Den ersten
-Link erzeugt, wer das Admin-Token hat (`POST /admin/v1/setup-links`, auch per MCP); wer den Link öffnet, richtet in
-15 Minuten einmal einen Passkey ein und ist danach angemeldet. Weitere Geräte richtet man mit einem weiteren Link ein
-(angemeldet oder mit dem Token). Eine Sitzung ist ein Cookie (`HttpOnly`, `SameSite=Strict`, bei `https` auch `Secure`),
+**Anmeldung per Passkey (für die Oberfläche):** Mit `TORWACHE_ADMIN_ORIGIN` gibt es zusätzlich Sitzungen. Solange
+niemand einen Passkey hat, schreibt der Dienst bei jedem Start einen Einrichtungslink ins Log (`First setup link …`);
+wer ihn öffnet, richtet in 15 Minuten einmal einen Passkey ein und ist danach angemeldet. Weitere Geräte und Personen
+richtet eine angemeldete Person mit einem weiteren Link ein. Das Admin-Token gibt keinen Zugang: Es erreicht diese
+Wege nicht (403), und MCP kennt sie nicht. Der letzte Passkey lässt sich nicht entfernen. Jeder Link, jeder neue und
+jeder entfernte Passkey steht im Verlauf der Zugänge. Eine Sitzung ist ein Cookie (`HttpOnly`, `SameSite=Strict`, bei `https` auch `Secure`),
 sie endet nach 8 Stunden ohne Nutzung, spätestens nach 7 Tagen, und wird beim Abmelden oder beim Entfernen des Passkeys
 sofort beendet. Eine Sitzung darf nur schreiben, wenn die Anfrage von der Verwaltungsseite kommt (`Origin`); MCP
 nimmt nur das Token. Die Schritte der Anmeldung (ohne Sitzung erreichbar): `POST /admin/v1/auth/register/options` und

@@ -39,8 +39,21 @@ fn with_cookie<'a>(cookie: &'a str, origin: Option<&'a str>) -> Vec<(&'a str, &'
     headers
 }
 
-fn new_link(p: &Program) -> String {
-    let a = p.admin("POST", "/admin/v1/setup-links", Value::Null);
+/// The first link comes from the log at the first start, as the operator sees it.
+fn first_code(p: &mut Program) -> String {
+    let line = p.log_line("/setup?code=");
+    line.split_once("code=").unwrap().1.trim().to_string()
+}
+
+/// A link that a person who is signed in makes.
+fn new_link(p: &Program, session: &str) -> String {
+    let a = request(
+        p,
+        "POST",
+        "/admin/v1/setup-links",
+        &with_cookie(session, Some(ORIGIN)),
+        Value::Null,
+    );
     assert_eq!(a.status, 200, "{}", a.text);
     a.json()["code"].as_str().unwrap().to_string()
 }
@@ -64,12 +77,33 @@ fn register(p: &Program, auth: &mut Authenticator, code: &str, label: &str) -> R
     )
 }
 
-/// A passkey that is set up; returns the cookie of the session that setting up opened.
-fn enroll(p: &Program, auth: &mut Authenticator, label: &str) -> String {
-    let code = new_link(p);
+/// The first passkey, set up with the link of the log; returns the cookie of its session.
+fn enroll_first(p: &mut Program, auth: &mut Authenticator, label: &str) -> String {
+    let code = first_code(p);
     let a = register(p, auth, &code, label);
     assert_eq!(a.status, 200, "{}", a.text);
     cookie(&a)
+}
+
+/// One more passkey, set up with a link that the person with `session` made.
+fn enroll_more(p: &Program, session: &str, auth: &mut Authenticator, label: &str) -> String {
+    let code = new_link(p, session);
+    let a = register(p, auth, &code, label);
+    assert_eq!(a.status, 200, "{}", a.text);
+    cookie(&a)
+}
+
+/// What the person with `session` sees as the history of the accesses.
+fn access_history(p: &Program, session: &str) -> Vec<Value> {
+    let a = request(
+        p,
+        "GET",
+        "/admin/v1/access/changes",
+        &with_cookie(session, None),
+        Value::Null,
+    );
+    assert_eq!(a.status, 200, "{}", a.text);
+    a.json()["changes"].as_array().unwrap().clone()
 }
 
 fn login(p: &Program, auth: &mut Authenticator) -> Reply {
@@ -93,18 +127,22 @@ fn authenticator(seed: u8) -> Authenticator {
 #[test]
 fn a_setup_link_gives_a_passkey_and_a_session() {
     let e = Env::new(CONFIG);
-    let p = start(&e);
+    let mut p = start(&e);
 
-    // only the admin token makes a link
+    // the first link is in the log, once and for 15 minutes
+    let line = p.log_line("/setup?code=");
+    assert!(
+        line.contains(ORIGIN) && line.contains("15 minutes"),
+        "{line}"
+    );
+    let code = line.split_once("code=").unwrap().1.trim().to_string();
+
+    // nobody makes more links without a passkey: not without a login, and not with the
+    // admin token that agents and scripts hold
     let a = request(&p, "POST", "/admin/v1/setup-links", &[], Value::Null);
     assert_eq!(a.status, 401, "{}", a.text);
     let a = p.admin("POST", "/admin/v1/setup-links", Value::Null);
-    assert_eq!(a.status, 200, "{}", a.text);
-    let link = a.json();
-    let code = link["code"].as_str().unwrap().to_string();
-    assert_eq!(link["url"], format!("{ORIGIN}/setup?code={code}"));
-    let left = link["expires"].as_u64().unwrap() as i64 - http_now() as i64;
-    assert!((14 * 60_000..=15 * 60_000).contains(&left), "{left}");
+    assert_eq!(a.status, 403, "{}", a.text);
 
     // a made-up code says no more than "not valid"
     let a = request(
@@ -238,6 +276,30 @@ fn a_setup_link_gives_a_passkey_and_a_session() {
         Value::Null,
     );
     assert_eq!(a.status, 401);
+
+    // a person who is signed in makes the next link
+    let a = request(
+        &p,
+        "POST",
+        "/admin/v1/setup-links",
+        &with_cookie(&session, Some(ORIGIN)),
+        Value::Null,
+    );
+    assert_eq!(a.status, 200, "{}", a.text);
+    let link = a.json();
+    let next = link["code"].as_str().unwrap();
+    assert_eq!(link["url"], format!("{ORIGIN}/setup?code={next}"));
+    let left = link["expires"].as_u64().unwrap() as i64 - http_now() as i64;
+    assert!((14 * 60_000..=15 * 60_000).contains(&left), "{left}");
+    // the same cookie from another site makes none
+    let a = request(
+        &p,
+        "POST",
+        "/admin/v1/setup-links",
+        &with_cookie(&session, Some(EVIL)),
+        Value::Null,
+    );
+    assert_eq!(a.status, 403, "{}", a.text);
 }
 
 fn http_now() -> u64 {
@@ -247,9 +309,9 @@ fn http_now() -> u64 {
 #[test]
 fn a_login_needs_a_fresh_signature_of_a_known_passkey() {
     let e = Env::new(CONFIG);
-    let p = start(&e);
+    let mut p = start(&e);
     let mut phone = authenticator(7);
-    let session = enroll(&p, &mut phone, "Phone");
+    let session = enroll_first(&mut p, &mut phone, "Phone");
 
     // logging out ends the session
     let a = request(
@@ -362,11 +424,11 @@ fn a_login_needs_a_fresh_signature_of_a_known_passkey() {
 #[test]
 fn passkeys_are_listed_and_taken_away_with_their_sessions() {
     let e = Env::new(CONFIG);
-    let p = start(&e);
+    let mut p = start(&e);
     let mut phone = authenticator(7);
     let mut laptop = authenticator(8);
-    let phone_session = enroll(&p, &mut phone, "Phone");
-    let laptop_session = enroll(&p, &mut laptop, "Laptop");
+    let phone_session = enroll_first(&mut p, &mut phone, "Phone");
+    let laptop_session = enroll_more(&p, &phone_session, &mut laptop, "Laptop");
 
     let a = request(
         &p,
@@ -389,12 +451,29 @@ fn passkeys_are_listed_and_taken_away_with_their_sessions() {
     // never the key itself
     assert!(!a.text.contains("public"), "{}", a.text);
 
-    // an agent reads the same list and makes the same links
-    assert_eq!(call(&p, "list_passkeys", json!({})).unwrap(), list);
-    let link = call(&p, "create_setup_link", json!({})).unwrap();
-    assert!(link["url"].as_str().unwrap().starts_with(ORIGIN));
-
+    // the admin token, which agents hold, neither reads nor changes who may sign in
     let path = format!("/admin/v1/passkeys/{laptop_id}");
+    for (method, path) in [
+        ("GET", "/admin/v1/passkeys"),
+        ("DELETE", path.as_str()),
+        ("GET", "/admin/v1/access/changes"),
+    ] {
+        let a = p.admin(method, path, Value::Null);
+        assert_eq!(a.status, 403, "{method} {path}: {}", a.text);
+    }
+
+    // a leftover link does not set up the same device twice
+    let code = new_link(&p, &phone_session);
+    let a = request(
+        &p,
+        "POST",
+        "/admin/v1/auth/register/options",
+        &[],
+        json!({"code": code}),
+    );
+    let options = a.json()["options"].clone();
+    assert_eq!(options["excludeCredentials"].as_array().unwrap().len(), 2);
+
     let a = request(
         &p,
         "DELETE",
@@ -403,7 +482,14 @@ fn passkeys_are_listed_and_taken_away_with_their_sessions() {
         Value::Null,
     );
     assert_eq!(a.status, 200, "{}", a.text);
-    assert_eq!(p.admin("DELETE", &path, Value::Null).status, 404);
+    let a = request(
+        &p,
+        "DELETE",
+        &path,
+        &with_cookie(&phone_session, Some(ORIGIN)),
+        Value::Null,
+    );
+    assert_eq!(a.status, 404, "{}", a.text);
     let a = request(
         &p,
         "GET",
@@ -413,6 +499,18 @@ fn passkeys_are_listed_and_taken_away_with_their_sessions() {
     );
     assert_eq!(a.status, 401, "its sessions end with it");
     assert_eq!(login(&p, &mut laptop).status, 401);
+
+    // the last passkey stays: without it nobody could sign in any more
+    let last = list["passkeys"][0]["id"].as_str().unwrap();
+    let a = request(
+        &p,
+        "DELETE",
+        &format!("/admin/v1/passkeys/{last}"),
+        &with_cookie(&phone_session, Some(ORIGIN)),
+        Value::Null,
+    );
+    assert_eq!(a.status, 400, "{}", a.text);
+    assert!(a.json()["error"].as_str().unwrap().contains("last"));
     let a = request(
         &p,
         "GET",
@@ -421,33 +519,136 @@ fn passkeys_are_listed_and_taken_away_with_their_sessions() {
         Value::Null,
     );
     assert_eq!(a.status, 200);
+}
 
-    // the second link does not set up the same device twice
-    let code = link["code"].as_str().unwrap().to_string();
+#[test]
+fn the_history_names_who_made_a_link_and_who_gained_or_lost_access() {
+    let e = Env::new(CONFIG);
+    let mut p = start(&e);
+    let mut phone = authenticator(7);
+    let mut laptop = authenticator(8);
+    let phone_session = enroll_first(&mut p, &mut phone, "Phone");
+    let laptop_session = enroll_more(&p, &phone_session, &mut laptop, "Laptop");
+    let list = request(
+        &p,
+        "GET",
+        "/admin/v1/passkeys",
+        &with_cookie(&phone_session, None),
+        Value::Null,
+    )
+    .json();
+    let laptop_id = list["passkeys"][1]["id"].as_str().unwrap().to_string();
     let a = request(
         &p,
-        "POST",
-        "/admin/v1/auth/register/options",
-        &[],
-        json!({"code": code}),
+        "DELETE",
+        &format!("/admin/v1/passkeys/{laptop_id}"),
+        &with_cookie(&phone_session, Some(ORIGIN)),
+        Value::Null,
     );
-    let options = a.json()["options"].clone();
-    let excluded = options["excludeCredentials"].as_array().unwrap();
-    assert_eq!(excluded.len(), 1, "{options}");
-    let ids = call(&p, "list_passkeys", json!({})).unwrap();
-    assert_eq!(ids["passkeys"].as_array().unwrap().len(), 1);
-    let id = ids["passkeys"][0]["id"].as_str().unwrap().to_string();
-    assert_eq!(excluded[0]["id"], id.as_str());
-    call(&p, "remove_passkey", json!({"id": id})).unwrap();
-    assert!(call(&p, "remove_passkey", json!({"id": id})).is_err());
+    assert_eq!(a.status, 200, "{}", a.text);
+    let _ = laptop_session;
+
+    // newest first: who, how, what; times are real
+    let history = access_history(&p, &phone_session);
+    let shown: Vec<(&str, &str, &str, &str, &str)> = history
+        .iter()
+        .map(|c| {
+            (
+                c["actor"].as_str().unwrap(),
+                c["via"].as_str().unwrap(),
+                c["action"].as_str().unwrap(),
+                c["what"].as_str().unwrap(),
+                c["label"].as_str().unwrap_or(""),
+            )
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("passkey:Phone", "api", "remove", "passkey", "Laptop"),
+            ("passkey:Laptop", "api", "create", "passkey", "Laptop"),
+            ("passkey:Phone", "api", "create", "setup_link", ""),
+            ("passkey:Phone", "api", "create", "passkey", "Phone"),
+            ("start-up", "log", "create", "setup_link", ""),
+        ]
+    );
+    assert!(history[0]["time"].as_u64().unwrap() > 1_700_000_000_000);
+    // no code, no key, no digest anywhere in it
+    let text = serde_json::to_string(&history).unwrap();
+    assert!(!text.contains("code") && !text.contains("public"), "{text}");
+
+    // it is not mixed into the history of the settings, and not to be asked for there
+    let a = p.admin("GET", "/admin/v1/changes?integration=@access", Value::Null);
+    assert_eq!(a.status, 404, "{}", a.text);
+    let settings = p.admin("GET", "/admin/v1/changes", Value::Null).json();
+    assert!(
+        settings["changes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|c| c["actor"] != "start-up" && c.get("what").is_none()),
+        "{settings}"
+    );
+}
+
+#[test]
+fn an_assistant_has_no_tool_for_access() {
+    let e = Env::new(CONFIG);
+    let mut p = start(&e);
+    let _ = enroll_first(&mut p, &mut authenticator(7), "Phone");
+    for tool in ["create_setup_link", "list_passkeys", "remove_passkey"] {
+        let a = mcp(
+            &p,
+            json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                   "params": {"name": tool, "arguments": {}}}),
+        );
+        assert_eq!(
+            a.json()["error"]["message"],
+            "there is no such tool",
+            "{tool}"
+        );
+    }
+    let a = mcp(
+        &p,
+        json!({"jsonrpc": "2.0", "id": 4, "method": "tools/list"}),
+    )
+    .json();
+    let text = a["result"]["tools"].to_string();
+    assert!(
+        !text.contains("passkey") && !text.contains("setup"),
+        "{text}"
+    );
+}
+
+#[test]
+fn the_link_of_the_log_comes_only_while_nobody_can_sign_in() {
+    let e = Env::new(CONFIG);
+    let mut p = start(&e);
+    let _ = enroll_first(&mut p, &mut authenticator(7), "Phone");
+    p.stop();
+    let p = start(&e);
+    assert!(
+        p.seen.iter().all(|l| !l.contains("/setup?code=")),
+        "{:?}",
+        p.seen
+    );
+    drop(p);
+
+    // without any passkey, a restart gives a new link
+    let e = Env::new(CONFIG);
+    let mut p = start(&e);
+    let first = first_code(&mut p);
+    p.stop();
+    let mut p = start(&e);
+    assert_ne!(first_code(&mut p), first);
 }
 
 #[test]
 fn a_session_outlives_a_restart_but_not_its_time() {
     let e = Env::new(CONFIG);
-    let p = start(&e);
+    let mut p = start(&e);
     let mut phone = authenticator(7);
-    let session = enroll(&p, &mut phone, "Phone");
+    let session = enroll_first(&mut p, &mut phone, "Phone");
     p.stop();
     let p = start(&e);
     let a = request(
@@ -464,7 +665,7 @@ fn a_session_outlives_a_restart_but_not_its_time() {
     const HOUR: u64 = 3_600_000;
     let service = e.service().with_admin_origin(ORIGIN).unwrap();
     let token = |label: &str, auth: &mut Authenticator, now: u64| {
-        let link = service.create_setup_link(now).unwrap();
+        let link = service.create_setup_link(now, &tester()).unwrap();
         let code = link["code"].as_str().unwrap();
         let options = service.registration_options(code, now).unwrap();
         let credential = auth.create(&options["options"]);
@@ -497,7 +698,7 @@ fn a_session_outlives_a_restart_but_not_its_time() {
             .is_none()
     );
 
-    let link = service.create_setup_link(t).unwrap();
+    let link = service.create_setup_link(t, &tester()).unwrap();
     let code = link["code"].as_str().unwrap();
     assert!(
         service
@@ -514,14 +715,7 @@ fn a_session_outlives_a_restart_but_not_its_time() {
 fn passkeys_are_off_without_an_origin() {
     let e = Env::new(CONFIG);
     let p = Program::start(&e, "");
-    let a = p.admin("POST", "/admin/v1/setup-links", Value::Null);
-    assert_eq!(a.status, 400, "{}", a.text);
-    assert!(
-        a.json()["error"]
-            .as_str()
-            .unwrap()
-            .contains("TORWACHE_ADMIN_ORIGIN")
-    );
+    assert!(p.seen.iter().all(|l| !l.contains("/setup?code=")));
     let a = request(&p, "POST", "/admin/v1/auth/login/options", &[], json!({}));
     assert_eq!(a.status, 404, "{}", a.text);
 }

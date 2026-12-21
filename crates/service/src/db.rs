@@ -71,6 +71,10 @@ CREATE TABLE setup_codes (
 ) WITHOUT ROWID;
 ";
 
+/// The name under which changes of who may sign in are kept in `changes`: no integration can
+/// have it, and the history of the settings never shows it.
+pub const ACCESS_SECTION: &str = "@access";
+
 /// How long changes are kept: as long as the numbers by day.
 const HISTORY_KEPT_MS: u64 = 396 * 24 * 3_600_000;
 
@@ -78,7 +82,7 @@ const HISTORY_KEPT_MS: u64 = 396 * 24 * 3_600_000;
 #[derive(Debug, Clone)]
 pub struct Author {
     pub actor: String,
-    /// `api`, `mcp` or `import`.
+    /// `api`, `mcp`, `import` or `log` (the first setup link at start-up).
     pub via: &'static str,
 }
 
@@ -434,7 +438,8 @@ impl Db {
         transaction.commit().map_err(text)
     }
 
-    /// The history, newest first; of one section if `name` is given (empty: the defaults).
+    /// The history of the settings, newest first; of one section if `name` is given (empty: the
+    /// defaults). Changes of who may sign in are only kept for `ACCESS_SECTION`.
     pub fn changes(&self, name: Option<&str>, limit: usize) -> Result<Vec<ChangeRow>, String> {
         let text = |e: rusqlite::Error| format!("database: {e}");
         let state = self.lock();
@@ -442,11 +447,11 @@ impl Db {
             .connection
             .prepare(
                 "SELECT id, time_ms, actor, via, name, action, before, after FROM changes
-                 WHERE ?1 IS NULL OR name = ?1 ORDER BY id DESC LIMIT ?2",
+                 WHERE (?1 IS NULL AND name != ?3) OR name = ?1 ORDER BY id DESC LIMIT ?2",
             )
             .map_err(text)?;
         let rows = statement
-            .query_map(params![name, limit as i64], |row| {
+            .query_map(params![name, limit as i64, ACCESS_SECTION], |row| {
                 Ok((
                     row.get::<_, i64>(0)?,
                     row.get::<_, i64>(1)?,

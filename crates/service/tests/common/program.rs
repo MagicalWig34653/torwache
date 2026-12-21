@@ -91,6 +91,14 @@ impl Program {
         self.child.wait().unwrap();
     }
 
+    /// A line that is in the log already, or that comes.
+    pub fn log_line(&mut self, part: &str) -> String {
+        match self.seen.iter().find(|line| line.contains(part)) {
+            Some(line) => line.clone(),
+            None => self.wait_for(part),
+        }
+    }
+
     pub fn wait_for(&mut self, part: &str) -> String {
         let end = Instant::now() + DEADLINE;
         while let Ok(line) = self.log.recv_timeout(end - Instant::now()) {

@@ -336,7 +336,7 @@ fn statistics_with_history_come_from_the_core() {
     for name in all.integrations.values().flat_map(|i| i.totals.keys()) {
         assert!(all.names.contains_key(name.as_str()), "{name}");
     }
-    assert_eq!(all.names["used"].text_de, "Token schon einmal verwendet");
+    assert_eq!(all.names["used"].text_de, "Schon benutzt");
     let hours: Vec<_> = signup
         .series
         .iter()
