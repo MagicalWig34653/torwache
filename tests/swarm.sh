@@ -11,7 +11,7 @@ trap cleanup EXIT
 dir=$(mktemp -d)
 daemon=$(docker run -d --privileged --network "$network" docker:29-dind)
 inside() { docker exec -i "$daemon" "$@"; }
-for attempt in $(seq 1 30); do
+for _ in $(seq 1 30); do
     if inside docker info >/dev/null 2>&1; then break; fi
     sleep 1
 done

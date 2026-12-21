@@ -31,7 +31,7 @@ export TORWACHE_IMAGE_REPO="$repo"
 publish() { # TAG...: a new image (label differs) becomes :TAG and :latest
     printf 'FROM %s\nLABEL test.version="%s"\n' "${TORWACHE_TEST_IMAGE:-torwache:local}" "$1" | docker build -q -t "$repo:$1" - >/dev/null
     docker tag "$repo:$1" "$repo:latest"
-    for i in 1 2 3 4 5; do docker push -q "$repo:$1" >/dev/null && break; sleep 1; done
+    for _ in 1 2 3 4 5; do docker push -q "$repo:$1" >/dev/null && break; sleep 1; done
     docker push -q "$repo:latest" >/dev/null
     docker image rm "$repo:$1" "$repo:latest" >/dev/null
 }
@@ -208,7 +208,8 @@ COMPOSE_PROJECT_NAME=install2 ./update.sh --yes >"$root/rich.log" 2>&1 || { cat 
 has "$root/rich.log" 'Stash'
 has "$root/rich.log" 'Worktree'
 has README.md 'Release note 6'
-git rev-parse -q --verify refs/stash >/dev/null && git rev-parse -q --verify refs/tags/v0.0.1 >/dev/null || die "shrunk despite stash"
+git rev-parse -q --verify refs/stash >/dev/null || die "stash lost"
+git rev-parse -q --verify refs/tags/v0.0.1 >/dev/null || die "shrunk despite stash"
 test "$(git rev-list --count HEAD)" -gt 1 || die "history cut despite stash"
 docker compose -f "$full/stack.yml" down -v >/dev/null 2>&1
 
@@ -221,6 +222,7 @@ for file in .gitignore stack.yml torwache.toml set-host.sh README.md docs/deploy
     cp "$root/export/$file" "$pub/$file"
 done
 # the stack file as published before this change
+# shellcheck disable=SC2016
 sed -i.bak 's|file: \${TORWACHE_SETTINGS_FILE:-./torwache.toml}|file: ./torwache.toml|; s/^version: "3.6"/version: "3.8"/' "$pub/stack.yml" && rm "$pub/stack.yml.bak"
 printf '/secrets/\n' >"$pub/.gitignore"
 git -C "$pub" add -A

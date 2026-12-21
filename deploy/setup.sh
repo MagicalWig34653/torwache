@@ -1,0 +1,169 @@
+#!/bin/sh
+# Erste Einrichtung in einem leeren Betriebsordner (Branch deploy): Schlüssel, Website-Adresse, Start, Prüfung.
+# Vorhandene Schlüssel, .env und settings.local.toml werden nie überschrieben.
+#
+# Aufruf: ./setup.sh [Optionen]
+#   --host NAME          Adresse der Website mit dem Formular, z. B. www.example.org (Pflicht, sonst Frage)
+#   --mode compose|swarm Betriebsart (Standard: compose)
+#   --stack NAME         Stack-Name im Swarm (Standard: guard)
+#   --proxies LISTE      Adressen oder Netze des Reverse Proxys (TORWACHE_PROXIES), kommagetrennt
+#   --tag TAG            Stand des Images (Standard: latest)
+#   --restore ORDNER     neuer Server: Schlüssel und Daten aus einer Sicherung (backup.sh) übernehmen
+#   --no-pull            Image nicht laden (lokal gebaut)
+#   --dry-run            nur zeigen
+#   --yes                nicht nachfragen
+set -eu
+ROOT=$(cd "$(dirname "$0")" && pwd)
+cd "$ROOT"
+# shellcheck source=deploy/lib.sh
+. "$ROOT/lib.sh"
+
+HOST='' MODE_ARG='' STACK_ARG='' PROXIES='' TAG=latest RESTORE='' NO_PULL=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --host | --mode | --stack | --proxies | --tag | --restore)
+            [ $# -ge 2 ] || fail "Wert fehlt für $1"
+            case "$1" in
+                --host) HOST=$2 ;;
+                --mode) MODE_ARG=$2 ;;
+                --stack) STACK_ARG=$2 ;;
+                --proxies) PROXIES=$2 ;;
+                --tag) TAG=$2 ;;
+                --restore) RESTORE=$2 ;;
+            esac
+            shift 2
+            ;;
+        --no-pull) NO_PULL=1; shift ;;
+        --dry-run) DRY=1; shift ;;
+        --yes) YES=1; shift ;;
+        -h | --help) sed -n '2,/^set -eu/{/^#/p;}' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) fail "unbekannte Option $1 (--help)" ;;
+    esac
+done
+
+load_env
+installed && fail "Hier ist Torwache schon eingerichtet. Neue Versionen holt ./update.sh, den Zustand zeigt ./healthcheck.sh"
+need_docker
+if [ -n "$RESTORE" ]; then
+    [ -f "$RESTORE/data.tar.gz" ] || fail "$RESTORE ist keine Sicherung von backup.sh"
+    RESTORE=$(cd "$RESTORE" && pwd)
+    MODE_ARG=${MODE_ARG:-$(sed -n 's/^TORWACHE_MODE=//p' "$RESTORE/.env")}
+    STACK_ARG=${STACK_ARG:-$(sed -n 's/^TORWACHE_STACK=//p' "$RESTORE/.env")}
+    PROXIES=${PROXIES:-$(sed -n 's/^TORWACHE_PROXIES=//p' "$RESTORE/.env")}
+fi
+MODE=${MODE_ARG:-compose}
+STACK=${STACK_ARG:-$STACK}
+case "$MODE" in
+    compose) need_compose ;;
+    swarm) need_manager ;;
+    *) fail "--mode ist compose oder swarm" ;;
+esac
+case "$STACK" in *[!A-Za-z0-9_-]* | '') fail "Stack-Name nur aus Buchstaben, Ziffern, - und _" ;; esac
+# An installation from before these scripts is taken over by update.sh, never set up a second time.
+if [ "$MODE" = swarm ]; then
+    ! docker service inspect "$(service_name)" >/dev/null 2>&1 ||
+        fail "Der Dienst $(service_name) läuft schon: ./update.sh übernimmt ihn"
+else
+    [ -z "$(TORWACHE_IMAGE=unused compose ps -a -q torwache 2>/dev/null)" ] ||
+        fail "Zu diesem Ordner gibt es schon Container: ./update.sh übernimmt sie"
+fi
+
+if [ -z "$RESTORE" ] && [ ! -f settings.local.toml ]; then
+    if [ -z "$HOST" ]; then
+        [ -t 0 ] || fail "--host fehlt"
+        printf 'Adresse der Website mit dem Formular (z. B. www.example.org): '
+        read -r HOST
+    fi
+    HOST=$(printf '%s' "$HOST" | tr '[:upper:]' '[:lower:]')
+    printf '%s\n' "$HOST" | grep -Eq '^[a-z0-9-]+(\.[a-z0-9-]+)*$' ||
+        fail "Nur den Namen angeben, ohne https://, Port oder Pfad: www.example.org"
+fi
+
+case "$TAG" in *[!A-Za-z0-9_.-]* | '') fail "ungültiger Tag $TAG" ;; esac
+TARGET="$(image_repo):$TAG"
+step "Einrichtung: $MODE, Image $TARGET"
+if [ "$DRY" = 1 ]; then
+    would "secrets/ mit drei Schlüsseln anlegen (vorhandene bleiben)"
+    would "settings.local.toml und .env schreiben, Image laden, Dienst starten, Gesundheit prüfen"
+    exit 0
+fi
+confirm "Jetzt einrichten und starten?"
+
+label_node=
+if [ "$MODE" = swarm ]; then
+    labelled=$(docker node ls -q --filter node.label=torwache=true)
+    self=$(docker info -f '{{.Swarm.NodeID}}')
+    if [ -z "$labelled" ]; then
+        label_node=$self
+    elif [ "$labelled" != "$self" ]; then
+        fail "Ein anderer Knoten trägt das Label torwache=true: die Skripte dort ausführen (er muss Manager sein)"
+    fi
+fi
+
+step "Schlüssel"
+(
+    umask 077
+    mkdir -p secrets
+)
+chmod 700 secrets
+for name in torwache_key admin_token contact_secret; do
+    if [ -s "secrets/$name" ]; then
+        note "secrets/$name ist schon da"
+        continue
+    fi
+    if [ -n "$RESTORE" ]; then
+        cp "$RESTORE/secrets/$name" "secrets/$name" || fail "$name fehlt in der Sicherung"
+    else
+        (
+            umask 077
+            od -An -tx1 -N32 /dev/urandom | tr -d ' \n' >"secrets/$name"
+            echo >>"secrets/$name"
+        )
+    fi
+    chmod 444 "secrets/$name" # readable for the container user; the folder keeps others out
+    note "secrets/$name angelegt"
+done
+if [ -n "$RESTORE" ]; then
+    for file in "$RESTORE"/secrets/*; do
+        [ -e "secrets/${file##*/}" ] || cp "$file" secrets/
+    done
+    for file in settings.local.toml stack.override.yml; do
+        if [ -f "$RESTORE/$file" ] && [ ! -e "$file" ]; then cp "$RESTORE/$file" "$file"; fi
+    done
+fi
+if [ ! -f settings.local.toml ]; then
+    # read once by a new database; later changes go through the management (set-host.sh)
+    sed "s/^hosts = .*/hosts = [\"$HOST\"]/" torwache.toml >settings.local.toml
+    note "settings.local.toml angelegt (Website $HOST)"
+fi
+chmod 644 settings.local.toml
+
+env_set TORWACHE_MODE "$MODE"
+[ "$MODE" != swarm ] || env_set TORWACHE_STACK "$STACK"
+env_set TORWACHE_SETTINGS_FILE ./settings.local.toml
+[ -z "$PROXIES" ] || env_set TORWACHE_PROXIES "$PROXIES"
+repo_setting=$(image_repo)
+[ "$repo_setting" = "$DEFAULT_REPO" ] || env_set TORWACHE_IMAGE_REPO "$repo_setting"
+
+step "Image"
+if [ "$NO_PULL" = 0 ]; then docker pull -q "$TARGET" >/dev/null || fail "Image $TARGET nicht ladbar"; fi
+have_image "$TARGET" || fail "Image $TARGET fehlt auf diesem Rechner"
+TARGET=$(pin_image "$TARGET")
+env_set TORWACHE_IMAGE "$TARGET"
+[ -z "$label_node" ] || docker node update --label-add torwache=true "$label_node" >/dev/null
+
+step "Start"
+if ! deploy_service; then
+    show_logs
+    fail "Der Dienst meldet sich nicht gesund (Log oben). Nach dem Beheben: ./update.sh --redeploy"
+fi
+if [ -n "$RESTORE" ]; then "$ROOT/restore.sh" "$RESTORE" --yes --skip-backup; fi
+
+step "Prüfung"
+health_report || fail "Nicht alles in Ordnung (siehe oben)"
+
+step "Fertig. Jetzt noch:"
+note "1. Reverse Proxy (TLS) auf http://torwache:8080 leiten, seine Adresse in TORWACHE_PROXIES (.env), dann ./update.sh --redeploy"
+note "2. In das Formular: sitekey sk_contact_0001 (Widget, siehe README auf main)"
+note "3. Dem Formularserver sicher übergeben: $ROOT/secrets/contact_secret"
+note "Nie weitergeben: secrets/torwache_key und secrets/admin_token. Diesen Ordner nicht löschen."
