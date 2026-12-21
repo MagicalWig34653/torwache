@@ -186,3 +186,7 @@ Grund: Der Swarm-Stack ist ein eigener Weg ins Produktivsystem (Entscheidung vom
 ## 2026-12-21: Image folgt `main`, Meldung zur liegengebliebenen Startdatei (Abnahme f-6aea8078, S13/H1/M1)
 Entscheidung: `:latest` im Paket `ghcr.io/magicalwig34653/torwache` wird nach jeder Änderung am Dienst oder Widget mit dem vorhandenen `publish.yml` (Handstart auf `main`) neu gebaut; kein neues Paket, kein Deploy. Die Meldung beim Start mit vorhandener Datenbank sagt jetzt, dass die Startdatei unverändert bleiben kann, wie die Anleitung.
 Grund: Die Anleitung auf `deploy` nennt `:latest` und verlinkt das README von `main`; beide müssen denselben Stand beschreiben. Wer der alten Meldung folgte, änderte `stack.yml` und bekam beim Update einen Konflikt.
+
+## 2026-12-21: Warnung bei `X-Forwarded-For` von einem nicht eingetragenen Proxy
+Entscheidung: Kommt `X-Forwarded-For` von einer Verbindung, die nicht in `TORWACHE_PROXIES` steht, schreibt der Dienst höchstens einmal pro Stunde (ein Zeitgeber für den ganzen Dienst, im Speicher) eine Warnung ins Log. Sie nennt die Adresse der Verbindung nur, wenn sie aus dem eigenen Netz kommt (privat, Loopback, link-local, ULA); bei einer öffentlichen Adresse steht „a public address“, den Header-Inhalt nennt sie nie. Der Header bleibt wie bisher ohne Wirkung.
+Grund: Hinter einem Proxy ohne Eintrag teilen sich alle Besucher eine Rate, die Standardwerte drosseln dann die ganze Website (Fehlalarm), und im Log stand nichts. Wird der Dienst direkt erreicht, ist die Verbindungsadresse ein Besucher; Besucheradressen kommen nicht ins Log.

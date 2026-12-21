@@ -2,8 +2,8 @@
 //! logged.
 
 use std::net::{IpAddr, SocketAddr};
-use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use axum::body::Bytes;
 use axum::extract::{ConnectInfo, DefaultBodyLimit, State};
@@ -33,12 +33,59 @@ struct AppState {
     service: Arc<Service>,
     /// Only their `X-Forwarded-For` counts.
     proxies: Arc<[Network]>,
+    /// When the last warning about an unlisted proxy was written.
+    proxy_warned: Arc<Mutex<Option<Instant>>>,
+}
+
+const PROXY_WARNING_EVERY: Duration = Duration::from_secs(3600);
+
+impl AppState {
+    /// The visitor's address. Warns (at most once an hour) when `X-Forwarded-For` arrives from a
+    /// connection that is not a listed proxy: the header is then ignored, and behind a proxy
+    /// every visitor would look like the proxy.
+    fn visitor(&self, peer: IpAddr, headers: &HeaderMap) -> IpAddr {
+        let ip = visitor(&self.proxies, peer, headers);
+        let listed = self
+            .proxies
+            .iter()
+            .any(|net| net.contains(peer.to_canonical()));
+        if !listed && headers.contains_key("x-forwarded-for") {
+            let mut last = self
+                .proxy_warned
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            if last.is_none_or(|t| t.elapsed() >= PROXY_WARNING_EVERY) {
+                *last = Some(Instant::now());
+                eprintln!("{}", proxy_warning(peer));
+            }
+        }
+        ip
+    }
+}
+
+/// The address of the connection is named only if it is not a public one: with a service that
+/// is reached directly it would be a visitor, and no visitor address is logged.
+fn proxy_warning(peer: IpAddr) -> String {
+    let local = match peer.to_canonical() {
+        IpAddr::V4(a) => a.is_private() || a.is_loopback() || a.is_link_local(),
+        IpAddr::V6(a) => a.is_loopback() || a.is_unique_local() || a.is_unicast_link_local(),
+    };
+    let from = if local {
+        peer.to_canonical().to_string()
+    } else {
+        "a public address".into()
+    };
+    format!(
+        "X-Forwarded-For from {from} is ignored. Is this the reverse proxy, and is it listed in \
+         TORWACHE_PROXIES? Otherwise every visitor looks like one visitor and is rate limited together."
+    )
 }
 
 pub fn api(service: Arc<Service>, proxies: Vec<Network>) -> Router {
     let state = AppState {
         service,
         proxies: proxies.into(),
+        proxy_warned: Arc::default(),
     };
     // only these routes are called by a browser
     let browser = Router::new()
@@ -153,7 +200,7 @@ async fn challenge(
     body: Bytes,
 ) -> Response {
     let origin = headers.get(header::ORIGIN).and_then(|o| o.to_str().ok());
-    let ip = visitor(&app.proxies, peer.ip(), &headers);
+    let ip = app.visitor(peer.ip(), &headers);
     answer(app.service.browser_challenge(&body, origin, ip, now_ms()))
 }
 
@@ -163,7 +210,7 @@ async fn solve(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    let ip = visitor(&app.proxies, peer.ip(), &headers);
+    let ip = app.visitor(peer.ip(), &headers);
     answer(app.service.browser_solve(&body, ip, now_ms()))
 }
 
@@ -301,5 +348,23 @@ async fn siteverify(State(app): State<AppState>, request: HttpRequest) -> Respon
             Reason::Unavailable => "internal-error",
             _ => "invalid-input-response",
         }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::proxy_warning;
+
+    #[test]
+    fn the_warning_names_only_local_addresses() {
+        let said = |ip: &str| proxy_warning(ip.parse().unwrap());
+        assert!(said("172.18.0.5").contains("172.18.0.5"));
+        assert!(said("::ffff:10.0.0.2").contains("10.0.0.2"));
+        assert!(said("fd00::5").contains("fd00::5"));
+        for public in ["203.0.113.9", "2001:db8::9"] {
+            let text = said(public);
+            assert!(!text.contains(public), "{text}");
+            assert!(text.contains("a public address"), "{text}");
+        }
     }
 }
