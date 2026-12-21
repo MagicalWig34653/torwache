@@ -581,11 +581,18 @@ impl Guard {
             .map(|(name, i)| (name.clone(), i.active.value))
             .collect();
         let integrations = statistics::sum(counts, &active, query.integration.as_deref())?;
+        let names = integrations
+            .values()
+            .flat_map(|i| i.totals.keys())
+            .filter_map(|code| crate::describe(code))
+            .map(|name| (name.code, name))
+            .collect();
         Ok(Statistics {
             from,
             to,
             resolution,
             integrations,
+            names,
         })
     }
 
