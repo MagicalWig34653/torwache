@@ -75,7 +75,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .row { display: flex; gap: 10px; align-items: center; }
 .crumb { font-size: 13px; color: var(--muted); margin-bottom: 6px; }
 .reasons div { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--border); }
-.m-origin { display: none; font-size: 12px; color: var(--muted); margin-top: 2px; }
+.m-origin, .m-info { display: none; font-size: 12px; color: var(--muted); margin-top: 2px; }
 .m-origin.own { color: var(--accent); font-weight: 600; }
 .reasons div:last-child { border-bottom: 0; }
 .tabbar { display: none; }
@@ -120,7 +120,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   .tabbar a.on { color: var(--accent); font-weight: 600; }
   .preview { position: fixed; left: 10px; right: 10px; bottom: 74px; margin: 0; }
   .settings td:nth-child(3), .settings th:nth-child(3) { display: none; }
-  .m-origin { display: block !important; }
+  .m-origin, .m-info { display: block !important; }
   .select { min-width: 0; }
   .cards { grid-template-columns: 1fr; }
   .grid2 .field { margin-bottom: 10px; }
@@ -183,7 +183,7 @@ ${rows.map(([name, value, help, origin, changed]) => {
   const own = origin !== "Standardwert" && origin !== "Eingebaut";
   const reset = origin === "Eigener Wert" ? ` · <a class="link">Zurücksetzen</a>` : "";
   return `<tr><td>${name}${help ? `<span class="help">${help}</span>` : ""}<span class="m-origin${own ? " own" : ""}">${origin}${reset}</span></td>
-  <td><span class="select${changed ? " changed" : ""}">${value}</span></td>
+  <td>${value.startsWith("<") ? value : `<span class="select${changed ? " changed" : ""}">${value}</span>`}</td>
   <td><span class="origin${own ? " own" : ""}">${origin}</span>${reset ? `<span class="small">${reset}</span>` : ""}</td></tr>`;
 }).join("")}</table>
 <p class="hint" style="padding:0 10px 12px">Zählen: Treffer erscheinen nur in der Statistik. Erschweren: Die Aufgabe dauert für diesen Besucher etwas länger. Abweisen können nur „Mindestzeit“ und „Versuche je Adresse“.</p>`;
@@ -256,14 +256,14 @@ const screens = {
       ["Tor-Netz", "Erschweren", "", "Geändert, nicht gespeichert", true],
       ["Spamhaus-Sperrliste", "Zählen", "", "Standardwert"],
       ["Rechenzentren", "Zählen", "", "Standardwert"],
-      ["Ausnahmen (eigene Netze)", "Keine", "Adressen, die nie erschwert werden, z. B. das Büro.", "Standardwert"],
+      ["Ausnahmen (eigene Netze)", '<span class="chip">198.51.100.0/24 ×</span> <a class="link small">Netz hinzufügen</a>', "Adressen oder Netze, die nie erschwert werden, z. B. das Büro.", "Standardwert"],
     ])}</div>
-    ${changes([["18.12., 09:14", "Lino", "Mindestzeit von „An“ auf „Aus“"], ["02.12., 16:40", "Claude", "Website www.example.org hinzugefügt"]])}
+    ${changes([["18.12., 09:14", "Lino", "Mindestzeit von „1,5 Sekunden“ auf „Aus“"], ["02.12., 16:40", "Claude", "Website www.example.org hinzugefügt"]])}
     <div class="card danger-zone" style="margin-top:14px">
       <div class="row" style="justify-content:space-between;flex-wrap:wrap"><div><b>Geheimen Schlüssel erneuern</b><p class="small muted">Der alte gilt danach nicht mehr; das Formular-System braucht den neuen.</p></div><button class="btn">Erneuern …</button></div>
       <div class="row" style="justify-content:space-between;flex-wrap:wrap;margin-top:14px"><div><b>Eingangsweg löschen</b><p class="small muted">Das Formular ist danach nicht mehr geschützt. Die Statistik bleibt 13 Monate.</p></div><button class="btn danger">Löschen …</button></div>
     </div>
-    <div class="preview"><div><b>1 Änderung: Tor-Netz von „Zählen“ auf „Erschweren“.</b><p class="small" style="margin-top:2px">Letzte 7 Tage wären 204 Aufgaben etwas schwerer gewesen, keine abgewiesen. Gilt nur für neue Besucher.</p></div>
+    <div class="preview"><div><b>1 Änderung: Tor-Netz von „Zählen“ auf „Erschweren“.</b><p class="small" style="margin-top:2px">Letzte 7 Tage wären hier 38 Aufgaben etwas schwerer gewesen, keine abgewiesen. Gilt nur für neue Besucher.</p></div>
       <div class="row"><button class="btn">Verwerfen</button><button class="btn primary">Speichern</button></div></div>`),
 
   defaults: () => page(`
@@ -277,7 +277,7 @@ const screens = {
       ["Tor-Netz", "Zählen", "", "Eingebaut"],
       ["Spamhaus-Sperrliste", "Zählen", "", "Eingebaut"],
       ["Rechenzentren", "Erschweren", "", "Dein Standard"],
-      ["Ausnahmen (eigene Netze)", "198.51.100.0/24", "Adressen, die nie erschwert werden, z. B. das Büro.", "Dein Standard"],
+      ["Ausnahmen (eigene Netze)", '<span class="chip">198.51.100.0/24 ×</span> <a class="link small">Netz hinzufügen</a>', "Adressen oder Netze, die nie erschwert werden, z. B. das Büro.", "Dein Standard"],
     ]).replace(/Herkunft<\/th>/, "Herkunft</th>")}</div>
     ${changes([["15.12., 11:02", "Lino", "Rechenzentren von „Zählen“ auf „Erschweren“"], ["15.12., 10:58", "Lino", "Ausnahme 198.51.100.0/24 hinzugefügt"]])}`),
 
@@ -286,9 +286,9 @@ const screens = {
     <div class="card" style="margin-bottom:14px;border-color:var(--warn)"><b style="color:var(--warn)">Rechenzentren seit 3 Tagen nicht aktualisiert.</b> Es gilt weiter der Stand vom 18.12.; der nächste Versuch läuft in 40 Minuten.</div>
     <div class="card" style="padding:6px 6px 2px"><table>
       <tr><th>Liste</th><th>Zustand</th><th class="num">Einträge</th><th class="hide-m">Stand</th><th class="hide-m">Treffer (7 Tage)</th></tr>
-      <tr><td><b>Tor-Netz</b><span class="help">Anonymisierungsnetz</span></td><td><span class="badge b-ok">Aktuell</span></td><td class="num">1.351</td><td class="hide-m muted">heute, 19:12</td><td class="hide-m">204</td></tr>
-      <tr><td><b>Spamhaus-Sperrliste</b><span class="help">Netze, die für Missbrauch bekannt sind</span></td><td><span class="badge b-ok">Aktuell</span></td><td class="num">1.854</td><td class="hide-m muted">heute, 06:00</td><td class="hide-m">3</td></tr>
-      <tr><td><b>Rechenzentren</b><span class="help">Server statt Haushalte</span></td><td><span class="badge b-warn">Veraltet</span></td><td class="num">54.761</td><td class="hide-m muted">18.12., 06:00</td><td class="hide-m">111</td></tr>
+      <tr><td><b>Tor-Netz</b><span class="help">Anonymisierungsnetz</span><span class="m-info">Stand heute, 19:12 · 204 Treffer in 7 Tagen</span></td><td><span class="badge b-ok">Aktuell</span></td><td class="num">1.351</td><td class="hide-m muted">heute, 19:12</td><td class="hide-m">204</td></tr>
+      <tr><td><b>Spamhaus-Sperrliste</b><span class="help">Netze, die für Missbrauch bekannt sind</span><span class="m-info">Stand heute, 06:00 · 3 Treffer in 7 Tagen</span></td><td><span class="badge b-ok">Aktuell</span></td><td class="num">1.854</td><td class="hide-m muted">heute, 06:00</td><td class="hide-m">3</td></tr>
+      <tr><td><b>Rechenzentren</b><span class="help">Server statt Haushalte</span><span class="m-info">Stand 18.12., 06:00 · 111 Treffer in 7 Tagen</span></td><td><span class="badge b-warn">Veraltet</span></td><td class="num">54.761</td><td class="hide-m muted">18.12., 06:00</td><td class="hide-m">111</td></tr>
     </table><p class="hint" style="padding:0 10px 12px">Woher die Listen kommen, legt der Betrieb des Servers fest. Wie stark eine Liste wirkt, stellst du unter „Standardwerte“ oder je Eingangsweg ein.</p></div>`),
 
   create: () => modal(screens.overview(), `
@@ -311,14 +311,15 @@ const screens = {
     <div class="head"><div><h1>Zugänge</h1><p class="muted">Wer die Verwaltung öffnen darf: Personen und KI-Assistenten</p></div></div>
     <div class="card" style="padding:6px 6px 2px;margin-bottom:14px">${cardHead("Personen", `<button class="btn">Person einladen</button>`)}
       <table><tr><th>Name</th><th>Anmeldung</th><th class="hide-m">Zuletzt</th><th></th></tr>
-      <tr><td><b>Lino</b> <span class="small muted">(du)</span></td><td>2 Passkeys</td><td class="hide-m muted">heute, 19:40</td><td class="num"><div class="row" style="justify-content:flex-end;flex-wrap:wrap"><button class="btn">Passkey hinzufügen</button><button class="btn">Abmelden</button></div></td></tr>
-      <tr><td><b>Alex Beispiel</b></td><td>1 Passkey</td><td class="hide-m muted">vor 3 Tagen</td><td class="num"><button class="btn danger">Entfernen</button></td></tr></table></div>
+      <tr><td><b>Lino</b> <span class="small muted">(du)</span><span class="m-info">Zuletzt heute, 19:40</span></td><td>2 Passkeys</td><td class="hide-m muted">heute, 19:40</td><td class="num"><div class="row" style="justify-content:flex-end;flex-wrap:wrap"><button class="btn">Passkey hinzufügen</button><button class="btn">Abmelden</button></div></td></tr>
+      <tr><td><b>Alex Beispiel</b><span class="m-info">Zuletzt vor 3 Tagen</span></td><td>1 Passkey</td><td class="hide-m muted">vor 3 Tagen</td><td class="num"><button class="btn danger">Entfernen</button></td></tr></table></div>
     <div class="card" style="margin-bottom:14px"><div class="row" style="justify-content:space-between"><div><h2 style="margin:0 0 4px">Anmeldung mit Benutzername und Passwort</h2><p class="small muted">Zusätzlich zu Passkeys, z. B. für ein Gerät ohne Passkey. Standard: aus.</p></div><span class="sw"></span></div></div>
     <div class="card" style="padding:6px 6px 2px">${cardHead("KI-Assistenten", `<button class="btn">Assistent verbinden</button>`)}
       <table><tr><th>Name</th><th>Darf</th><th class="hide-m">Zuletzt</th><th></th></tr>
-      <tr><td><b>Claude</b></td><td>Lesen und ändern</td><td class="hide-m muted">vor 2 Std.</td><td class="num"><button class="btn danger">Widerrufen</button></td></tr>
-      <tr><td><b>Statistik-Bericht</b></td><td>Nur lesen</td><td class="hide-m muted">gestern</td><td class="num"><button class="btn danger">Widerrufen</button></td></tr></table>
-      <p class="hint" style="padding:0 10px 12px">Assistenten sehen dieselben Funktionen wie hier, nicht mehr. Zugänge selbst kann nur eine Person vergeben.</p></div>`),
+      <tr><td><b>Claude</b><span class="m-info">Zuletzt vor 2 Std.</span></td><td>Lesen und ändern</td><td class="hide-m muted">vor 2 Std.</td><td class="num"><button class="btn danger">Widerrufen</button></td></tr>
+      <tr><td><b>Statistik-Bericht</b><span class="m-info">Zuletzt gestern</span></td><td>Nur lesen</td><td class="hide-m muted">gestern</td><td class="num"><button class="btn danger">Widerrufen</button></td></tr></table>
+      <p class="hint" style="padding:0 10px 12px">Assistenten sehen dieselben Funktionen wie hier, nicht mehr. Zugänge selbst kann nur eine Person vergeben.</p></div>
+    ${changes([["19.12., 08:30", "Lino", "„Statistik-Bericht“ verbunden, nur lesen"], ["17.12., 14:05", "Lino", "Alex Beispiel eingeladen"]])}`),
 
   connect: () => modal(screens.access(), `
     <h2 style="font-size:17px">Assistent verbunden</h2>
