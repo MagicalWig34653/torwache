@@ -4,13 +4,12 @@ use std::path::Path;
 use std::sync::Arc;
 
 use axum::body::Bytes;
-use axum::extract::{DefaultBodyLimit, Path as UrlPath, Query, Request, State};
+use axum::extract::{DefaultBodyLimit, Path as UrlPath, Query, RawQuery, Request, State};
 use axum::http::{StatusCode, header};
 use axum::middleware::{Next, from_fn_with_state, map_response};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, patch, post};
 use axum::{Json, Router};
-use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
@@ -110,10 +109,16 @@ fn patch_of(body: &[u8]) -> Result<Value, Failure> {
     serde_json::from_slice(body).map_err(|_| Failure::Invalid("the body is not JSON".into()))
 }
 
-#[derive(Deserialize)]
-struct Preview {
-    #[serde(default)]
-    dry_run: bool,
+/// A change takes `dry_run` and nothing else: a misspelt preview must not save.
+fn dry_run_of(query: Option<&str>) -> Result<bool, Failure> {
+    match query.unwrap_or_default() {
+        "" | "dry_run=false" => Ok(false),
+        "dry_run=true" => Ok(true),
+        _ => Err(Failure::Invalid(
+            "unknown query parameter, only dry_run=true or dry_run=false; nothing was changed"
+                .into(),
+        )),
+    }
 }
 
 async fn overview(State(service): State<Arc<Service>>) -> Response {
@@ -130,12 +135,13 @@ async fn integration(
 async fn set_integration(
     State(service): State<Arc<Service>>,
     UrlPath(name): UrlPath<String>,
-    Query(preview): Query<Preview>,
+    RawQuery(query): RawQuery,
     body: Bytes,
 ) -> Response {
     respond(
         run(service, move |s| {
-            s.set_integration(&name, &patch_of(&body)?, preview.dry_run)
+            let dry_run = dry_run_of(query.as_deref())?;
+            s.set_integration(&name, &patch_of(&body)?, dry_run)
         })
         .await,
     )
@@ -144,18 +150,25 @@ async fn set_integration(
 async fn remove_integration(
     State(service): State<Arc<Service>>,
     UrlPath(name): UrlPath<String>,
+    RawQuery(query): RawQuery,
 ) -> Response {
+    if query.is_some_and(|q| !q.is_empty()) {
+        return respond(Err(Failure::Invalid(
+            "DELETE takes no query parameter and has no preview; nothing was removed".into(),
+        )));
+    }
     respond(run(service, move |s| s.remove_integration(&name)).await)
 }
 
 async fn set_defaults(
     State(service): State<Arc<Service>>,
-    Query(preview): Query<Preview>,
+    RawQuery(query): RawQuery,
     body: Bytes,
 ) -> Response {
     respond(
         run(service, move |s| {
-            s.set_defaults(&patch_of(&body)?, preview.dry_run)
+            let dry_run = dry_run_of(query.as_deref())?;
+            s.set_defaults(&patch_of(&body)?, dry_run)
         })
         .await,
     )
