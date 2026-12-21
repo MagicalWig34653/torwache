@@ -202,3 +202,8 @@ Grund: Jeder Seitenaufruf lud das Skript neu, auf schwachen Handys spürbar. Ein
 ## 2026-12-21: Ein Zustand je Einbindung, ein Listen-Stand, eine Werkzeugtabelle (Entflechten, Lösung 2)
 Entscheidung: `Integration::state(secret_missing)` im Kern ist die einzige Stelle, die `ok`, `weakened`, `off` und `secret_missing` bestimmt (Vorrang: fehlendes Secret vor `off` vor `weakened`); `Guard::health` bekommt dafür von der Gastseite, welche Einbindung ihr Secret nicht lesen kann. `Service::list_states` baut den Stand der IP-Listen als JSON, `healthz` und die Übersicht zeigen dieselben Felder. MCP hat eine Tabelle `TOOLS` (Name, Beschreibung, Schema, Ausführung); ein Name, der nicht darin steht, ist ein Fehler (-32602), kein Aufruf der Statistik.
 Grund: Ein neuer Zustand oder ein neues Werkzeug soll an einer Stelle geändert werden. Das sichtbare Verhalten bleibt gleich (Tests `state.rs`, `ip_lists.rs`). `Guard::warnings` bleibt: es sagt, welcher Teil abgeschaltet ist, nicht den Zustand.
+
+## 2026-12-21: Vorschau nur mit dem genauen Parameter (Karte 505FC689)
+
+Entscheidung: `PATCH` nimmt nur `dry_run=true|false`, `DELETE` gar keinen Parameter; alles andere ergibt 400 und ändert nichts.
+Grund: Ein vertippter Vorschau-Wunsch hat vorher gespeichert oder gelöscht. MCP prüft das schon (`deny_unknown_fields`).

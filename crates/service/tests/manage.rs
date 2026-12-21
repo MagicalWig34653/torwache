@@ -547,3 +547,36 @@ fn a_wrong_host_or_sitekey_is_refused_and_a_plain_host_name_works() {
     assert_eq!(a.status, 400, "{}", a.text);
     assert_eq!(p.ask(&sitekey, ORIGIN_SHOP, &[]).status, 200);
 }
+
+#[test]
+fn a_misspelt_preview_or_any_parameter_on_delete_is_refused_and_changes_nothing() {
+    let e = env();
+    let p = Program::start(&e, "");
+    let path = "/admin/v1/integrations/shop";
+    let a = p.admin("PATCH", path, shop(&e));
+    assert_eq!(a.status, 200, "{}", a.text);
+    let before = p.admin("GET", path, Value::Null).json();
+
+    for (method, query) in [
+        ("DELETE", "dry_run=true"),
+        ("DELETE", "dry_run=false"),
+        ("DELETE", "force=1"),
+        ("PATCH", "dryrun=true"),
+        ("PATCH", "dry-run=true"),
+        ("PATCH", "preview=true"),
+    ] {
+        let a = p.admin(method, &format!("{path}?{query}"), json!({"active": "off"}));
+        assert_eq!(a.status, 400, "{method} {query}: {}", a.text);
+        assert!(a.json()["error"].is_string(), "{}", a.text);
+        let now = p.admin("GET", path, Value::Null).json();
+        assert_eq!(now, before, "{method} {query}");
+    }
+
+    let a = p.admin(
+        "PATCH",
+        "/admin/v1/defaults?dryrun=true",
+        json!({"pow": {"bits": 12}}),
+    );
+    assert_eq!(a.status, 400, "{}", a.text);
+    assert_eq!(p.admin("GET", path, Value::Null).json(), before);
+}
