@@ -9,6 +9,7 @@ import json
 import subprocess
 import sys
 import time
+import urllib.parse
 
 host, command = sys.argv[1], sys.argv[3:]
 BASE = "http://127.0.0.1:8080"
@@ -35,7 +36,7 @@ while True:
 time.sleep(task["min_age_ms"] / 1000 + 0.2)
 token = post("/v1/solve", {"challenge": task["challenge"], "nonce": nonce})["token"]
 secret = run("cat", "/run/secrets/contact_secret").strip()
-result = post("/turnstile/v0/siteverify", f"secret={secret}&response={token}", form=True)
+result = post("/turnstile/v0/siteverify", urllib.parse.urlencode({"secret": secret, "response": token}), form=True)
 if not result.get("success"):
     sys.exit(f"check rejected: {result}")
 print(f"check accepted for {host}")
