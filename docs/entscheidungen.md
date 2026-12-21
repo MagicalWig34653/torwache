@@ -186,3 +186,7 @@ Grund: Der Swarm-Stack ist ein eigener Weg ins Produktivsystem (Entscheidung vom
 ## 2026-12-21: Image folgt `main`, Meldung zur liegengebliebenen Startdatei (Abnahme f-6aea8078, S13/H1/M1)
 Entscheidung: `:latest` im Paket `ghcr.io/magicalwig34653/torwache` wird nach jeder Änderung am Dienst oder Widget mit dem vorhandenen `publish.yml` (Handstart auf `main`) neu gebaut; kein neues Paket, kein Deploy. Die Meldung beim Start mit vorhandener Datenbank sagt jetzt, dass die Startdatei unverändert bleiben kann, wie die Anleitung.
 Grund: Die Anleitung auf `deploy` nennt `:latest` und verlinkt das README von `main`; beide müssen denselben Stand beschreiben. Wer der alten Meldung folgte, änderte `stack.yml` und bekam beim Update einen Konflikt.
+
+## 2026-12-21: Das Widget-Skript ist eine Stunde cachebar
+Entscheidung: `/turnstile/v0/api.js` kommt mit `Cache-Control: public, max-age=3600` und einem `ETag` (SHA-256 des Inhalts, gekürzt); `If-None-Match` ergibt `304`. `no_store` setzt `no-store` nur, wo eine Route noch keinen `Cache-Control` gesetzt hat. Alle anderen Wege (auch Verwaltung) bleiben `no-store`.
+Grund: Jeder Seitenaufruf lud das Skript neu, auf schwachen Handys spürbar. Eine Stunde ist die Verzögerung, mit der eine neue Fassung bei Besuchern ankommt; wer das Skript selbst ausliefert (Gastsystem), entscheidet über seine eigenen Header.

@@ -2,7 +2,7 @@
 //! logged.
 
 use std::net::{IpAddr, SocketAddr};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::body::Bytes;
@@ -16,6 +16,7 @@ use axum::{Json, Router};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::json;
+use sha2::{Digest, Sha256};
 use verification::settings::Network;
 use verification::{Confirmation, Reason};
 
@@ -47,15 +48,7 @@ pub fn api(service: Arc<Service>, proxies: Vec<Network>) -> Router {
         .route_layer(from_fn_with_state(state.clone(), cors));
     Router::new()
         .route("/v1/verify", post(verify))
-        .route(
-            "/turnstile/v0/api.js",
-            get(|| async {
-                (
-                    [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
-                    verification::WIDGET,
-                )
-            }),
-        )
+        .route("/turnstile/v0/api.js", get(widget))
         .route("/turnstile/v0/siteverify", post(siteverify))
         .route("/healthz", get(healthz))
         .merge(browser)
@@ -64,11 +57,44 @@ pub fn api(service: Arc<Service>, proxies: Vec<Network>) -> Router {
         .with_state(state)
 }
 
+/// Nothing is cached unless a route says so (only the widget script does).
 pub(crate) async fn no_store(mut response: Response) -> Response {
     response
         .headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        .entry(header::CACHE_CONTROL)
+        .or_insert(HeaderValue::from_static("no-store"));
     response
+}
+
+/// The widget script. Visitors may keep it for an hour; a new version reaches them after that at
+/// the latest, and an unchanged one costs only a `304`.
+async fn widget(headers: HeaderMap) -> Response {
+    static ETAG: OnceLock<String> = OnceLock::new();
+    let etag = ETAG.get_or_init(|| {
+        let digest = Sha256::digest(verification::WIDGET.as_bytes());
+        let hex: String = digest[..16].iter().map(|b| format!("{b:02x}")).collect();
+        format!("\"{hex}\"")
+    });
+    let known = headers
+        .get_all(header::IF_NONE_MATCH)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(','))
+        .map(|v| v.trim().trim_start_matches("W/"))
+        .any(|v| v == etag || v == "*");
+    let common = [
+        (header::CACHE_CONTROL, "public, max-age=3600"),
+        (header::ETAG, etag.as_str()),
+    ];
+    if known {
+        return (StatusCode::NOT_MODIFIED, common).into_response();
+    }
+    (
+        common,
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        verification::WIDGET,
+    )
+        .into_response()
 }
 
 async fn cors(

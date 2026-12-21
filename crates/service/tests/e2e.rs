@@ -422,3 +422,53 @@ fn turnstile_script_is_served_for_both_render_modes() {
         assert!(r.text.contains("cf-turnstile-response"));
     }
 }
+
+#[test]
+fn the_widget_script_is_cacheable_and_everything_else_is_not() {
+    let e = Env::new(&config());
+    let p = Program::start(&e, "");
+    let get = |path: &str, headers: &[(&str, &str)]| send(p.api, "GET", path, headers, "");
+    let path = "/turnstile/v0/api.js";
+
+    let first = get(path, &[]);
+    assert_eq!(first.status, 200);
+    assert_eq!(first.header("cache-control"), Some("public, max-age=3600"));
+    let etag = first.header("etag").expect("an ETag").to_string();
+    assert!(etag.starts_with('"') && etag.ends_with('"'), "{etag}");
+    assert!(first.text.contains("cf-turnstile-response"));
+
+    // the same content has the same ETag, also for the other render mode
+    assert_eq!(
+        get(&format!("{path}?render=explicit"), &[]).header("etag"),
+        Some(etag.as_str())
+    );
+
+    // a conditional request gets 304 without the script, still with the headers
+    for condition in [
+        etag.clone(),
+        format!("W/{etag}"),
+        format!("\"other\", {etag}"),
+        "*".into(),
+    ] {
+        let again = get(path, &[("If-None-Match", &condition)]);
+        assert_eq!(again.status, 304, "{condition}");
+        assert!(again.text.is_empty(), "{condition}");
+        assert_eq!(again.header("etag"), Some(etag.as_str()));
+        assert_eq!(again.header("cache-control"), Some("public, max-age=3600"));
+    }
+    // another version of the widget is sent in full
+    let other = get(path, &[("If-None-Match", "\"another\"")]);
+    assert_eq!((other.status, other.text), (200, first.text));
+
+    // every other way stays out of the cache
+    assert_eq!(p.challenge(None).header("cache-control"), Some("no-store"));
+    for path in ["/healthz", "/nothing-here"] {
+        assert_eq!(
+            get(path, &[]).header("cache-control"),
+            Some("no-store"),
+            "{path}"
+        );
+    }
+    let verify = send(p.api, "POST", "/v1/verify", &[], "{}");
+    assert_eq!(verify.header("cache-control"), Some("no-store"));
+}
