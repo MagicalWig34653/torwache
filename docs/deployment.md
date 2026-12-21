@@ -23,7 +23,8 @@ DOCKER_DEFAULT_PLATFORM=linux/arm64 tests/container.sh
 
 Den Swarm-Test kannst du auf einem lokalen Testrechner mit `tests/swarm.sh` ausführen.
 Er startet einen privilegierten Docker-in-Docker-Container in einem internen Netz und entfernt
-ihn am Ende wieder. Der Docker-Host selbst tritt keinem Swarm bei.
+ihn am Ende wieder. Der Docker-Host selbst tritt keinem Swarm bei. Mit `TORWACHE_IMAGE=<Tag>` prüfen
+`tests/container.sh` und `tests/swarm.sh` ein anderes Image als `torwache:local`.
 
 ### Veröffentlichtes Paket
 
