@@ -23,6 +23,12 @@
   a { color: var(--accent); display: inline-block; padding: .65rem 0; margin-right: .75rem }
   footer { padding-top: 1rem; margin-top: .5rem; border-top: 1px solid var(--line) }
   [role=status]:not(:empty) { display: block; margin-bottom: .75rem }
+  @media (max-width: 350px) {
+    body { padding-inline: 2vw; hyphens: auto }
+    main { padding-inline: 4vw }
+    h1 { font-size: 1.15rem }
+    input, textarea, button { padding-inline: 3vw }
+  }
 </style>
 <main>
   <strong>STADTGARTEN</strong>

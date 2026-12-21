@@ -499,3 +499,26 @@ for (const width of [390, 1280]) for (const scheme of ["light", "dark"]) {
     await shot(page, name + "-success");
   });
 }
+
+test("newsletter resubmission at 200% text size on a narrow phone", async ({page}) => {
+  await page.setViewportSize({width:320, height:844});
+  await page.goto(host.url + "/newsletter");
+  await page.addStyleTag({content:"html {font-size:200%}"});
+  await page.getByLabel("Ihre E-Mail-Adresse").fill("alex@example.org");
+  const button = page.getByRole("button");
+  await button.focus();
+  await page.keyboard.press("Enter");
+  const line = page.locator(".torwache-status");
+  await expect(line).toHaveAttribute("data-state", "resubmit");
+  await expect(line).toHaveCSS("clip-path", "none");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  const lines = await button.evaluate(element => {
+    const style = getComputedStyle(element);
+    const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+    return Math.round((element.clientHeight - padding) / parseFloat(style.lineHeight));
+  });
+  expect(lines).toBeLessThanOrEqual(2);
+  await shot(page, "newsletter-320-resubmit");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Vielen Dank für Ihre Anmeldung.")).toBeVisible();
+});
