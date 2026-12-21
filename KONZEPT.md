@@ -1,7 +1,9 @@
 # torwache: Konzept für einen eigenen Turnstile-Ersatz in Rust
 
-Stand 20.12.2026, Fassung 5 mit **Nachtrag „Einbettung und Eigenbetrieb“** (Abschnitt 15). **Im Bau:** Paket 1 (Bibliothek `verification`), Paket 2 (Dienst) und Paket 3 (IP-Listen, Abschnitt 13) sind fertig und getestet;
-Widget und Image sind noch nicht gebaut. Die Entscheidungen in Abschnitt 14 sind getroffen. Zahlen zum neuen Dienst sind Festlegungen oder Vorschläge, keine Messwerte.
+Stand 21.12.2026, Fassung 5 mit **Nachtrag „Einbettung und Eigenbetrieb“** (Abschnitt 15). **Gebaut und getestet:** der Kern
+(`verification`) samt Einbettungsschnittstelle, der Dienst mit SQLite-Datenbank, Verwaltungs-API, MCP und Statistik, IP-Listen, Widget,
+Image und Stack für Compose und Swarm (Branch `deploy`). **Offen:** die Management-PWA; der erste Einbau in ein Gastsystem (Newsletter) läuft.
+Die Entscheidungen stehen in Abschnitt 14 und in `docs/entscheidungen.md`. Zahlen zur Wirkung sind Festlegungen oder Vorschläge, keine Messwerte.
 
 Öffentliches Repository: <https://github.com/MagicalWig34653/torwache>
 
@@ -46,21 +48,23 @@ Weitere Risiken: Überlastung des Dienstes selbst (billige Aufgaben-Ausgabe, har
 
 Ein Cargo-Workspace:
 
-- `verification` (Bibliothek): Aufgabe erzeugen und signieren, Lösung prüfen, Token ausstellen und prüfen, Verbrauchsliste. Ohne Netzwerk, mit festen Testvektoren.
-- `service` (Binary, HTTP): API, Raten, Konfiguration, Auslieferung des Widgets.
-- `widget/`: eine JavaScript-Datei plus Web Worker, ohne Framework und Build-Kette. Das Widget ist zwangsläufig JavaScript; „eine Sprache“
-  gilt für Server und Prüfbibliothek. Rust nach WebAssembly erst, wenn Messungen auf schwachen Handys es verlangen (es bräuchte zusätzlich
-  eine gelockerte Content-Security-Policy).
+- `crates/verification` (Bibliothek): der ganze Ablauf ohne Netzwerk und Datenbank: Aufgabe, Lösung, Token, Einstellungen je Einbindung, Rate,
+  IP-Listen und Statistik, mit festen Testvektoren. Speichern tut ein `Store`, den Dienst oder Gastsystem mitbringen.
+- `crates/service` (Programm `torwache`): öffentliche HTTP-Wege, SQLite, Verwaltungs-API und MCP, Laden der IP-Listen, Auslieferung des Widgets.
+- `crates/verification/widget/api.js`: eine JavaScript-Datei samt Web Worker, ohne Framework und Build-Kette. Das Widget ist zwangsläufig
+  JavaScript; „eine Sprache“ gilt für Server und Prüfbibliothek. Rust nach WebAssembly erst, wenn Messungen auf schwachen Handys es verlangen
+  (es bräuchte zusätzlich eine gelockerte Content-Security-Policy).
 
-**Zustand:** keine Datenbank, kein Redis, **eine** Instanz. Aufgaben und Tokens sind signiert; der Schlüssel liegt als Docker-Secret vor und
-bleibt über Neustarts gleich. Nur die Liste der verbrauchten Tokens wird zusätzlich in eine kleine Datei auf einem Volume geschrieben, und
-zwar **bevor** der Dienst „erfolgreich“ antwortet. Beim Start wird sie gelesen, abgelaufene Einträge fallen weg. So bleiben offene Tokens
-nach einem Neustart gültig, ohne dass ein verbrauchtes wieder gilt. Fehlt die Datei oder ist sie unlesbar (auch beim ersten Start), gelten
-Tokens von vor dem Start nicht. Lässt sie sich nicht schreiben, antwortet der Dienst „nicht verfügbar“ (503) statt „ungültig“. Mehrere
-Instanzen sind nicht vorgesehen.
+**Zustand:** **eine** Instanz mit **einer SQLite-Datei** auf einem Volume (`TORWACHE_DB_FILE`, WAL, `synchronous=FULL`), kein Redis
+(ADR 20.12. „SQLite für den Eigenbetrieb“). Darin liegen Einbindungen und Vorgaben, die verbrauchten Tokens und die Statistik. Aufgaben und
+Tokens sind signiert; der Schlüssel liegt als Docker-Secret vor und bleibt über Neustarts gleich. Ein Token steht auf der Platte, **bevor** der
+Dienst „erfolgreich“ antwortet. So bleiben offene Tokens nach einem Neustart gültig, ohne dass ein verbrauchtes wieder gilt. Eine neue
+Datenbank lehnt Aufgaben von vor ihrem Anlegen ab; eine beschädigte stoppt den Start, sie wird nicht still ersetzt. Lässt sich nicht
+schreiben, antwortet der Dienst „nicht verfügbar“ (503) statt „ungültig“. Mehrere Instanzen sind nicht vorgesehen. Eingebettet speichert
+statt dessen das Gastsystem (Abschnitt 15).
 
-**Speichergrenzen (Vorschlag):** Verbrauchsliste höchstens 100 000 Einträge, je Eintrag bis zum Ablauf; ist sie voll, wird abgelehnt statt
-Altes verdrängt. Aufgaben selbst werden nicht gespeichert (signiert, zustandslos).
+**Grenzen:** höchstens 100 000 verbrauchte Tokens, je Eintrag bis zum Ablauf; ist die Liste voll, wird abgelehnt statt Altes verdrängt.
+Aufgaben selbst werden nicht gespeichert (signiert, zustandslos). Die Rate je IP liegt nur im Arbeitsspeicher.
 
 ## 3. Ablauf und eigene API
 
@@ -72,9 +76,9 @@ Altes verdrängt. Aufgaben selbst werden nicht gespeichert (signiert, zustandslo
 
 - Je Einbindung (Website, Formular oder Mandant) ein Schlüsselpaar (öffentlicher `sitekey`, geheimes `secret`) und eine Liste erlaubter Hostnamen (geprüft am `Origin` der Aufgabe).
 - `action` trennt Formulare, damit ein Token des Kontaktformulars nicht für ein anderes Formular gilt.
-- Fehlergründe sind feste Kennungen (`expired`, `used`, `bad_signature`, `wrong_action`, `rate_limited`, `bad_secret`, `before_start` für den Fall ohne Verbrauchsdatei, `too_early` für zu früh gelöste Aufgaben bei `/v1/solve`, dazu `bad_solution`, `bad_sitekey`, `bad_origin`, `bad_request`, `unavailable`); keine Details über Signale.
-- `GET /healthz`; Zähler je Ergebnis und Website, ohne IP.
-- Verwaltung bis zum Eigenbetrieb über Konfigurationsdatei und Secrets. Die Einstellungen je Einbindung stehen in Abschnitt 6; Management-PWA, API und Datenbank im Eigenbetrieb in Abschnitt 15.
+- Fehlergründe sind feste Kennungen (`expired`, `used`, `bad_signature`, `wrong_action`, `rate_limited`, `bad_secret`, `before_start` für Aufgaben von vor dem Anlegen der Datenbank, `too_early` für zu früh gelöste Aufgaben bei `/v1/solve`, dazu `bad_solution`, `bad_sitekey`, `bad_origin`, `bad_request`, `unavailable`); keine Details über Signale.
+- `GET /healthz`; die Zahlen je Ergebnis und Einbindung (ohne IP) liefert die Verwaltung.
+- Verwaltet wird über Verwaltungs-API und MCP auf eigener Adresse (Abschnitt 6); Secrets bleiben Dateien. Die Management-PWA folgt (Abschnitt 15).
 
 ## 4. Signale: was taugt, was ist Theater
 
@@ -145,7 +149,7 @@ keine Rechtsberatung.
 - Listen liegen **nur** auf dem Volume des Dienstes, nie im Repository oder Image. So wird nichts Fremdes weiterverteilt.
 - Übernahme nur nach Prüfung: Datei lesbar, Mindestzahl an Einträgen, keine privaten oder reservierten Bereiche, kein Eintrag größer als `/8`
   (IPv6 `/19`), keine Änderung der Größe um mehr als die Hälfte. Sonst bleibt die letzte gute Fassung.
-- Im Speicher als sortierte Adressbereiche, Nachschlagen per binärer Suche. Keine Datenbank. Die Besucher-IP verlässt den Dienst nicht.
+- Im Speicher als sortierte Adressbereiche, Nachschlagen per binärer Suche. Die Listen stehen nicht in der Datenbank. Die Besucher-IP verlässt den Dienst nicht.
 - Ausfall: Fehlt eine Liste oder ist sie älter als 7 Tage, zählt das Signal nicht. Kein Besucher wird deshalb abgelehnt. `GET /healthz` zeigt das Alter je Liste.
 - Namensnennung (Spamhaus ©-Zeile mit Datum, weitere Quellen) in README und `NOTICE`.
 
@@ -174,6 +178,7 @@ legt zwei Einbindungen an. Abschnitt 4 und 5 beschreiben die **Standardwerte**; 
 | IP-Liste Tor | weiches Signal | `off`, `count`, `raise` | `extra_bits` = 2; Standardmodus `count` |
 | IP-Liste Spamhaus DROP | weiches Signal | `off`, `count`, `raise` | wie oben |
 | IP-Liste Rechenzentren | weiches Signal | `off`, `count`, `raise` | wie oben |
+| Schalter `active` (ganze Einbindung) | Ausschalter | `on`, `off` | Standard `on`; `off`: kein Token verlangt, Zustand `off` (Abschnitt 15) |
 | Ausnahmeliste (eigene Adressen, z. B. Büro) | Ausnahme | Liste von Netzen, leer | Treffer: weiche Signale und Rate bleiben außen vor (Entscheidung 9) |
 
 - **Aus** heißt: Der Mechanismus wird nicht ausgewertet, nicht gezählt und kann nichts ablehnen.
@@ -187,23 +192,27 @@ legt zwei Einbindungen an. Abschnitt 4 und 5 beschreiben die **Standardwerte**; 
 Drei Stufen, jeweils **je Feld** (nicht je Abschnitt) überschrieben:
 
 1. **Eingebaut:** die Vorschläge aus Abschnitt 4 und 5, im Code fest. Ohne jede Einstellung verhält sich der Dienst wie in Fassung 4.
-2. **Dienst** (`[defaults]` in der Konfigurationsdatei): gilt für alle Einbindungen, die nichts anderes sagen.
-3. **Einbindung** (`[integration.<name>]`): nur die abweichenden Felder. Was fehlt, wird geerbt. Listen (`hosts`, `exempt_ips`) werden ersetzt, nicht zusammengelegt.
+2. **Dienst** (Vorgaben, `[defaults]`): gilt für alle Einbindungen, die nichts anderes sagen.
+3. **Einbindung** (`integration.<name>`): nur die abweichenden Felder. Was fehlt, wird geerbt. Listen (`hosts`, `exempt_ips`) werden ersetzt, nicht zusammengelegt.
 
 Weitere Regeln:
 
 - **Quellen und Takt der IP-Listen** (Adresse, Aktualisierung, Prüfung der Dateien) sind **Dienst-Sache** (Abschnitt 5). Eine Einbindung wählt nur
   den Modus je Liste. Eine Liste, die der Dienst abgeschaltet hat und nicht lädt, kann weder `[defaults]` noch eine Einbindung einschalten; das ist ein
-  Startfehler. Ohne Eintrag in der Datei ist eine solche Liste `off`.
-- **Tippfehler fallen auf:** unbekannte Schlüssel, Werte außerhalb der Bereiche und doppelte `sitekey` lassen den Start bzw. das Neuladen scheitern, mit Fehlertext. Beim
-  Neuladen bleibt die letzte gute Einstellung (wie bei den IP-Listen).
+  Startfehler. Ohne Eintrag ist eine solche Liste `off`.
+- **Tippfehler fallen auf:** unbekannte Schlüssel, Werte außerhalb der Bereiche, doppelte `sitekey` und unbrauchbare `hosts` werden mit
+  Fehlertext abgelehnt. Beim Import der Startdatei scheitert dann der Start; über API und MCP ändert sich nichts (ADR 21.12. „Hosts und Sitekey“).
 - **Schutzgrenzen:** Die Grundlage (Signatur bis Bindung) ist nicht abschaltbar. Weicht eine Einbindung nach unten ab (Mindestalter oder Rate `off`),
   läuft der Dienst weiter, schreibt eine Warnung ins Log und zeigt `weakened` in `GET /healthz` (Entscheidung 10).
 - **Wirkt sofort für neue Aufgaben.** Schwierigkeit und Mindestalter stehen in der signierten Aufgabe; eine schon ausgegebene Aufgabe und
   ein offenes Token gelten mit den Werten von damals weiter. Eine Änderung kann so keinen offenen Besucher ablehnen (Abschnitt 7).
-- Geheimnisse (Signaturschlüssel, `secret` je Einbindung) stehen **nie** in dieser Datei, nur der Pfad zur Secret-Datei.
+- Geheimnisse (Signaturschlüssel, `secret` je Einbindung) stehen **nie** in Datenbank oder Startdatei, nur der Pfad zur Secret-Datei.
 
-### Datenmodell (Beispieldatei, Namen erfunden)
+### Datenmodell (Startdatei, Namen erfunden)
+
+Die Einstellungen liegen in der Datenbank. Eine **neue** Datenbank übernimmt einmal, streng geprüft und in einem Schritt, die Startdatei
+`TORWACHE_CONFIG` in dieser Form; danach wird sie nicht mehr gelesen, liegt sie noch da, warnt der Dienst beim Start (ADR 20.12.
+„Übernahme der Konfigurationsdatei“). Dieselben Feldnamen gelten in API und MCP.
 
 ```toml
 [defaults]
@@ -228,34 +237,21 @@ rate         = { raise_at = 120, reject_at = 400 }
 exempt_ips   = ["192.0.2.0/24"]
 ```
 
-Je Einbindung gehören dazu: Name (nur für Berichte), `sitekey`, Verweis auf das Secret, erlaubte `hosts`, die abweichenden Einstellungen und die
-Zähler (nur im Speicher und in den Zählerpfaden, nicht in der Datei). Es gibt keine Datenbank.
+Je Einbindung gehören dazu: Name, `sitekey`, Verweis auf das Secret, erlaubte `hosts` und die abweichenden Einstellungen.
 
 ### Wo wird es eingestellt, und was sieht man?
 
-- **Bis zum Eigenbetrieb: Konfigurationsdatei** auf dem Volume des Dienstes (Abschnitt 3 und 11), keine Oberfläche. Neu laden per Signal an den Dienst, ohne
-  Neustart und damit ohne Update-Lücke (Entscheidung 11).
-- **Kontrolle:** `torwache check <file>` (nur prüfen, nichts ändern) und `torwache show <integration>` mit **Herkunft** je Wert, damit klar ist, was geerbt
-  und was eigen ist:
-
-```
-integration contact     value                   from
-hosts                   www.example.org         integration
-min_age                 on, 1.5 s               defaults
-pow                     16 bits                 defaults
-rate                    on, 40 / 128 per 300 s  defaults
-automation              count                   defaults
-ip_lists.tor            raise (+2)              integration
-ip_lists.spamhaus_drop  count                   defaults
-ip_lists.datacenter     count                   defaults
-exempt_ips              none                    built-in
-```
-
-- **Zähler** je Einbindung und Mechanismus (Treffer, erschwert, abgelehnt) über die nicht öffentlichen Zählerpfade; `GET /healthz` zeigt je
-  Einbindung nur `ok` oder `weakened`.
-- **Im Eigenbetrieb (Abschnitt 15, ersetzt Entscheidung 7):** die Management-PWA. Frühere Fassung: eine kleine Verwaltungsseite für den Betreiber mit derselben Tabelle (Wert, Herkunft, Zähler der letzten 7 Tage), einem Schalter
-  je Zeile und einer Vorschau „was ändert sich“ vor dem Speichern. Sie schreibt in dieselbe Datei. Da sie sichtbar ist, gelten dafür Tastatur, VoiceOver,
-  hell und dunkel (Entscheidung 7).
+- **Verwaltungs-API und MCP** auf eigener Adresse (`TORWACHE_ADMIN_ADDRESS`, Standard `127.0.0.1:8081`), Zugang nur mit Admin-Token aus
+  einer Datei; ohne Datei ist die Verwaltung aus. Beide führen dieselben Vorgänge aus: Einbindungen ansehen, anlegen, ändern (`PATCH` als JSON
+  Merge Patch, `null` nimmt einen Wert zurück), löschen, Vorgaben ändern, Statistik lesen (ADR 20.12. „Verwaltung über API und MCP“; Wege und
+  Werkzeuge stehen im README). Einen zweiten Weg zum Ändern gibt es nicht.
+- **Vorschau:** `?dry_run=true` zeigt das Ergebnis, ohne zu speichern. Eine Änderung wirkt sofort für neue Aufgaben, ohne Neustart.
+- **Kontrolle:** Die Antwort nennt je Einbindung jeden geltenden Wert mit seiner **Herkunft** (eingebaut, Vorgaben, Einbindung), damit klar ist,
+  was geerbt und was eigen ist.
+- **Zahlen** je Einbindung und Mechanismus über die Verwaltung; `GET /healthz` zeigt je Einbindung nur `ok`, `weakened`, `off` oder
+  `secret_missing` (Secret-Datei fehlt; nur diese Einbindung nimmt nichts an).
+- **Für Menschen** folgt die Management-PWA auf derselben API (Abschnitt 15, ersetzt Entscheidung 7); Tastatur, VoiceOver, hell und dunkel
+  gelten dort.
 
 ### Wirkung auf Statuscodes und Texte bei Ablehnung
 
@@ -291,7 +287,7 @@ Die Einstellungen ändern, **wann** etwas passiert, nicht **wie** es nach außen
 
 - Auflösung Eingebaut, Dienst, Einbindung als reine Funktion der Bibliothek, **Test zuerst**, mit festen Testvektoren: Feld geerbt, Feld überschrieben, Liste ersetzt, unbekannter Schlüssel, Wert außerhalb des Bereichs, abgeschaltete Liste in einer Einbindung.
 - Echter E2E mit zwei Einbindungen: derselbe Test-Tor-Eintrag (aus einer Testdatei, nicht aus dem Netz) ergibt in `contact` mehr Bits, in `partner` keine Änderung; Rate ab 40 und ab 128 je Einbindung; Gegenprobe mit Token der anderen Einbindung: `wrong_action` bzw. `bad_secret`.
-- Neuladen mit kaputter Datei: alte Einstellung bleibt, Fehlertext im Log, offene Tokens gelten weiter.
+- Änderung mit falschem Wert über API oder MCP: abgelehnt, alte Einstellung bleibt, offene Tokens gelten weiter.
 - Fehlalarm-Lauf der CI (Abschnitt 7) einmal je Beispieldatei.
 
 ## 7. Fehlalarm-Budget, Neustart, Update und Ablauf
@@ -321,7 +317,7 @@ länger. Wird die Sperre doch erreicht, sieht der Besucher den Text „klappt ge
 | **Absenden während der Update-Lücke** | **ja, 503** (Formular steht auf `closed`) | ja, wenn das Formular die Fehlermeldung ohne Neuladen zeigt | von selbst; danach erneut absenden |
 | Formular länger als 5 Minuten offen | nein | ja | von selbst nach 4 Minuten |
 | Absenden in der Sekunde nach dem Aufwachen, neues Token noch nicht da | nein, sofern Absenden erst mit Token geht (Voraussetzung unten); sonst Ablehnung | ja | läuft bereits |
-| **Verbrauchsdatei verloren** (Volume weg, erster Start) | ja, einmalig für offene Tokens | ja, wie oben | nach dem Fehler, dann erneut absenden |
+| **Datenbank verloren** (Volume weg, erster Start) | ja, einmalig für offene Tokens | ja, wie oben | nach dem Fehler, dann erneut absenden |
 
 ### Statuscode und Text bei Ablehnung
 
@@ -332,12 +328,12 @@ erreichbarer Dienst sind unterscheidbar (z. B. 412 und 503), die Eingaben bleibe
 **Voraussetzung für den Umstieg:** Formulare senden erst mit fertigem Token.
 
 **Bewusste Ausnahmen, Entscheidung 5 in Abschnitt 14:** die Update-Lücke (eine Instanz, `stop-first`; erwartet sind Sekunden, nicht
-gemessen), der Verlust der Verbrauchsdatei und sehr viele Besucher hinter einer IP (Rate). Zwei Instanzen würden die Lücke schließen, bräuchten aber gemeinsamen Speicher.
+gemessen), der Verlust der Datenbank und sehr viele Besucher hinter einer IP (Rate). Zwei Instanzen würden die Lücke schließen, bräuchten aber gemeinsamen Speicher.
 
 ### Prüfliste (vor dem Einsatz grün)
 
 - Neustart zwischen Lösen und Absenden: Annahme. Dasselbe Token ein zweites Mal, auch nach Neustart: `used`.
-- Start ohne Verbrauchsdatei: altes Token `before_start`; Datei nicht beschreibbar: 503.
+- Start mit neuer Datenbank: Aufgabe von davor `before_start`; Datenbank nicht beschreibbar: 503; beschädigte Datenbank: Start scheitert.
 - 20 Besucher hinter einer IP mit offenen Formularen über 15 Minuten: keine `rate_limited`-Antwort.
 - Dienst beim Absenden weg: 503, Eingaben da, nach Rückkehr gelingt der zweite Versuch (jedes Formular).
 - Mehr als 5 Minuten warten, Tab in den Ruhezustand und zurück: Annahme ohne Zutun.
@@ -395,12 +391,20 @@ Ruht (Nachtrag 20.12.2026, Abschnitt 15): später, der Weg ist offen. Die Punkte
 
 ## 11. Betrieb
 
-- Eigenes Repository, Container-Image für `linux/amd64` und `linux/arm64`.
-- Docker Swarm oder Compose, Healthcheck. Eine Replik, Update `stop-first`; während des Updates ist der Dienst kurz weg (Folgen in Abschnitt 7).
-  Die Verbrauchsdatei und die IP-Listen liegen auf einem lokalen Volume, der Dienst ist deshalb an einen Knoten gebunden.
-- Secrets (Signaturschlüssel, Secrets je Website) nie im Image oder in Logs.
+Gebaut; die Anleitung steht in `docs/deployment.md`.
+
+- Container-Image für `linux/amd64` und `linux/arm64`. Das öffentliche Paket `ghcr.io/magicalwig34653/torwache` baut ein Handstart auf `main`
+  (ADR 20.12. „Paket nach GHCR“, ADR 21.12. „Image folgt `main`“).
+- Eine Stack-Datei für Compose und Swarm, Secrets als Dateien, Healthcheck im Image, kein veröffentlichter Port. Eine Replik, Update
+  `stop-first`; während des Updates ist der Dienst kurz weg (Folgen in Abschnitt 7).
+- **Branch `deploy`:** nur die Betriebsdateien, aus `main` erzeugt; der Workflow hängt Änderungen als neuen Commit an, damit ein Server per
+  Fast-Forward aktualisiert (ADR 20.12. „Betriebsdateien aus main“).
+- Datenbank und IP-Listen liegen auf einem lokalen Volume, der Dienst ist deshalb an einen Knoten gebunden. Sicherung: Dienst stoppen, Volume
+  kopieren. `SIGTERM` beendet sauber.
+- Secrets (Signaturschlüssel, Admin-Token, Secrets je Website) nie im Image oder in Logs.
 - Das Widget liefert der Dienst selbst aus; eine Content-Security-Policy der Website braucht seine Domain.
-- Hinter einem Reverse Proxy nur dessen Weitergabe der Besucher-IP vertrauen. Zählerpfade nicht öffentlich.
+- Hinter einem Reverse Proxy mit TLS nur dessen Weitergabe der Besucher-IP vertrauen (`TORWACHE_PROXIES`). Die Verwaltung (Port 8081) nicht
+  öffentlich weiterleiten.
 
 ## 12. Umstieg
 
@@ -414,14 +418,16 @@ Ruht (Nachtrag 20.12.2026, Abschnitt 15): später, der Weg ist offen. Die Punkte
 
 ## 13. Pakete
 
-Bau freigegeben am 07.12.2026, je Stufe eine Abnahme. Fertig sind die Pakete 1 bis 3.
+Bau freigegeben am 07.12.2026, je Stufe eine Abnahme. Die ursprüngliche Aufteilung; Reihenfolge und Stand ab Paket 4 stehen in Abschnitt 15.
 
-1. Bibliothek `verification` mit Testvektoren, darunter die Auflösung der Einstellungen (Abschnitt 6).
-2. Dienst mit API, Raten und Konfiguration je Einbindung (Datei, Prüfen, Neuladen, `show`).
-3. IP-Listen: Laden, Prüfen, Zählen.
-4. Widget samt Umstiegsschicht und Browsertests.
-5. Image und Stack.
-6. Anbindung im Formular-Server, mit E2E. **Ruht:** später, Weg offen. Die neue Reihenfolge ab Paket 4 steht in Abschnitt 15.
+| Paket | Inhalt | Stand 21.12.2026 |
+|---|---|---|
+| 1 | Bibliothek `verification` mit Testvektoren, darunter die Auflösung der Einstellungen (Abschnitt 6) | fertig |
+| 2 | Dienst mit API, Raten und Konfiguration je Einbindung | fertig; die Datei-Konfiguration hat die Datenbank mit Verwaltungs-API und MCP abgelöst |
+| 3 | IP-Listen: Laden, Prüfen, Zählen | fertig |
+| 4 | Widget samt Umstiegsschicht und Browsertests | fertig |
+| 5 | Image und Stack, Branch `deploy` | fertig |
+| 6 | Anbindung im Formular-Server, mit E2E | **ruht:** später, Weg offen |
 
 ## 14. Entscheidungen
 
@@ -432,13 +438,13 @@ Bau freigegeben am 07.12.2026, je Stufe eine Abnahme. Fertig sind die Pakete 1 b
 3. Umstiegsschicht? **Empfehlung:** ja, schmal wie in Abschnitt 9.
 4. IP-Listen: Standardmodus nur zählen oder gleich erschweren? **Empfehlung:** erst zählen; je Einbindung abweichbar (Abschnitt 6).
 5. Ausnahmen von „nie abgelehnt“ (Abschnitt 7): kurze Update-Lücke, Verlust der Verbrauchsdatei, Rate je IP. **Empfehlung:** hinnehmen.
-   Alternative: bei Ausfall ungeprüft annehmen (keine Ablehnung, aber Spam während der Lücke).
+   Alternative: bei Ausfall ungeprüft annehmen (keine Ablehnung, aber Spam während der Lücke). **Seit 20.12.2026:** Die Verbrauchsliste liegt in der Datenbank; die Ausnahme gilt für deren Verlust.
 6. Ebene der Einstellungen: je Einbindung (`sitekey`) oder zusätzlich je `action` innerhalb einer Website? **Empfehlung:** nur je Einbindung; wer zwei Formulare einer Website verschieden schützen will, nimmt zwei `sitekey`.
-7. Einstellungen in Version 1 nur per Datei und Befehl `show`, oder gleich mit Verwaltungsseite? **Empfehlung:** nur Datei; Seite erst, wenn Erfahrung zeigt, dass sie gebraucht wird. **Ersetzt (Lino, 20.12.2026):** Management-PWA mit API im Eigenbetrieb (Abschnitt 15).
+7. Einstellungen in Version 1 nur per Datei und Befehl `show`, oder gleich mit Verwaltungsseite? **Empfehlung:** nur Datei; Seite erst, wenn Erfahrung zeigt, dass sie gebraucht wird. **Ersetzt (Lino, 20.12.2026):** Management-PWA mit API im Eigenbetrieb (Abschnitt 15); Datei und `show` sind entfernt.
 8. Dürfen IP-Listen je Einbindung auch **sperren**? **Empfehlung:** nein in Version 1; erst nach Wochen mit Zählerwerten und eigener Entscheidung (Grundsatz „neue Signale zählen zuerst“, Abschnitt 7).
 9. Ausnahmeliste eigener Adressen je Einbindung (z. B. Büro) und Sperrliste? **Empfehlung:** Ausnahmeliste ja, Sperrliste nein. Dazu: Quellen und Takt der IP-Listen bleiben Sache des Dienstes; eine Einbindung wählt nur den Modus je Liste, keine eigenen Quellen. **Empfehlung:** so lassen.
 10. Schutzgrenzen: Grundlage nicht abschaltbar, Werte nur in festen Bereichen, Abschalten von Mindestalter oder Rate erlaubt mit Warnung und `weakened` in `healthz`? **Empfehlung:** ja. Alternative: Abschalten ganz verbieten.
-11. Einstellung wirksam per Neuladen ohne Neustart? **Empfehlung:** ja, mit Rückfall auf die letzte gute Datei. Alternative: nur Neustart, dann mit Update-Lücke.
+11. Einstellung wirksam per Neuladen ohne Neustart? **Empfehlung:** ja, mit Rückfall auf die letzte gute Datei. Alternative: nur Neustart, dann mit Update-Lücke. **Ersetzt (20.12.2026):** Änderungen über API und MCP wirken sofort; das Neuladen per Signal ist entfernt.
 
 ## 15. Nachtrag: Einbettung und Eigenbetrieb (20.12.2026)
 
@@ -450,30 +456,22 @@ Der Einbau in den Formular-Server (Abschnitt 10) kommt später, der Weg ist offe
 ### Ein Kern, zwei Betriebsarten
 
 Beide Betriebsarten nutzen **denselben Kern** (Crate `verification`): Aufgabe, Lösung, Token, Einstellungen je Einbindung (Abschnitt 6),
-Rate, IP-Listen und Statistik. Rate und IP-Listen liegen heute im Dienst und ziehen dafür in den Kern um (Paket 6). Es gibt keine zweite Logik; was sich unterscheidet, ist nur, wer speichert und wer anzeigt.
+Rate, IP-Listen und Statistik (ADR 20.12. „Schnitt des Kerns“). Es gibt keine zweite Logik; was sich unterscheidet, ist nur, wer speichert und wer anzeigt.
 
 | | Eingebettet (Meilenstein 1: Newsletter) | Eigenständig (Meilenstein 2) |
 |---|---|---|
 | Wer ruft den Kern auf | das Gastsystem direkt als Rust-Bibliothek | der Dienst `torwache` (Abschnitt 3) |
-| Speicher (Verbrauchsliste, Statistik, Einstellungen) | Datenbank des Gastsystems | eigene Datenbank (Vorschlag: SQLite auf dem Volume, eine Instanz bleibt) |
-| Einstellungen und Statistik ansehen und ändern | Oberfläche und MCP des Gastsystems | Management-PWA, API und MCP von Torwache |
+| Speicher (Verbrauchsliste, Statistik, Einstellungen) | Datenbank des Gastsystems | eigene SQLite-Datei auf dem Volume, eine Instanz |
+| Einstellungen und Statistik ansehen und ändern | Oberfläche und MCP des Gastsystems | API und MCP von Torwache; die Management-PWA folgt |
 | Widget | liefert das Gastsystem unter einer eigenen Route aus (Dateien liegen im Crate) | liefert der Dienst aus (Abschnitt 11) |
-| Betrieb | mit dem Gastsystem, kein eigener Container | Image und Stack, Branch `deploy` (Paket 5) |
+| Betrieb | mit dem Gastsystem, kein eigener Container | Image und Stack, Branch `deploy` |
 
-**Stabile Schnittstelle:** Der Kern bietet wenige Funktionen mit festen Typen, versioniert nach SemVer; das Gastsystem bindet einen
-festen Stand (Git-Tag) ein. Speicher und Uhr gibt das Gastsystem über eine Schnittstelle (Trait) mit; so bleibt der Kern ohne Netzwerk
-und ohne eigene Datenbank. Skizze (Namen vorläufig):
+**Schnittstelle:** Das Gastsystem ruft `verification::Guard` direkt auf und bringt Einstellungen, Zeit je Aufruf und einen `Store`
+(Token genau einmal verbrauchen, Zahlen ablegen) mit; so bleibt der Kern ohne Netzwerk und ohne eigene Datenbank. Ein Beispiel steht im
+README unter „Eingebettet in ein Gastsystem“.
 
-```rust
-let guard = Guard::new(settings, store, clock)?;
-guard.challenge(&ChallengeRequest { sitekey, action, origin, client_ip })?;
-guard.solve(&SolveRequest { challenge, nonce, client_ip })?;
-guard.verify(&VerifyRequest { secret, token, action })?;
-guard.stats(&StatsQuery { integration, from, to })?;
-```
-
-Die Fehlergründe sind dieselben festen Kennungen wie in Abschnitt 3. Die IP-Listen lädt der Kern in beiden Betriebsarten gleich
-(Abschnitt 5); die Quellen bleiben Sache des Betreibers.
+Die Fehlergründe sind dieselben festen Kennungen wie in Abschnitt 3. Die IP-Listen prüft und nutzt der Kern in beiden Betriebsarten gleich
+(Abschnitt 5); das Laden aus dem Netz macht der Dienst, die Quellen bleiben Sache des Betreibers.
 
 ### Schalter je Eingangsweg
 
@@ -499,33 +497,35 @@ Die Statistik ist Teil von Torwache selbst und in beiden Betriebsarten gleich:
 
 - **Zahlen je Einbindung (Eingangsweg):** Aufgaben ausgegeben, gelöst, Prüfungen, bestanden, abgewiesen **je Grund** (feste Kennungen,
   Abschnitt 3), erschwert je Mechanismus und IP-Liste (die heutigen Zähler `_hit`, `_raised`, `_solve_hit`).
-- **Verlauf:** Vorschlag Stundenwerte 14 Tage, Tageswerte 13 Monate. Gespeichert im Speicher des Gastsystems bzw. in der eigenen Datenbank;
-  bisher liegen die Zähler nur im Arbeitsspeicher.
+- **Verlauf:** Stundenwerte 14 Tage, Tageswerte 13 Monate. Gespeichert im Speicher des Gastsystems bzw. in der eigenen Datenbank; der Dienst
+  schreibt alle 10 Sekunden, beim Abfragen und beim Beenden (ADR 20.12. „Statistik mit Verlauf“).
 - **Ohne IP und ohne Inhalte:** nur Zahlen. Wer einzelne Anfragen protokolliert, tut das im Gastsystem und übernimmt von Torwache nur
   den Grund; so wird nichts doppelt gezählt.
 - **Für Menschen und Agenten gleich:** dieselben Zahlen in der Oberfläche (Gastsystem oder PWA) und per MCP, je Funktion genau ein Weg.
 - **Gleiche Kennzahlen wie der Angriffs-Einblick im Formular-Backend (Karte 74ECA104):** „angenommen“ und „abgewiesen“ mit
   Grund. Nutzt das Formular-Backend Torwache, liest der Angriffs-Einblick die abgewiesenen Prüfungen aus dieser Statistik und
   zählt sie nicht selbst; es gibt keine zweite Zählung und keine doppelte Funktion.
-- **Umgesetzt (Paket 6):** Stunden 14 Tage, Tage 13 Monate, `Guard::statistics` und `Store` im Kern; das Newsletter-System
+- **Umgesetzt (Paket 6):** `Guard::statistics` und `Store` im Kern; das Newsletter-System
   zeigt sie je Eingangsweg (Kurz-Konzept „Schutz vor automatischen Anmeldungen“ im Newsletter-Repository).
 
 ### Eigenbetrieb: Datenbank, PWA, API
 
-- **Entscheidung 7 ist ersetzt** (Abschnitt 14): Statt „nur Datei“ gibt es im Eigenbetrieb eine **Management-PWA** für Menschen, eine API
-  und MCP. Die PWA zeigt je Einbindung Wert, Herkunft, Schalter und Statistik (wie `show` in Abschnitt 6) mit Vorschau vor dem Speichern;
-  Anmeldung per Passkey. Tastatur, VoiceOver, hell und dunkel gelten (Abschnitt 8). **Die Oberfläche geht vor dem Bau als Review an Lino.**
-- **Eigene Datenbank** statt Dateien: Einstellungen, Verbrauchsliste und Statistik. Abschnitt 2 („keine Datenbank“) gilt bis dahin weiter.
-  Mit der Datenbank wird die Konfigurationsdatei einmal übernommen und dann entfernt, samt `check` und Neuladen per Signal; einen zweiten Weg
-  zum Ändern gibt es nicht. Geheimnisse bleiben Docker-Secrets.
-- **Branch `deploy`:** enthält nur, was der Server zum Start braucht (Stack-Datei, Beispielwerte), ohne Verlauf; das Image entsteht aus `main`.
+- **Gebaut:** die eigene SQLite-Datenbank für Einstellungen, Verbrauchsliste und Statistik (Abschnitt 2), Verwaltungs-API und MCP (Abschnitt 6).
+  Die Startdatei wird einmal übernommen; `check`, `show`, Neuladen per Signal und Verbrauchsdatei sind entfernt (ADRs 20.12. „SQLite“,
+  „Übernahme der Konfigurationsdatei“, „Verwaltung über API und MCP“). Geheimnisse bleiben Docker-Secrets.
+- **Offen: Management-PWA.** Entscheidung 7 ist ersetzt: Statt „nur Datei“ gibt es für Menschen eine PWA auf derselben API. Sie zeigt je
+  Einbindung Wert, Herkunft, Schalter und Statistik mit Vorschau vor dem Speichern; Anmeldung per Passkey. Tastatur, VoiceOver, hell und
+  dunkel gelten (Abschnitt 8). **Die Oberfläche geht vor dem Bau als Review an Lino.**
+- **Image und Branch `deploy`:** siehe Abschnitt 11.
 - Weiter gilt: eine Instanz, kein Deploy und kein neues GHCR-Paket ohne Linos Ja.
 
 ### Reihenfolge
 
-1. **Paket 4:** Widget samt Umstiegsschicht und Browsertests. Neu: Die Adresse des Widgets ist einstellbar, damit ein Gastsystem es selbst ausliefern kann.
-2. **Paket 5:** Image und Stack, Branch `deploy` (die Form des Eigenbetriebs, noch ohne Datenbank).
-3. **Paket 6 (neu):** Einbettung: stabile Schnittstelle, Speicher-Schnittstelle, Schalter `active`, Statistik mit Verlauf.
-4. **Meilenstein 1, Newsletter-Pilot:** Einbau ins Newsletter-System (Einstellungen, Schalter je Eingangsweg, Statistik). Eigenes Konzept mit Review an Lino.
-5. **Paket 7 (neu), Meilenstein 2:** Eigenbetrieb mit eigener Datenbank, Management-PWA (Review an Lino), API und MCP.
+Stand 21.12.2026:
+
+1. **Paket 4, fertig:** Widget samt Umstiegsschicht und Browsertests; die Adresse ist einstellbar, damit ein Gastsystem es selbst ausliefern kann.
+2. **Paket 5, fertig:** Image und Stack, Branch `deploy`.
+3. **Paket 6 (neu), fertig:** Einbettung: Schnittstelle des Kerns mit `Store`, Schalter `active`, Statistik mit Verlauf.
+4. **Meilenstein 1, Newsletter-Pilot, läuft:** Einbau ins Newsletter-System (Einstellungen, Schalter je Eingangsweg, Statistik). Eigenes Konzept mit Review an Lino.
+5. **Paket 7 (neu), Meilenstein 2:** Datenbank, API und MCP **fertig**; Management-PWA **offen** (Review an Lino).
 6. **Formular-Server:** später, der Weg ist offen.
