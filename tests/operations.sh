@@ -1,0 +1,251 @@
+#!/bin/sh
+# Operator scripts end to end with Docker Compose against a local "GitHub" and a local registry:
+# empty folder -> setup -> accepted check -> update -> rollback -> backup/restore -> old full clone ->
+# local changes -> today's deploy state. Run from the repository root with a locally built torwache:local.
+set -eu
+source_dir=$(pwd)
+root=$(mktemp -d "$HOME/torwache-ops.XXXXXXXX")
+registry=
+cleanup() {
+    status=$?
+    for dir in "$root"/install*; do
+        [ -f "$dir/stack.yml" ] || continue
+        docker compose -f "$dir/stack.yml" down -v >/dev/null 2>&1 || true
+    done
+    [ -z "$registry" ] || docker rm -fv "$registry" >/dev/null
+    if [ "$status" -ne 0 ]; then echo "FAILED (status $status), logs in $root" >&2; else rm -rf "$root"; fi
+}
+trap cleanup EXIT
+unset TORWACHE_IMAGE COMPOSE_PROJECT_NAME || true
+export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.org GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.org
+
+say() { printf '\n### %s\n' "$*"; }
+die() { echo "ASSERT: $*" >&2; exit 1; }
+has() { grep -q -- "$2" "$1" || { cat "$1" >&2; die "expected '$2' in $1"; }; }
+lacks() { ! grep -q -- "$2" "$1" || { cat "$1" >&2; die "unexpected '$2' in $1"; }; }
+
+# ---- two published versions of the image in a local registry
+registry=$(docker run -d -p 127.0.0.1::5000 registry:2)
+repo="127.0.0.1:$(docker port "$registry" 5000/tcp | head -1 | sed 's/.*://')/torwache"
+export TORWACHE_IMAGE_REPO="$repo"
+publish() { # TAG...: a new image (label differs) becomes :TAG and :latest
+    printf 'FROM %s\nLABEL test.version="%s"\n' "${TORWACHE_TEST_IMAGE:-torwache:local}" "$1" | docker build -q -t "$repo:$1" - >/dev/null
+    docker tag "$repo:$1" "$repo:latest"
+    for i in 1 2 3 4 5; do docker push -q "$repo:$1" >/dev/null && break; sleep 1; done
+    docker push -q "$repo:latest" >/dev/null
+    docker image rm "$repo:$1" "$repo:latest" >/dev/null
+}
+
+# ---- "GitHub": main with a big file and tags, deploy with the operating files
+git init -q --bare "$root/github.git"
+git init -q -b main "$root/publisher"
+pub="$root/publisher"
+(
+    cd "$pub"
+    head -c 3000000 /dev/urandom >big.bin
+    git add . && git commit -qm "Source with pictures" && git tag v0.0.1
+    git checkout -q --orphan deploy && git rm -rqf . && rm -f big.bin && git commit -q --allow-empty -m Start
+)
+"$source_dir/deploy/branch/export.sh" "$root/export"
+publish_files() { # MESSAGE: what the export folder holds becomes the next deploy commit
+    (cd "$pub" && git checkout -q deploy && cp -R "$root/export/." . && git add -A &&
+        git commit -qm "$1" && git push -q "$root/github.git" main deploy --tags)
+}
+publish_files "Deployment files 1"
+git -C "$root/github.git" symbolic-ref HEAD refs/heads/main
+url="file://$root/github.git"
+
+publish v1
+
+say "1 fresh folder: clone, setup, first accepted check"
+install="$root/install1"
+git clone -q --depth 1 --single-branch --branch deploy "$url" "$install"
+cd "$install"
+./setup.sh --host forms.example.org --mode compose --yes >"$root/setup.log" 2>&1 || { cat "$root/setup.log"; die setup; }
+test -f .env && test -d secrets && test -f settings.local.toml
+test "$(git status --porcelain)" = "" || die "setup left untracked or changed files: $(git status --porcelain)"
+grep -q "^TORWACHE_IMAGE=$repo@sha256:" .env || die "image not pinned: $(cat .env)"
+accept() { python3 -I "$source_dir/tests/accept.py" "$1" -- docker compose -f stack.yml exec -T torwache; }
+accept forms.example.org
+./healthcheck.sh >"$root/health.log"
+has "$root/health.log" 'contact'
+./setup.sh --host other.example.org --mode compose --yes >"$root/setup2.log" 2>&1 && die "setup ran twice"
+has "$root/setup2.log" 'update.sh'
+accept forms.example.org
+v1=$(sed -n 's/^TORWACHE_IMAGE=//p' .env)
+
+say "2 update: dry run changes nothing, update restarts itself once, backup taken"
+publish v2
+printf '\n# new hint in the operating files\n' >>"$root/export/update.sh"
+echo "Release note 2" >>"$root/export/README.md"
+publish_files "Deployment files 2"
+before=$(git rev-parse HEAD)
+./update.sh --dry-run >"$root/dry.log" 2>&1
+has "$root/dry.log" 'README.md'
+test "$(git rev-parse HEAD)" = "$before" || die "dry run moved the checkout"
+test "$(sed -n 's/^TORWACHE_IMAGE=//p' .env)" = "$v1" || die "dry run changed .env"
+test ! -d backups || die "dry run wrote a backup"
+./update.sh --yes >"$root/update.log" 2>&1 || { cat "$root/update.log"; die update; }
+test "$(git rev-parse HEAD)" = "$(git -C "$pub" rev-parse deploy)" || die "files not updated"
+test "$(grep -c 'starte update.sh neu' "$root/update.log")" = 1 || die "expected exactly one restart"
+v2=$(sed -n 's/^TORWACHE_IMAGE=//p' .env)
+test "$v2" != "$v1" || die "image not updated"
+test "$(sed -n 's/^TORWACHE_IMAGE_PREVIOUS=//p' .env)" = "$v1" || die "previous image not recorded"
+ls backups/torwache-*/data.tar.gz >/dev/null
+accept forms.example.org
+./update.sh --yes >"$root/noop.log" 2>&1
+has "$root/noop.log" 'nichts zu tun'
+
+say "3 rollback, redeploy, --tag"
+./update.sh --rollback --yes >"$root/rollback.log" 2>&1 || { cat "$root/rollback.log"; die rollback; }
+test "$(sed -n 's/^TORWACHE_IMAGE=//p' .env)" = "$v1" || die "rollback did not restore v1"
+accept forms.example.org
+started() { docker inspect -f '{{.State.StartedAt}}' "$(docker compose -f stack.yml ps -q torwache)"; }
+at=$(started)
+./update.sh --redeploy --skip-backup --yes >"$root/redeploy.log" 2>&1
+test "$(started)" != "$at" || die "redeploy did not restart"
+./update.sh --tag v2 --yes >"$root/tag.log" 2>&1
+has .env "TORWACHE_IMAGE=$repo:v2"
+accept forms.example.org
+
+say "4 GitHub unreachable: readable message, nothing changed; rollback still works"
+git remote set-url origin "file://$root/nowhere.git"
+./update.sh --yes >"$root/offline.log" 2>&1 && die "update without GitHub must stop"
+has "$root/offline.log" 'GitHub nicht erreichbar'
+has .env "TORWACHE_IMAGE=$repo:v2"
+./update.sh --rollback --yes >"$root/offline-rollback.log" 2>&1
+git remote set-url origin "$url"
+
+say "5 backup and restore"
+host() { docker compose -f stack.yml exec -T torwache sh -s -- "$1" <set-host.sh; }
+host one.example.org
+./backup.sh >"$root/backup.log" 2>&1
+backup=$(sed -n 's/^Sicherung: //p' "$root/backup.log")
+test -f "$backup/data.tar.gz" && test -f "$backup/secrets/torwache_key"
+host two.example.org
+accept two.example.org
+./restore.sh "$backup" --yes >"$root/restore.log" 2>&1 || { cat "$root/restore.log"; die restore; }
+accept one.example.org
+accept two.example.org >/dev/null 2>&1 && die "restore did not restore the database"
+secret=$(cat secrets/contact_secret)
+./restore.sh "$backup" --yes >/dev/null 2>&1
+test "$(cat secrets/contact_secret)" = "$secret"
+
+say "6 local changes: identical and mergeable are kept, conflict stops before anything changes"
+printf '\n# operator note at the end\n' >>stack.yml
+printf '\n# same line upstream and here\n' >>set-host.sh
+sed -i.bak 's/^# Torwache starten/# Torwache bei uns/' README.md && rm README.md.bak
+printf '\n# same line upstream and here\n' >>"$root/export/set-host.sh"
+sed -i.bak 's/^Release note 2/Release note 3/' "$root/export/README.md" && rm "$root/export/README.md.bak"
+sed -i.bak 's/^version: "3.8"/version: "3.9"/' "$root/export/stack.yml" && rm "$root/export/stack.yml.bak"
+publish_files "Deployment files 3"
+./update.sh --yes >"$root/merge.log" 2>&1 || { cat "$root/merge.log"; die "mergeable changes must not stop"; }
+has stack.yml 'operator note'
+has stack.yml 'version: "3.9"'
+has README.md 'Torwache bei uns'
+has README.md 'Release note 3'
+test "$(git diff --name-only | sort | tr '\n' ' ')" = "README.md stack.yml " || die "unexpected diff: $(git diff --name-only)"
+accept one.example.org
+sed -i.bak 's/^version: "3.9"/version: "3.7"/' stack.yml && rm stack.yml.bak
+sed -i.bak 's/^version: "3.9"/version: "3.6"/' "$root/export/stack.yml" && rm "$root/export/stack.yml.bak"
+echo "Release note 4" >>"$root/export/docs/deployment.md"
+publish_files "Deployment files 4"
+before=$(git rev-parse HEAD)
+cp stack.yml "$root/stack.local"
+cp .env "$root/env.before"
+./update.sh --yes >"$root/conflict.log" 2>&1 && die "conflict must stop"
+has "$root/conflict.log" 'stack.yml'
+test "$(git rev-parse HEAD)" = "$before" || die "conflict moved the checkout"
+cmp stack.yml "$root/stack.local" || die "conflict changed stack.yml"
+cmp .env "$root/env.before" || die "conflict changed .env"
+lacks docs/deployment.md 'Release note 4'
+git checkout -q stack.yml README.md
+
+say "7 own commit: named, not moved"
+echo "# mine" >>README.md && git commit -qam "Own change"
+mine=$(git rev-parse HEAD)
+./update.sh --yes >"$root/own.log" 2>&1 && die "own commit must stop"
+has "$root/own.log" 'Own change'
+test "$(git rev-parse HEAD)" = "$mine"
+git reset -q --hard HEAD^
+docker compose -f stack.yml down -v >/dev/null 2>&1
+
+say "8 old full clone becomes small; untracked operator files stay"
+full="$root/install2"
+git clone -q "$url" "$full"
+cd "$full"
+git checkout -q deploy
+git reset -q --hard "$(git -C "$pub" rev-parse deploy~2)"
+./setup.sh --host forms.example.org --mode compose --yes >"$root/setup-full.log" 2>&1 || { cat "$root/setup-full.log"; die "setup on full clone"; }
+printf 'services: {}\n' >stack.override.yml
+mkdir -p backups && echo keep >backups/keep
+size_before=$(du -sk .git | cut -f1)
+./update.sh --yes >"$root/full.log" 2>&1 || { cat "$root/full.log"; die "update of full clone"; }
+size_after=$(du -sk .git | cut -f1)
+has "$root/full.log" 'Git-Ordner'
+test "$size_after" -lt 1000 || die "git folder still $size_after KiB (before $size_before)"
+test "$(git for-each-ref --format='%(refname)' | tr '\n' ' ')" = "refs/heads/deploy refs/remotes/origin/deploy " ||
+    die "foreign refs left: $(git for-each-ref --format='%(refname)')"
+test "$(git rev-list --count HEAD)" = 1 || die "history not shallow"
+test -f .env && test -f backups/keep && test -f stack.override.yml && test -f secrets/torwache_key
+accept forms.example.org
+echo "Release note 5" >>"$root/export/README.md"
+publish_files "Deployment files 5"
+./update.sh --yes >"$root/shallow-again.log" 2>&1 || { cat "$root/shallow-again.log"; die "second update of shallow checkout"; }
+has README.md 'Release note 5'
+
+say "9 stash and worktree prevent shrinking and are named"
+rich="$root/install3"
+git clone -q "$url" "$rich"
+cd "$rich"
+git checkout -q deploy
+echo "# wip" >>README.md && git stash -q
+git worktree add -q "$root/side" main
+cp "$full/.env" . && cp -R "$full/secrets" . && cp "$full/settings.local.toml" .
+echo "Release note 6" >>"$root/export/README.md"
+publish_files "Deployment files 6"
+COMPOSE_PROJECT_NAME=install2 ./update.sh --yes >"$root/rich.log" 2>&1 || { cat "$root/rich.log"; die "update with stash"; }
+has "$root/rich.log" 'Stash'
+has "$root/rich.log" 'Worktree'
+has README.md 'Release note 6'
+git rev-parse -q --verify refs/stash >/dev/null && git rev-parse -q --verify refs/tags/v0.0.1 >/dev/null || die "shrunk despite stash"
+test "$(git rev-list --count HEAD)" -gt 1 || die "history cut despite stash"
+docker compose -f "$full/stack.yml" down -v >/dev/null 2>&1
+
+say "10 today's deploy state (no scripts, hand-made secrets) is taken over by update.sh"
+old="$root/install4"
+git -C "$pub" checkout -q --orphan old-deploy
+git -C "$pub" rm -rqf .
+for file in .gitignore stack.yml torwache.toml set-host.sh README.md docs/deployment.md; do
+    mkdir -p "$pub/$(dirname "$file")"
+    cp "$root/export/$file" "$pub/$file"
+done
+# the stack file as published before this change
+sed -i.bak 's|file: \${TORWACHE_SETTINGS_FILE:-./torwache.toml}|file: ./torwache.toml|; s/^version: "3.6"/version: "3.8"/' "$pub/stack.yml" && rm "$pub/stack.yml.bak"
+printf '/secrets/\n' >"$pub/.gitignore"
+git -C "$pub" add -A
+git -C "$pub" commit -qm "Today"
+git -C "$pub" push -qf "$root/github.git" old-deploy:deploy
+git clone -q --single-branch --branch deploy "$url" "$old"
+cd "$old"
+mkdir -m 700 secrets
+for name in torwache_key admin_token contact_secret; do
+    openssl rand -hex 32 >"secrets/$name" && chmod 444 "secrets/$name"
+done
+TORWACHE_IMAGE="$repo:latest" docker compose -f stack.yml up -d --wait >/dev/null 2>&1
+host old.example.org
+accept old.example.org
+git -C "$pub" checkout -q deploy
+git -C "$pub" commit -q --allow-empty -m "Scripts arrive"
+today=$(git -C "$pub" rev-parse old-deploy)
+next=$(git -C "$pub" commit-tree "deploy^{tree}" -p "$today" -m "Deployment files with scripts")
+git -C "$pub" push -qf "$root/github.git" "$next:refs/heads/deploy"
+git pull -q --ff-only
+./update.sh --yes >"$root/adopt.log" 2>&1 || { cat "$root/adopt.log"; die "takeover"; }
+has .env 'TORWACHE_MODE=compose'
+accept old.example.org
+publish v3
+./update.sh --yes >"$root/adopt-update.log" 2>&1 || { cat "$root/adopt-update.log"; die "update after takeover"; }
+accept old.example.org
+
+printf '\nAll operator scenarios passed.\n'
