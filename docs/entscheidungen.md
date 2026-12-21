@@ -178,3 +178,7 @@ KONZEPT.md Abschnitt 15, „Statistik“.
 ## 2026-12-20: Betriebsdateien aus main und Hostwechsel nach dem Start
 Entscheidung: Ein Export speist Tests und Branch `deploy`. Der Workflow hängt bei geändertem Inhalt einen Commit an den bisherigen Stand an. `set-host.sh` ruft für die Beispielwebsite die vorhandene MCP-Verwaltung im Container auf.
 Grund: Server können per Fast-Forward aktualisieren. Die Startdatei wird nur einmal importiert und Swarm erlaubt keine nachträgliche Änderung einer Config.
+
+## 2026-12-21: Swarm-Test in der CI, Browser-Durchlauf gegen das Image nur als Einzelnachweis
+Entscheidung: `tests/swarm.sh` läuft im Container-Job auf amd64 und arm64 (native Runner), nicht mehr nur von Hand. Der Durchlauf mit echten Browsern gegen das Image (Beispielseite, Ausfall, Neustart) wird bei Bedarf auf einem Wegwerf-Branch gestartet und nicht gemergt; die Browser-Tests gegen das lokal gebaute Programm bleiben der Dauerlauf.
+Grund: Der Swarm-Stack ist ein eigener Weg ins Produktivsystem (Entscheidung vom 20.12.) und gehört wie der Compose-Stack zu jedem Lauf. Ein Browser-Durchlauf je Merge kostet CI-Zeit und prüft nichts, was die Dauertests nicht schon abdecken; das Image selbst prüft der Container-Job.
