@@ -252,3 +252,8 @@ Bericht. Das Ziel ist fest der selbst gestartete Prozess. Besucheradressen gibt 
 eines lokalen Proxys, Listen nur mit erfundenen Einträgen. Der Test hält auch Schwächen fest, darunter
 abgewiesene Besucher am Anschluss eines Massenversenders. Wer das ändert, passt die Erwartung bewusst an.
 Grund: Der Betreiber soll selbst sehen, was der Schutz leistet, ohne dass ein Werkzeug gegen fremde Seiten entsteht.
+
+## 2026-12-22: Externe Domains mit DNS-Prüfung (Karte 43942973)
+
+Entscheidung: Eine Domain (`check.kunde.example`) wird über API (`/admin/v1/domains`) und MCP (`add_domain`, `check_domain`, `list_domains`, `remove_domain`, `get_embed_code`) eingetragen, in einer eigenen Tabelle `domains` gespeichert (`CREATE TABLE IF NOT EXISTS`, kein neuer `user_version`, ältere Programme ignorieren sie). Aktiv wird sie nur durch eine bestandene Prüfung (`domains::check`: CNAME-Kette bis 8 Schritte, A, AAAA; falsche IPv4 oder abweichende IPv6 sind Fehler, fehlendes AAAA nur ein Hinweis); jede spätere Prüfung kann sie wieder abschalten. Die Server-Adresse kommt aus `TORWACHE_PUBLIC_HOST`/`TORWACHE_PUBLIC_IPS`. Die Prüfung fragt über den Trait `Resolver`; echt ist `UdpResolver` (eigener kleiner DNS-Client, keine neue Abhängigkeit), in Tests ein simulierter Name-Server auf Loopback. Sobald eine Domain eingetragen ist, antworten nur die Browser-Wege (api.js, challenge, solve) ausschließlich unter aktiven Domains (`421`); `verify`, `siteverify` und `healthz` bleiben hostunabhängig, weil die Gastserver sie unter internen Namen aufrufen. Ohne eingetragene Domain ändert sich nichts.
+Grund: Kunden sollen Torwache unter eigener Adresse nutzen; TLS bleibt beim Reverse-Proxy. Unterschiedliche IPv6 würden Besucher still zu einem anderen Server schicken, darum Fehler.
