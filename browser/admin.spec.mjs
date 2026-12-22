@@ -179,6 +179,7 @@ test("sign in, create a way in with a preview, keep its key, see the numbers, ch
   await page.getByRole("link", { name: "Kontaktformular" }).click();
   await page.getByLabel("Versuche je Adresse").selectOption({ label: "Streng" });
   await page.getByRole("region", { name: "Ungespeicherte Änderungen" }).getByRole("button", { name: "Speichern" }).click();
+  await expect(page.getByRole("region", { name: "Ungespeicherte Änderungen" })).toHaveCount(0); // saved before the tries arrive
   await expect(page.getByText("Ab 20 Versuchen in 5 Minuten schwerer, ab 64 deutlich schwerer.")).toBeVisible();
   for (let i = 0; i < 70; i++) {
     const again = await request.post(host.api + "/v1/challenge", { headers: { Origin: origin }, data: { sitekey, action: "contact" } });
