@@ -618,8 +618,9 @@ impl Guard {
         })
     }
 
-    /// Integrations with unusually many challenges in this or the last hour, over all addresses
-    /// together. It only tells; nothing is made harder or refused because of it.
+    /// Integrations with unusually many challenges within this or the last hour, or over the last
+    /// 24 hours, all addresses together. It only tells; nothing is made harder or refused because
+    /// of it.
     pub fn surges(&self, now_ms: u64) -> Result<BTreeMap<String, Surge>, String> {
         self.flush()?;
         let from = Resolution::Hour.slot(now_ms.saturating_sub(statistics::SURGE_LOOKBACK_MS));

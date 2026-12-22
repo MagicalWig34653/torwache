@@ -574,7 +574,13 @@ fn a_sender_spread_over_a_day_is_reported_by_the_program() {
     let seeded = e.service();
     let send_at = |count: u32, time: u64| {
         for n in 0..count {
-            contact(&seeded, &format!("10.0.{}.{}", n / 256, n % 256), false, time).unwrap();
+            contact(
+                &seeded,
+                &format!("10.0.{}.{}", n / 256, n % 256),
+                false,
+                time,
+            )
+            .unwrap();
         }
     };
     for day in 1..=3 {
