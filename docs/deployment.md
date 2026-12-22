@@ -252,7 +252,7 @@ hängen nicht am Host-Namen, die Aufrufe der Server der Gastsysteme laufen also 
 `TORWACHE_PUBLIC_HOST` antwortet immer. Lädt ein Formular das Widget unter einer anderen bisherigen Adresse, trage
 diese ebenfalls ein und prüfe sie, sonst fällt das Formular aus, bis das erledigt ist. Entfernst du alle Domains, gilt
 wieder alles wie vorher. Die Antwort beim Eintragen nennt das im Feld `notice`.
-Stört der DNS-Server nur kurz, bleibt eine aktive Domain aktiv; die Antwort sagt, dass die Prüfung nicht abgeschlossen werden konnte. Ohne eingetragene Domain
+Stört der DNS-Server nur kurz, bleibt eine aktive Domain aktiv; die Antwort sagt, dass die Prüfung nicht abgeschlossen werden konnte. Das gilt auch, wenn nur eine einzelne Abfrage scheitert (A oder AAAA, zur Domain oder zum Servernamen). Zeigt dabei ein Eintrag nachweislich falsch, wird die Domain trotzdem abgeschaltet. Ohne eingetragene Domain
 bleibt alles wie bisher. `GET /admin/v1/integrations/<name>/embed?domain=check.kunde.example` oder MCP
 `get_embed_code` liefert den Einbau-Code mit der gewählten Domain.
 

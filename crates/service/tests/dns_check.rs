@@ -57,6 +57,40 @@ fn text(report: &service::domains::Report) -> String {
     report.problems.join(" | ")
 }
 
+/// The server is only known by name, and its `failing` lookup does not answer.
+fn server_with_a_failing_lookup(domain: &str, a: &[&str], failing: RecordKind) -> (Fake, Target) {
+    let host = "torwache.example.org";
+    let dns = Fake::default()
+        .name(host, &[], &["203.0.113.10"], &["2001:db8::10"])
+        .name(domain, &[], a, &["2001:db8::10"])
+        .with(host, failing, Err(DnsError::Failed("timeout".into())));
+    (dns, Target::new(Some(host.into()), Vec::new()))
+}
+
+#[test]
+fn a_failed_server_lookup_decides_nothing_about_that_address_family() {
+    for failing in [RecordKind::A, RecordKind::Aaaa] {
+        let (dns, target) = server_with_a_failing_lookup(DOMAIN, &["203.0.113.10"], failing);
+        let report = check(&dns, DOMAIN, &target);
+        assert!(
+            !report.passed && report.inconclusive,
+            "{failing:?}: {}",
+            text(&report)
+        );
+        assert_eq!(report.problems.len(), 1, "{}", text(&report));
+    }
+}
+
+#[test]
+fn a_fault_in_the_other_family_is_still_named_when_one_server_lookup_fails() {
+    // the A record is wrong for sure, whatever the failed AAAA lookup would have said
+    let (dns, target) = server_with_a_failing_lookup(DOMAIN, &["198.51.100.7"], RecordKind::Aaaa);
+    let report = check(&dns, DOMAIN, &target);
+    assert!(!report.passed && !report.inconclusive, "{}", text(&report));
+    assert!(text(&report).contains("198.51.100.7"));
+    assert!(!text(&report).contains("AAAA-Eintrag"), "{}", text(&report));
+}
+
 #[test]
 fn a_cname_chain_to_the_server_passes() {
     let chain = [
