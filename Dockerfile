@@ -1,8 +1,17 @@
+# The management page is the same on every platform: build it once, natively.
+FROM --platform=$BUILDPLATFORM node:24-alpine AS web
+WORKDIR /src/frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend ./
+RUN npm run build
+
 FROM rust:1-alpine AS build
 RUN apk add --no-cache musl-dev
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY crates crates
+COPY --from=web /src/frontend/dist frontend/dist
 RUN cargo build --locked --release -p service
 
 FROM alpine:3.25

@@ -298,16 +298,9 @@ Entscheidung:
 3. **Gebaut statt zurückgestellt:** `get_defaults` (`GET /admin/v1/defaults`), `get_ip_lists` (`GET /admin/v1/ip-lists`: Zustand, Alter in Stunden, Einträge je geladener Liste) und `refresh_ip_lists` (`POST /admin/v1/ip-lists/refresh`: holt jede geladene Liste sofort; der Pflege-Thread prüft jetzt jede Sekunde statt jede Minute auf den Wunsch). Die Quellen legt weiter der Betrieb fest. Ohne geladene Liste: 400 mit Grund.
 Grund: Ohne Rückweg sperrt der verlorene einzige Passkey den Besitzer aus (Abnahme N1); das Token als Rückweg gäbe einem Assistenten wieder Zugang (Entscheidung 4 des Konzepts). Der Befehl auf der Maschine ist der Weg, den nur der Betrieb hat.
 
-### Was der Verwaltungsteil noch nicht kann (bewusst zurückgestellt, nicht vergessen)
-Stand nach Runde 2. Die Punkte 1 bis 3 und 5 stehen als Frage an das Brain an der Karte F162E562.
-| Teil | Stand | Grund |
-|---|---|---|
-| Personen mit mehreren Passkeys, Einladen und Entfernen einer Person | **abweichend:** ein Passkey = ein Zugang, sein Name ist der Name der Person; „letzte Person“ ist als „letzter Passkey“ umgesetzt | Das Datenmodell der Personen (Name, Passkeys, Passwort-Schalter) gehört zum Bau der Oberfläche „Zugänge“ (Bild 12); ohne sie wäre es ungenutzt |
-| Assistenten-Schlüssel (mehrere, je Recht „Nur lesen“/„Lesen und ändern“, widerrufen) | offen; heute ein gemeinsames Admin-Token aus der Datei | Eigener Bau mit der Oberfläche „Zugänge“, hängt an Entscheidung 4 |
-| Benutzername und Passwort als zweiter Weg (Entscheidung 1) | offen | gehört zur Oberfläche „Zugänge“ und braucht eine Passwort-Hashung (Argon2), die noch niemand beauftragt hat |
-| Geheimen Schlüssel eines Eingangswegs erzeugen und einmal zeigen, erneuern (Entscheidung 3, `rotate_integration_secret`) | offen; eine neue Einbindung braucht weiter `secret_file` | Secrets müssen verschlüsselt in die Datenbank, der Schlüssel dazu bleibt Docker-Secret: eigene Entscheidung zu Schlüsselablage und Migration der Secret-Dateien, **Frage ans Brain** |
-| Gelöschte Eingangswege 13 Monate in der Übersicht („Gelöscht“, nur Statistik und Änderungen) | offen | Die Zahlen bleiben in der Datenbank, aber `statistics` kennt nur vorhandene Wege; wie die Übersicht „Gelöscht“ zeigt und wann ein Name wieder frei ist, ist eine Festlegung, **Frage ans Brain** |
-| Werkzeugnamen des Konzepts (`get_stats`, `create_integration`, `update_integration`, `delete_integration`, `update_defaults`) | abweichend: heute `get_statistics`, `set_integration` (anlegen und ändern), `remove_integration`, `set_defaults`; `get_defaults` gibt es jetzt | Umbenennen und Aufteilen bricht bestehende Aufrufer; **Frage ans Brain**, welche Namen gelten, vor dem Bau der Oberfläche |
+### Damals zurückgestellt
+Personen, Assistenten-Schlüssel, Passwort-Weg, geheime Schlüssel, gelöschte Wege und Werkzeugnamen: mit „Verwaltungsseite“ (unten) erledigt bis auf die
+Anzeige gelöschter Eingangswege in der Übersicht (Zahlen und Verlauf bleiben in der Datenbank).
 
 ## 2026-12-21: Betrieb über Skripte im Branch `deploy` (Karte 9B6E4235)
 Entscheidung: `setup.sh`, `update.sh`, `backup.sh`, `restore.sh`, `healthcheck.sh` nach dem Muster newsletter-rs, ein Satz für Compose und Swarm, POSIX-sh ohne weitere Werkzeuge. `.env` hält Betriebsart und das festgehaltene Image (Digest oder Tag, nie `latest`); Sicherung heißt: Dienst kurz anhalten, Volume samt Schlüsseln packen. `update.sh` holt nur `deploy` mit Tiefe 1, hält bei Konflikten und eigenen Commits vor jeder Änderung an und verkleinert den Git-Ordner nur ohne Eigenes.
@@ -321,3 +314,14 @@ Grund: Eine versionierte Datei darf der Betreiber nicht ändern müssen, und Swa
 
 Entscheidung: Eine Domain (`check.kunde.example`) wird über API (`/admin/v1/domains`) und MCP (`add_domain`, `check_domain`, `list_domains`, `remove_domain`, `get_embed_code`) eingetragen, in einer eigenen Tabelle `domains` gespeichert (`CREATE TABLE IF NOT EXISTS`, kein neuer `user_version`, ältere Programme ignorieren sie). Aktiv wird sie nur durch eine bestandene Prüfung (`domains::check`: CNAME-Kette bis 8 Schritte, A, AAAA; falsche IPv4 oder abweichende IPv6 sind Fehler, fehlendes AAAA nur ein Hinweis); jede spätere Prüfung kann sie wieder abschalten. Die Server-Adresse kommt aus `TORWACHE_PUBLIC_HOST`/`TORWACHE_PUBLIC_IPS`. Die Prüfung fragt über den Trait `Resolver`; echt ist `UdpResolver` (eigener kleiner DNS-Client, keine neue Abhängigkeit), in Tests ein simulierter Name-Server auf Loopback. Sobald eine Domain eingetragen ist, antworten nur die Browser-Wege (api.js, challenge, solve) ausschließlich unter aktiven Domains (`421`); `verify`, `siteverify` und `healthz` bleiben hostunabhängig, weil die Gastserver sie unter internen Namen aufrufen. Ohne eingetragene Domain ändert sich nichts.
 Grund: Kunden sollen Torwache unter eigener Adresse nutzen; TLS bleibt beim Reverse-Proxy. Unterschiedliche IPv6 würden Besucher still zu einem anderen Server schicken, darum Fehler.
+
+## 2026-12-22: Verwaltungsseite (Karte A104FE9D, Konzept Review 00091AE7)
+Entscheidung:
+1. **Technik:** Vite und Svelte mit shadcn-Bausteinen nach der Newsletter-Oberfläche, ohne SvelteKit. Die gebaute Seite steckt im Programm (kein zweiter Container), ausgeliefert nur mit `TORWACHE_ADMIN_ORIGIN`, mit strenger Content-Security-Policy. Vite 8.4.5 wegen GHSA-p4f5-76q4-ffq7.
+2. **Geheime Schlüssel:** Ohne `secret_file` erzeugt der Dienst sie, zeigt sie einmal und speichert sie mit AES-256-GCM, Schlüssel abgeleitet aus dem Signaturschlüssel. Kein zweites Secret für den Betrieb; `secret_file` funktioniert weiter.
+3. **Zugänge:** Personen mit mehreren Passkeys, Einladung per Link, optional Benutzername und Passwort (Argon2, Standard aus), mehrere Assistenten-Schlüssel mit Recht. Datenbank-Layout 5. Das Admin-Token bleibt für Skripte. `recovery-link` legt eine neue Person an.
+4. **Werkzeugnamen** nach Konzept (`create_integration`, `update_integration`, `delete_integration`, `update_defaults`, `get_stats`, `rotate_integration_secret`); die alten sind weg, noch gibt es keinen Betrieb mit MCP-Aufrufern.
+5. **Domains** ist ein fünfter Menüpunkt über das Konzept hinaus, weil die externen Domains (Karte 43942973) sonst keine Oberfläche hätten.
+6. **Kein Rechtemodell für Personen:** Jede angemeldete Person darf alles (Konzept). „Keine Rechte“ heißt: nicht angemeldet (Anmeldeseite) oder Link abgelaufen.
+Grund: Lino will die Funktionen für Menschen und Agenten gleich, jede genau einmal.
+

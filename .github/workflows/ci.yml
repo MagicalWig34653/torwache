@@ -14,15 +14,22 @@ jobs:
         run: shellcheck -x deploy/*.sh deploy/branch/*.sh tests/*.sh
       - run: tests/deploy-update.sh
       - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      # Built first: the service embeds the page, and the browser tests use that program.
+      - name: Management page
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run check
+          npm run build
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
       - name: False positive budget (KONZEPT.md section 7)
         run: cargo test --locked -p service --test false_positive
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-      - name: Widget against the local service (no external IP lists)
+      - name: Widget and management page against the local service (no external IP lists)
         working-directory: browser
         run: |
           npm ci

@@ -25,9 +25,12 @@ und `docs/entscheidungen.md` (zuerst lesen, neue Entscheidungen dort nachtragen)
 - `deploy/`: Betriebsdateien, die `deploy/branch/update.sh` in den Branch `deploy` schreibt: Stack, `setup.sh`,
   `update.sh` (mit `files.sh` für das Holen), `backup.sh`, `restore.sh`, `healthcheck.sh`, gemeinsam `lib.sh`
   (alles POSIX-sh). Tests: `tests/operations.sh` (Compose), `tests/swarm.sh`; `shellcheck -x deploy/*.sh deploy/branch/*.sh tests/*.sh`.
-- `browser/`: Turnstile-Beispielseite und lokale Playwright-Tests gegen den echten Dienst (siehe README).
+- `frontend/`: Verwaltungsseite (Vite, Svelte, Tailwind); `npm run check && npm run build` **vor** `cargo build`, denn
+  `crates/service/build.rs` bettet `frontend/dist` ein.
+- `browser/`: Turnstile-Beispielseite und lokale Playwright-Tests gegen den echten Dienst, `admin.spec.mjs` für die
+  Verwaltungsseite (`SHOTS=<ordner>` speichert Bildschirmfotos; siehe README).
 
-Noch offen: Management-PWA (eigenes Konzept mit Review), Newsletter-Pilot; Reihenfolge in `KONZEPT.md` Abschnitt 15.
+Noch offen: Newsletter-Pilot; Reihenfolge in `KONZEPT.md` Abschnitt 15.
 
 ## Prüfen
 ```sh

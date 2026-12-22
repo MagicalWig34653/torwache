@@ -4,12 +4,13 @@ Selbst betriebener Ersatz für Cloudflare Turnstile: ein kleiner Dienst in Rust 
 einem Widget ohne Framework.
 
 **Stand: im Bau.** Fertig sind die Prüfbibliothek `crates/verification`, der Dienst `crates/service` mit eigener Datenbank,
-Verwaltungs-API, MCP und Statistik, das Widget sowie [Image und Stack für Compose und Swarm](docs/deployment.md).
-Offen: die Oberfläche (PWA); der erste Einbau in ein Gastsystem (Newsletter) läuft. Testen: `cargo test --workspace`.
+Verwaltungs-API, MCP und Statistik, die [Verwaltungsseite](#verwaltungsseite), das Widget sowie [Image und Stack für Compose und Swarm](docs/deployment.md).
+Offen: der erste Einbau in ein Gastsystem (Newsletter) läuft. Testen: `cargo test --workspace`.
 
 ## Dienst
 
 ```sh
+(cd frontend && npm ci && npm run build) # Verwaltungsseite, wird ins Programm eingebettet
 cargo build --release -p service         # ergibt target/release/torwache
 torwache                                 # starten
 ```
@@ -27,6 +28,7 @@ Einbindungen, Vorgaben und Zahlen liegen in einer eigenen Datenbank (SQLite, ein
 | `TORWACHE_ADMIN_ADDRESS` | `127.0.0.1:8081` | Verwaltungs-API und MCP, nicht öffentlich machen |
 | `TORWACHE_ADMIN_TOKEN_FILE` | `/run/secrets/admin_token` | Token der Verwaltung, mindestens 32 Zeichen; ohne Datei ist sie aus |
 | `TORWACHE_ADMIN_ORIGIN` | leer | Adresse der Verwaltungsseite, z. B. `https://torwache.example.org`; schaltet die Anmeldung per Passkey ein (`http` nur für `localhost`) |
+| `TORWACHE_PUBLIC_URL` | leer | öffentliche Adresse des Dienstes für die Einbau-Anleitung, z. B. `https://check.example.org` |
 | `TORWACHE_PROXIES` | leer | Netze, deren `X-Forwarded-For` gilt, mit Komma getrennt |
 | `TORWACHE_PUBLIC_HOST` | leer | Servername, auf den der CNAME einer externen Domain zeigt |
 | `TORWACHE_PUBLIC_IPS` | leer | öffentliche IPv4/IPv6-Adressen des Servers für A/AAAA, mit Komma getrennt |
@@ -73,21 +75,32 @@ Domain aktiv ist; `GET /admin/v1/domains` (`list_domains`), `DELETE` (`remove_do
 `GET /admin/v1/integrations/<name>/embed?domain=…` (`get_embed_code`). Schritte für DNS, Zoraxy und TLS:
 [docs/deployment.md](docs/deployment.md#eigene-domain-extern-erreichbar).
 
-Auf `TORWACHE_ADMIN_ADDRESS`, jede Anfrage mit `Authorization: Bearer <Admin-Token>` oder (nur API, nicht MCP) mit der
-Sitzung einer Passkey-Anmeldung, siehe unten. Einbindungen, Vorgaben, Statistik und Verlauf gibt es in API und MCP
-gleich; eine Oberfläche (PWA) folgt später und nutzt dieselbe API. Zugänge gibt es nur in der API (siehe unten).
+### Verwaltungsseite
+
+Mit `TORWACHE_ADMIN_ORIGIN` liefert die Verwaltungsadresse eine Oberfläche für Menschen: Eingangswege anlegen und
+ändern (Vorschau vor dem Speichern), geheime Schlüssel einmal zeigen und erneuern, Statistik mit Verlauf,
+Standardwerte, IP-Listen, Domains und Zugänge. Anmeldung per Passkey, wahlweise zusätzlich Benutzername und Passwort
+(unter „Zugänge“ einschalten). Den ersten Einrichtungslink schreibt der Dienst beim Start ins Log. Betrieb hinter
+einem Proxy: [docs/deployment.md](docs/deployment.md#verwaltungsseite-öffnen).
+
+### API und MCP
+
+Auf `TORWACHE_ADMIN_ADDRESS`, jede Anfrage mit `Authorization: Bearer <Admin-Token oder Assistenten-Schlüssel>` oder
+(nur API, nicht MCP) mit der Sitzung einer Anmeldung, siehe unten. Einbindungen, Vorgaben, Statistik und Verlauf gibt es in API und MCP
+gleich; die Verwaltungsseite nutzt dieselbe API. Zugänge gibt es nicht per MCP (siehe unten).
 
 | API | MCP-Werkzeug (`POST /mcp`) | Wirkung |
 |---|---|---|
 | `GET /admin/v1/integrations` | `list_integrations` | alle Einbindungen mit jedem geltenden Wert und seiner Herkunft, Vorgaben, IP-Listen |
 | `GET /admin/v1/integrations/{name}` | `get_integration` | eine Einbindung |
-| `PATCH /admin/v1/integrations/{name}` | `set_integration` | anlegen oder ändern, wirkt sofort für neue Besucher |
-| `DELETE /admin/v1/integrations/{name}` | `remove_integration` | löschen |
+| `PATCH /admin/v1/integrations/{name}` | `create_integration`, `update_integration` | anlegen oder ändern, wirkt sofort für neue Besucher |
+| `DELETE /admin/v1/integrations/{name}` | `delete_integration` | löschen |
+| `POST /admin/v1/integrations/{name}/secret` | `rotate_integration_secret` | neuen geheimen Schlüssel, nur in dieser Antwort |
 | `GET /admin/v1/defaults` | `get_defaults` | Werte für alle, die selbst nichts sagen, und jede Einbindung mit dem Wert, der für sie gilt |
-| `PATCH /admin/v1/defaults` | `set_defaults` | diese Werte ändern; `?dry_run=true` zeigt vorher, wen es betrifft |
+| `PATCH /admin/v1/defaults` | `update_defaults` | diese Werte ändern; `?dry_run=true` zeigt vorher, wen es betrifft |
 | `GET /admin/v1/ip-lists` | `get_ip_lists` | geladene IP-Listen: Zustand, Alter in Stunden, Einträge |
 | `POST /admin/v1/ip-lists/refresh` | `refresh_ip_lists` | jede geladene Liste sofort holen (Sekunden später sichtbar); die Quellen legt der Betrieb fest |
-| `GET /admin/v1/stats` | `get_statistics` | Zahlen je Einbindung; `integration`, `from`, `to` (Millisekunden), `resolution=hour\|day`; `names` gibt zu jedem Namen Art und deutschen Text |
+| `GET /admin/v1/stats` | `get_stats` | Zahlen je Einbindung; `integration`, `from`, `to` (Millisekunden), `resolution=hour\|day`; `names` gibt zu jedem Namen Art und deutschen Text |
 | `GET /admin/v1/changes` | `list_changes` | Änderungsverlauf, neueste zuerst: wer, wann, auf welchem Weg (`api`, `mcp`, `import`), je Feld von → nach; `integration`, `limit` (1 bis 500) |
 
 Zugänge (nur API mit Sitzung einer angemeldeten Person; **kein MCP-Werkzeug**, und das Admin-Token bekommt hier 403,
@@ -95,15 +108,17 @@ damit sich ein Assistent weder selbst noch anderen Zugang gibt):
 
 | API | Wirkung |
 |---|---|
-| `POST /admin/v1/setup-links` | Link, um einen Passkey einzurichten; 15 Minuten, einmal |
-| `GET /admin/v1/passkeys` | Passkeys mit Name, Anlage und letzter Nutzung, nie die Schlüssel |
-| `DELETE /admin/v1/passkeys/{id}` | Passkey entfernen, seine Sitzungen enden mit; der letzte bleibt |
-| `GET /admin/v1/access/changes` | Verlauf der Zugänge: wer einen Link machte, wer Zugang bekam oder verlor (`limit`) |
+| `POST /admin/v1/setup-links` | Link zum Einrichten (`name`: Einladung für eine neue Person, sonst ein weiterer eigener Passkey); 15 Minuten, einmal |
+| `GET /admin/v1/people`, `DELETE /admin/v1/people/{id}` | Personen; die letzte bleibt, Entfernen beendet ihre Sitzungen |
+| `DELETE /admin/v1/passkeys/{id}` | eigenen Passkey entfernen; der letzte bleibt |
+| `PUT /admin/v1/password`, `PUT /admin/v1/settings/password-login` | eigenes Passwort; Anmeldung mit Passwort ein oder aus (Standard: aus) |
+| `GET`, `POST /admin/v1/agent-keys`, `DELETE …/{id}` | Schlüssel für Assistenten („Nur lesen“ oder „Lesen und ändern“), nur beim Anlegen sichtbar |
+| `GET /admin/v1/access/changes` | Verlauf der Zugänge (`limit`) |
 
 `PATCH` nimmt nur die zu ändernden Felder (JSON Merge Patch): `hosts`, `secret_file`, `sitekey`, `active`, `min_age`,
 `pow`, `rate`, `automation`, `ip_lists`, `exempt_ips`, wie in der Beispieldatei. `null` nimmt einen Wert zurück, dann
 gilt wieder der geerbte. `?dry_run=true` zeigt das Ergebnis, ohne zu speichern; jeder andere Parameter und jeder Parameter bei `DELETE` ergibt 400 und ändert nichts. Ist etwas falsch, ändert sich nichts und
-`error` nennt den Grund. Eine neue Einbindung braucht `hosts` und `secret_file`; `hosts` sind nur Namen wie `www.example.org` (ohne `https://`, Port, Pfad und Platzhalter, Großbuchstaben werden klein gelesen), ein `sitekey` hat nur Buchstaben, Ziffern, `_` und `-`; sonst lehnt der Dienst mit 400 ab und speichert nichts (ein früher gespeicherter falscher Wert verhindert den Start nicht, er steht als `warning:` im Log, bis er geändert ist); ohne `sitekey` bekommt sie einen aus ihrem Namen (`sk_<name>_<8 Zeichen>`); die Vorschau zeigt schon denselben.
+`error` nennt den Grund. Eine neue Einbindung braucht `hosts`; `hosts` sind nur Namen wie `www.example.org` (ohne `https://`, Port, Pfad und Platzhalter, Großbuchstaben werden klein gelesen), ein `sitekey` hat nur Buchstaben, Ziffern, `_` und `-`; sonst lehnt der Dienst mit 400 ab und speichert nichts (ein früher gespeicherter falscher Wert verhindert den Start nicht, er steht als `warning:` im Log, bis er geändert ist); ohne `sitekey` bekommt sie einen aus ihrem Namen (`sk_<name>_<8 Zeichen>`); die Vorschau zeigt schon denselben.
 
 ```sh
 curl -X PATCH http://127.0.0.1:8081/admin/v1/integrations/newsletter \
@@ -127,9 +142,10 @@ nimmt nur das Token. Die Schritte der Anmeldung (ohne Sitzung erreichbar): `POST
 `POST /admin/v1/auth/logout`. Optionen und Antworten haben die JSON-Form von `PublicKeyCredential`
 (`parseCreationOptionsFromJSON`, `toJSON`); verlangt sind ES256 und Nutzerprüfung am Gerät.
 
-Secrets bleiben Dateien und stehen weder in der Datenbank noch in Antworten. Sie werden beim Start und bei jeder
-Änderung gelesen; nach einem Wechsel des Inhalts neu starten. Fehlt beim Start eine Datei, läuft der Dienst trotzdem,
-nur diese Einbindung nimmt nichts an (`secret_missing`).
+**Geheime Schlüssel:** Legt der Dienst eine Einbindung ohne `secret_file` an, erzeugt er den Schlüssel, zeigt ihn
+einmal und speichert ihn verschlüsselt (AES-256-GCM, Schlüssel abgeleitet aus dem Signaturschlüssel). Mit
+`secret_file` bleibt er wie bisher eine Datei, die beim Start und bei jeder Änderung gelesen wird. Ein neuer
+Signaturschlüssel macht gespeicherte Schlüssel unlesbar (`secret_missing`, dann erneuern).
 
 **Zahlen:** je Einbindung Summen und Verlauf, nach Stunden 14 Tage, nach Tagen 13 Monate, ohne IP-Adressen:
 `challenge` (ausgegeben), `solved` (gelöst), `verification` (Prüfungen), `ok` (angenommen), `unchecked` (ausgeschaltet, ungeprüft), Ablehnungen nach

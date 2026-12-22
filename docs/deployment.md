@@ -160,9 +160,22 @@ nicht ändern; ein neuer Schlüssel braucht einen neuen Namen unter `secrets`.
   from 172.18.0.5 is ignored …“). Der Proxy muss eingehende `X-Forwarded-For`-Werte ersetzen.
 - Die drei [IP-Listen](https://github.com/MagicalWig34653/torwache/blob/main/README.md#ip-listen) sind im
   Stack abgeschaltet. Eigene Quellen als `TORWACHE_LIST_…=https://…` in `.env` eintragen.
-- Die Verwaltung (Port 8081) hört nur im Container. Wer sie aus einem anderen Container braucht, setzt
-  `TORWACHE_ADMIN_ADDRESS=0.0.0.0:8081` in `.env` und schützt den Zugang mit TLS und Anmeldung. Port 8081
-  nie am Host oder über den öffentlichen Proxy freigeben.
+- Die Verwaltung (Port 8081) hört nur im Container und wird nie am Host freigegeben.
+
+## Verwaltungsseite öffnen
+
+In `.env` eintragen, dann `./update.sh`:
+
+```sh
+TORWACHE_ADMIN_ADDRESS=0.0.0.0:8081
+TORWACHE_ADMIN_ORIGIN=https://verwaltung.example.org   # genau die Adresse im Browser
+TORWACHE_PUBLIC_URL=https://check.example.org          # steht in der Einbau-Anleitung
+```
+
+Im Proxy eine **eigene** Adresse mit HTTPS auf `torwache:8081` legen, am besten nur aus dem eigenen Netz oder VPN
+erreichbar. Nie denselben Namen wie den öffentlichen Dienst verwenden. Der erste Einrichtungslink steht im Log
+(`docker compose logs torwache`, gültig 15 Minuten; Neustart macht einen neuen). Ohne `TORWACHE_ADMIN_ORIGIN` ist
+die Oberfläche aus.
 
 ## Image selbst bauen (für Entwickler)
 
@@ -238,7 +251,7 @@ bleibt alles wie bisher. `GET /admin/v1/integrations/<name>/embed?domain=check.k
    schon auf den Server zeigt, also erst DNS, dann Zertifikat) und HTTPS erzwingen.
 3. Der Proxy muss den `Host`-Header unverändert weitergeben (Standard) und `X-Forwarded-For` mit der echten
    Besucheradresse setzen, eingehende Werte also ersetzen.
-4. Port 8081 (Verwaltung) nie über den Proxy veröffentlichen.
+4. Port 8081 (Verwaltung) nie unter dieser Domain veröffentlichen, siehe [Verwaltungsseite öffnen](#verwaltungsseite-öffnen).
 
 ### 5. Echte Besucheradresse (auch IPv6)
 
