@@ -341,6 +341,23 @@ async fn set_defaults(
     )
 }
 
+async fn defaults(State(service): State<Arc<Service>>) -> Response {
+    respond(run(service, |s| s.defaults()).await)
+}
+
+async fn ip_lists(State(service): State<Arc<Service>>) -> Response {
+    respond(run(service, |s| s.ip_lists(http::now_ms())).await)
+}
+
+async fn refresh_ip_lists(State(service): State<Arc<Service>>) -> Response {
+    respond(
+        run(service, |s| {
+            s.request_refresh().map(|lists| json!({"requested": lists}))
+        })
+        .await,
+    )
+}
+
 async fn statistics(
     State(service): State<Arc<Service>>,
     Query(query): Query<StatisticsQuery>,
@@ -355,10 +372,6 @@ async fn changes(
     respond(run(service, move |s| s.changes(&query)).await)
 }
 
-async fn defaults(State(service): State<Arc<Service>>) -> Response {
-    respond(run(service, |s| s.defaults()).await)
-}
-
 async fn rotate_secret(
     State(service): State<Arc<Service>>,
     Extension(actor): Extension<Actor>,
@@ -370,14 +383,6 @@ async fn rotate_secret(
         })
         .await,
     )
-}
-
-async fn ip_lists(State(service): State<Arc<Service>>) -> Response {
-    respond(run(service, |s| s.ip_list_report(http::now_ms())).await)
-}
-
-async fn refresh_ip_lists(State(service): State<Arc<Service>>) -> Response {
-    respond(run(service, |s| s.refresh_ip_lists(http::now_ms())).await)
 }
 
 #[derive(Deserialize, Default)]

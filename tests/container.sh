@@ -37,6 +37,7 @@ case "${DOCKER_DEFAULT_PLATFORM:-}:$arch" in
     :*|linux/arm64:aarch64|linux/amd64:x86_64) ;;
     *) exit 1 ;;
 esac
+# shellcheck disable=SC2016
 compose exec -T torwache sh -ec '
     test "$(id -u)" != 0
     test -w /var/lib/torwache
@@ -47,6 +48,7 @@ compose exec -T torwache sh -ec '
       http://127.0.0.1:8080/v1/challenge | grep -q challenge
 '
 # Management over MCP and the API inside the container; both survive a restart on the volume.
+# shellcheck disable=SC2016
 admin() {
     compose exec -T torwache sh -ec '
         auth="Authorization: Bearer $(cat /run/secrets/admin_token)"

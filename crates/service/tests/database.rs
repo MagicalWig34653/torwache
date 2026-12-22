@@ -230,3 +230,37 @@ fn a_database_of_the_first_layout_gets_a_history_and_keeps_everything() {
     assert!(db.sections().unwrap().contains_key("shop"));
     assert!(db.changes(None, 10).unwrap().is_empty());
 }
+
+#[test]
+fn a_database_of_layout_3_learns_who_made_a_setup_link() {
+    let e = Env::new(CONFIG);
+    drop(open(&e, 10, T));
+    {
+        // what version 3 looked like: no persons, setup codes without `made_by`
+        let old = rusqlite::Connection::open(e.path("torwache.db")).unwrap();
+        old.execute_batch(
+            "DROP TABLE persons; DROP TABLE options; DROP TABLE secrets; DROP TABLE agent_keys;
+             ALTER TABLE passkeys DROP COLUMN person_id;
+             DROP TABLE sessions;
+             CREATE TABLE sessions (token_hash TEXT PRIMARY KEY, passkey_id TEXT NOT NULL,
+                 created_ms INTEGER NOT NULL, seen_ms INTEGER NOT NULL) WITHOUT ROWID;
+             DROP TABLE setup_codes;
+             CREATE TABLE setup_codes (code_hash TEXT PRIMARY KEY, expires_ms INTEGER NOT NULL)
+                 WITHOUT ROWID;
+             PRAGMA user_version = 3;",
+        )
+        .unwrap();
+    }
+    let db = open(&e, 10, T);
+    let author = service::db::Author {
+        actor: "operator".into(),
+        via: "cli",
+    };
+    let anyone = service::db::access::CodeFor {
+        person_id: None,
+        name: None,
+    };
+    db.add_setup_code("digest", T + 900_000, &anyone, &author, T)
+        .unwrap();
+    assert!(db.setup_code("digest", T + 1).unwrap().is_some());
+}

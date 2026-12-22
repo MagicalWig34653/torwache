@@ -12,7 +12,7 @@ use verification::StatisticsError;
 pub use verification::StatisticsQuery;
 
 use crate::db::{Author, ChangeRow, SecretChange};
-use crate::{Problems, Service, Stored, build, http, ip_lists, secrets};
+use crate::{Problems, Service, Stored, build, http, secrets};
 
 #[derive(Debug)]
 pub enum Failure {
@@ -329,23 +329,59 @@ impl Service {
             .collect()
     }
 
-    /// The defaults, every integration and the IP lists.
-    pub fn overview(&self, now_ms: u64) -> Result<Value, Failure> {
-        let problems = self.problems();
-        let sections = self.sections()?;
-        let ip_lists: Vec<Value> = self
-            .list_states(now_ms)
+    /// The state of every loaded IP list, by name, in one shape for every reader.
+    fn ip_list_views(&self, now_ms: u64) -> Vec<Value> {
+        self.list_states(now_ms)
             .into_iter()
             .map(|(name, mut state)| {
                 state["name"] = name.into();
                 state
             })
-            .collect();
+            .collect()
+    }
+
+    /// Age, size and state of the loaded IP lists, with how often each matched in the last
+    /// seven days.
+    pub fn ip_lists(&self, now_ms: u64) -> Result<Value, Failure> {
+        let query = StatisticsQuery {
+            from: Some(now_ms.saturating_sub(7 * 24 * 3_600_000)),
+            resolution: Some(verification::Resolution::Day),
+            ..StatisticsQuery::default()
+        };
+        let statistics = self.statistics(&query, now_ms)?;
+        let sum = |name: &str| -> u64 {
+            statistics["integrations"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .filter_map(|(_, i)| i["totals"][name].as_u64())
+                .sum()
+        };
+        let mut lists = self.ip_list_views(now_ms);
+        for list in &mut lists {
+            let name = list["name"].as_str().unwrap_or_default().to_string();
+            list["hits"] = sum(&format!("{name}_hit")).into();
+            list["raised"] = sum(&format!("{name}_raised")).into();
+        }
+        Ok(json!({"ip_lists": lists}))
+    }
+
+    /// The defaults as written, and every integration with what applies to it and from where.
+    pub fn defaults(&self) -> Result<Value, Failure> {
+        let problems = self.problems();
+        let sections = self.sections()?;
         Ok(json!({
             "defaults": sections.get("").cloned().unwrap_or_else(|| json!({})),
             "integrations": self.views(&sections, &self.settings(), &problems),
-            "ip_lists": ip_lists,
+            "values": self.default_values(&sections)?,
         }))
+    }
+
+    /// The defaults, every integration and the IP lists.
+    pub fn overview(&self, now_ms: u64) -> Result<Value, Failure> {
+        let mut shown = self.defaults()?;
+        shown["ip_lists"] = self.ip_list_views(now_ms).into();
+        Ok(shown)
     }
 
     pub fn integration(&self, name: &str) -> Result<Value, Failure> {
@@ -366,11 +402,8 @@ impl Service {
     }
 
     /// Every value that applies where an integration says nothing itself.
-    pub fn defaults(&self) -> Result<Value, Failure> {
-        let own = self
-            .sections()?
-            .remove("")
-            .unwrap_or_else(|| json!({}));
+    fn default_values(&self, sections: &BTreeMap<String, Value>) -> Result<Value, Failure> {
+        let own = sections.get("").cloned().unwrap_or_else(|| json!({}));
         // resolved like the values of an integration, so that there is one way to inherit
         let mut probe = own.clone();
         if let Some(map) = probe.as_object_mut() {
@@ -388,50 +421,7 @@ impl Service {
         if own.get("hosts").is_none() {
             shown["hosts"] = json!({"value": [], "from": "built_in"});
         }
-        Ok(json!({"own": own, "values": shown}))
-    }
-
-    /// Every IP list the service loads, with how often it matched in the last seven days.
-    pub fn ip_list_report(&self, now_ms: u64) -> Result<Value, Failure> {
-        let query = StatisticsQuery {
-            from: Some(now_ms.saturating_sub(7 * 24 * 3_600_000)),
-            resolution: Some(verification::Resolution::Day),
-            ..StatisticsQuery::default()
-        };
-        let statistics = self.statistics(&query, now_ms)?;
-        let sum = |name: &str| -> u64 {
-            statistics["integrations"]
-                .as_object()
-                .into_iter()
-                .flatten()
-                .filter_map(|(_, i)| i["totals"][name].as_u64())
-                .sum()
-        };
-        let lists: Vec<Value> = self
-            .list_states(now_ms)
-            .into_iter()
-            .map(|(name, mut state)| {
-                state["name"] = name.into();
-                state["hits"] = sum(&format!("{name}_hit")).into();
-                state["raised"] = sum(&format!("{name}_raised")).into();
-                state
-            })
-            .collect();
-        Ok(json!({"lists": lists}))
-    }
-
-    /// Fetches every list now; a list that fails keeps what it had.
-    pub fn refresh_ip_lists(&self, now_ms: u64) -> Result<Value, Failure> {
-        let mut failed = Vec::new();
-        for source in self.list_sources() {
-            if let Err(e) = ip_lists::update(self, source) {
-                eprintln!("IP list {}: not updated: {e}", source.list.name());
-                failed.push(source.list.name());
-            }
-        }
-        let mut report = self.ip_list_report(now_ms)?;
-        report["failed"] = json!(failed);
-        Ok(report)
+        Ok(shown)
     }
 
     /// Changes one section (the empty name: the defaults). `edit` gets what is there and returns
@@ -538,13 +528,7 @@ impl Service {
             }
             Ok((Some(body), change))
         };
-        let mut answer = self.change(
-            name,
-            dry_run,
-            author,
-            edit,
-            self.integration_answer(name),
-        )?;
+        let mut answer = self.change(name, dry_run, author, edit, self.integration_answer(name))?;
         // a preview shows no secret: it would not be the one that gets saved
         if let Some(secret) = made.filter(|_| !dry_run) {
             answer["secret"] = secret.into();

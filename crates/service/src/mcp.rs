@@ -60,6 +60,9 @@ fn create(service: &Service, actor: &Actor, given: Value) -> Result<Value, Failu
 
 fn update(service: &Service, actor: &Actor, given: Value) -> Result<Value, Failure> {
     let a: SetIntegration = arguments(given)?;
+    if a.name.is_empty() {
+        return Err(Failure::Invalid("name must not be empty".into()));
+    }
     service.integration(&a.name)?;
     service.set_integration(&a.name, &a.settings, a.dry_run, &actor.author("mcp"))
 }
@@ -186,18 +189,21 @@ static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
             writes: false,
             run: |service, _, given| {
                 let Nothing {} = arguments(given)?;
-                service.ip_list_report(http::now_ms())
+                service.ip_lists(http::now_ms())
             },
         },
         Tool {
             name: "refresh_ip_lists",
-            description: "Fetches every IP list now; a failed one keeps what it had.",
+            description: "Fetches every loaded IP list now instead of when it is due; the \
+                          result shows in get_ip_lists after a few seconds.",
             properties: json!({}),
             required: &[],
             writes: true,
             run: |service, _, given| {
                 let Nothing {} = arguments(given)?;
-                service.refresh_ip_lists(http::now_ms())
+                service
+                    .request_refresh()
+                    .map(|lists| json!({"requested": lists}))
             },
         },
     ]

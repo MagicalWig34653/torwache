@@ -141,12 +141,14 @@ impl Db {
         let transaction = state.connection.transaction().map_err(text)?;
         transaction
             .execute(
-                "INSERT INTO setup_codes VALUES (?1, ?2, ?3, ?4)",
+                "INSERT INTO setup_codes (code_hash, expires_ms, person_id, name, made_by)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
                 params![
                     code_hash,
                     signed(expires_ms),
                     for_whom.person_id,
-                    for_whom.name
+                    for_whom.name,
+                    author.actor
                 ],
             )
             .map_err(text)?;
@@ -200,15 +202,20 @@ impl Db {
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(text)?;
-        let used = transaction
-            .execute(
-                "DELETE FROM setup_codes WHERE code_hash = ?1 AND expires_ms > ?2",
+        let made_by: Option<String> = transaction
+            .query_row(
+                "SELECT made_by FROM setup_codes WHERE code_hash = ?1 AND expires_ms > ?2",
                 params![code_hash, signed(now_ms)],
+                |row| row.get(0),
             )
+            .optional()
             .map_err(text)?;
-        if used == 0 {
+        let Some(made_by) = made_by else {
             return Ok(false);
-        }
+        };
+        transaction
+            .execute("DELETE FROM setup_codes WHERE code_hash = ?1", [code_hash])
+            .map_err(text)?;
         let name: String = match new_person {
             Some(person) => {
                 transaction
@@ -256,7 +263,16 @@ impl Db {
         } else {
             ("passkey", &passkey.label)
         };
-        note(&transaction, now_ms, &author, what, label, false).map_err(text)?;
+        let after = json!({"what": what, "label": label, "linked_by": made_by}).to_string();
+        record(
+            &transaction,
+            now_ms,
+            &author,
+            ACCESS_SECTION,
+            None,
+            Some(&after),
+        )
+        .map_err(text)?;
         transaction.commit().map_err(text)?;
         Ok(true)
     }
@@ -370,12 +386,7 @@ impl Db {
     }
 
     /// Takes a person away with passkeys, sessions and open links. The last one stays.
-    pub fn remove_person(
-        &self,
-        id: &str,
-        author: &Author,
-        now_ms: u64,
-    ) -> Result<Removal, String> {
+    pub fn remove_person(&self, id: &str, author: &Author, now_ms: u64) -> Result<Removal, String> {
         let mut state = self.lock();
         let transaction = state
             .connection
@@ -531,12 +542,7 @@ impl Db {
     }
 
     /// Switching off ends the sessions that came by password.
-    pub fn set_password_login(
-        &self,
-        on: bool,
-        author: &Author,
-        now_ms: u64,
-    ) -> Result<(), String> {
+    pub fn set_password_login(&self, on: bool, author: &Author, now_ms: u64) -> Result<(), String> {
         let mut state = self.lock();
         let transaction = state.connection.transaction().map_err(text)?;
         transaction
@@ -569,7 +575,15 @@ impl Db {
                 params![person_id, hash],
             )
             .map_err(text)?;
-        note(&transaction, now_ms, author, "password", &author.actor, false).map_err(text)?;
+        note(
+            &transaction,
+            now_ms,
+            author,
+            "password",
+            &author.actor,
+            false,
+        )
+        .map_err(text)?;
         transaction.commit().map_err(text)
     }
 
@@ -652,12 +666,7 @@ impl Db {
         Ok(found)
     }
 
-    pub fn remove_agent_key(
-        &self,
-        id: &str,
-        author: &Author,
-        now_ms: u64,
-    ) -> Result<bool, String> {
+    pub fn remove_agent_key(&self, id: &str, author: &Author, now_ms: u64) -> Result<bool, String> {
         let mut state = self.lock();
         let transaction = state.connection.transaction().map_err(text)?;
         let name: Option<String> = transaction

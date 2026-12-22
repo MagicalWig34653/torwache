@@ -45,11 +45,7 @@ impl Sealer {
         let mut data = data.to_vec();
         let plain = self
             .0
-            .open_in_place(
-                Nonce::from(nonce),
-                Aad::from(name.as_bytes()),
-                &mut data,
-            )
+            .open_in_place(Nonce::from(nonce), Aad::from(name.as_bytes()), &mut data)
             .ok()?;
         Some(plain.to_vec())
     }

@@ -15,7 +15,7 @@ use verification::{Count, Reason, Resolution, Store};
 pub mod access;
 
 /// Version of the layout below, kept in `user_version`.
-const VERSION: i64 = 4;
+const VERSION: i64 = 5;
 
 const LAYOUT: &str = "
 CREATE TABLE meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
@@ -49,7 +49,8 @@ CREATE INDEX changes_by_name ON changes (name, id);
 ";
 
 /// What version 3 added: who may sign in (see `access`). `sessions` and `setup_codes` keep
-/// digests, never the secrets themselves.
+/// digests, never the secrets themselves. Version 4 added `made_by` to the setup codes (see
+/// `ACCESS_MADE_BY`).
 const ACCESS: &str = "
 CREATE TABLE passkeys (
     id TEXT PRIMARY KEY,
@@ -67,11 +68,12 @@ CREATE TABLE sessions (
 ) WITHOUT ROWID;
 CREATE TABLE setup_codes (
     code_hash TEXT PRIMARY KEY,
-    expires_ms INTEGER NOT NULL
+    expires_ms INTEGER NOT NULL,
+    made_by TEXT NOT NULL DEFAULT ''
 ) WITHOUT ROWID;
 ";
 
-/// What version 4 added: persons (a passkey belongs to one), sessions by password, the keys of
+/// What version 5 added: persons (a passkey belongs to one), sessions by password, the keys of
 /// AI assistants, switches and the secrets of integrations (encrypted, see `secrets`).
 const PEOPLE: &str = "
 CREATE TABLE persons (
@@ -102,7 +104,8 @@ CREATE TABLE setup_codes (
     code_hash TEXT PRIMARY KEY,
     expires_ms INTEGER NOT NULL,
     person_id TEXT,
-    name TEXT
+    name TEXT,
+    made_by TEXT NOT NULL
 ) WITHOUT ROWID;
 CREATE TABLE options (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
 CREATE TABLE secrets (name TEXT PRIMARY KEY, sealed BLOB NOT NULL) WITHOUT ROWID;
@@ -122,6 +125,8 @@ pub enum SecretChange {
     Set(Vec<u8>),
     Remove,
 }
+/// From layout 3: who made a setup link is kept with it, for the history of the passkey.
+const ACCESS_MADE_BY: &str = "ALTER TABLE setup_codes ADD COLUMN made_by TEXT NOT NULL DEFAULT '';";
 
 /// The name under which changes of who may sign in are kept in `changes`: no integration can
 /// have it, and the history of the settings never shows it.
@@ -371,8 +376,12 @@ fn upgrade(connection: &mut Connection, from: i64) -> rusqlite::Result<()> {
     }
     if from < 3 {
         transaction.execute_batch(ACCESS)?;
+    } else if from < 4 {
+        transaction.execute_batch(ACCESS_MADE_BY)?;
     }
-    transaction.execute_batch(PEOPLE)?;
+    if from < 5 {
+        transaction.execute_batch(PEOPLE)?;
+    }
     transaction.pragma_update(None, "user_version", VERSION)?;
     transaction.commit()
 }

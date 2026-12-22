@@ -229,11 +229,16 @@ fn an_agent_does_the_same_over_mcp() {
         [
             "list_integrations",
             "get_integration",
-            "set_integration",
-            "remove_integration",
-            "set_defaults",
-            "get_statistics",
-            "list_changes"
+            "create_integration",
+            "update_integration",
+            "delete_integration",
+            "rotate_integration_secret",
+            "get_defaults",
+            "update_defaults",
+            "get_stats",
+            "list_changes",
+            "get_ip_lists",
+            "refresh_ip_lists",
         ]
     );
     for tool in tools {
@@ -244,14 +249,14 @@ fn an_agent_does_the_same_over_mcp() {
     // one core: what MCP changes, the API and the form see
     let preview = call(
         &p,
-        "set_integration",
+        "create_integration",
         json!({"name": "shop", "settings": shop(&e), "dry_run": true}),
     )
     .unwrap();
     assert_eq!(preview["saved"], false);
     let created = call(
         &p,
-        "set_integration",
+        "create_integration",
         json!({"name": "shop", "settings": shop(&e)}),
     )
     .unwrap();
@@ -267,7 +272,7 @@ fn an_agent_does_the_same_over_mcp() {
 
     call(
         &p,
-        "set_defaults",
+        "update_defaults",
         json!({"settings": {"pow": {"bits": 11}}}),
     )
     .unwrap();
@@ -275,24 +280,24 @@ fn an_agent_does_the_same_over_mcp() {
     assert_eq!(all["integrations"].as_array().unwrap().len(), 3);
     assert_eq!(all["defaults"]["pow"]["bits"], 11);
 
-    let numbers = call(&p, "get_statistics", json!({"integration": "shop"})).unwrap();
+    let numbers = call(&p, "get_stats", json!({"integration": "shop"})).unwrap();
     assert_eq!(numbers["integrations"]["shop"]["totals"]["ok"], 1);
 
     let error = call(
         &p,
-        "set_integration",
+        "update_integration",
         json!({"name": "shop", "settings": {"pow": {"bits": 99}}}),
     )
     .unwrap_err();
     assert!(error.contains("pow.bits"), "{error}");
     // no name must not reach the defaults
     let nameless = json!({"name": "", "settings": {"pow": {"bits": 22}}});
-    let error = call(&p, "set_integration", nameless).unwrap_err();
+    let error = call(&p, "update_integration", nameless).unwrap_err();
     assert!(error.contains("name"), "{error}");
     let all = call(&p, "list_integrations", json!({})).unwrap();
     assert_eq!(all["defaults"]["pow"]["bits"], 11);
     assert!(call(&p, "get_integration", json!({})).is_err());
-    call(&p, "remove_integration", json!({"name": "shop"})).unwrap();
+    call(&p, "delete_integration", json!({"name": "shop"})).unwrap();
     assert!(call(&p, "get_integration", json!({"name": "shop"})).is_err());
 
     // protocol errors
@@ -422,8 +427,8 @@ fn the_preview_of_a_new_integration_shows_the_sitekey_that_is_saved() {
     // the same over MCP, for a second integration
     let arguments =
         |dry_run: bool| json!({"name": "blog", "settings": shop(&e), "dry_run": dry_run});
-    let preview = call(&p, "set_integration", arguments(true)).unwrap();
-    let saved = call(&p, "set_integration", arguments(false)).unwrap();
+    let preview = call(&p, "create_integration", arguments(true)).unwrap();
+    let saved = call(&p, "create_integration", arguments(false)).unwrap();
     assert_eq!(
         preview["integration"]["sitekey"],
         saved["integration"]["sitekey"]
@@ -619,7 +624,7 @@ fn every_change_is_kept_with_who_when_and_what() {
     );
     call(
         &p,
-        "set_integration",
+        "update_integration",
         json!({"name": "contact", "settings": {"rate": {"reject_at": null}}}),
     )
     .unwrap();
@@ -698,4 +703,35 @@ fn every_change_is_kept_with_who_when_and_what() {
     p.stop();
     let p = Program::start(&e, "");
     assert_eq!(changes(&p, ""), all);
+}
+
+#[test]
+fn the_defaults_can_be_read_by_api_and_mcp_and_say_whom_they_concern() {
+    let e = env();
+    let p = Program::start(&e, "");
+    let a = p.admin("GET", "/admin/v1/defaults", Value::Null);
+    assert_eq!(a.status, 200, "{}", a.text);
+    let read = a.json();
+    assert_eq!(read["defaults"]["pow"]["bits"], 10, "{read}");
+    // every integration with the value that applies to it and where it comes from
+    let names: Vec<&str> = read["integrations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["name"].as_str().unwrap())
+        .collect();
+    assert!(
+        names.contains(&"contact") && names.contains(&"partner"),
+        "{read}"
+    );
+    assert_eq!(call(&p, "get_defaults", json!({})).unwrap(), read);
+
+    // reading changes nothing
+    assert_eq!(
+        p.admin("GET", "/admin/v1/changes", Value::Null).json()["changes"]
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
 }

@@ -16,6 +16,7 @@ use std::collections::BTreeMap;
 use std::io;
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde_json::Value;
@@ -120,12 +121,12 @@ fn wrong_value_text(name: &str, error: &str) -> String {
     let (what, how) = if name.is_empty() {
         (
             "Die Standardwerte",
-            "PATCH /admin/v1/defaults oder MCP set_defaults",
+            "PATCH /admin/v1/defaults oder MCP update_defaults",
         )
     } else {
         (
             "Die Einbindung",
-            "PATCH /admin/v1/integrations/<Name> oder MCP set_integration",
+            "PATCH /admin/v1/integrations/<Name> oder MCP update_integration",
         )
     };
     format!(
@@ -240,8 +241,7 @@ fn import(path: &Path, loaded: &[IpList]) -> Result<Vec<(String, Value)>, String
             sealer: &unused,
             rows: &none,
         };
-        read_secret(name, i, &stored)
-            .map_err(|problem| format!("[integration.{name}]: {problem}"))
+        read_secret(name, i, &stored).map_err(|problem| format!("[integration.{name}]: {problem}"))
     })
     .map_err(|e| fail(&e))?;
 
@@ -275,10 +275,10 @@ pub struct Service {
     ceremonies: Mutex<auth::Ceremonies>,
     sealer: secrets::Sealer,
     attempts: Mutex<auth::Attempts>,
-    /// Where the IP lists come from, for a refresh on request.
-    sources: std::sync::OnceLock<Vec<ip_lists::Source>>,
     /// The address of the public service, for the instructions on the page.
     public_url: Option<String>,
+    /// Set by "update now"; the thread that keeps the IP lists fresh takes it.
+    refresh: AtomicBool,
 }
 
 impl Deref for Service {
@@ -328,8 +328,8 @@ impl Service {
             ceremonies: Mutex::default(),
             sealer,
             attempts: Mutex::default(),
-            sources: std::sync::OnceLock::new(),
             public_url: None,
+            refresh: AtomicBool::new(false),
         })
     }
 
@@ -345,14 +345,6 @@ impl Service {
 
     fn problems(&self) -> MutexGuard<'_, Problems> {
         self.problems.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    fn remember_sources(&self, sources: &[ip_lists::Source]) {
-        let _ = self.sources.set(sources.to_vec());
-    }
-
-    fn list_sources(&self) -> &[ip_lists::Source] {
-        self.sources.get().map_or(&[], Vec::as_slice)
     }
 
     /// Like [`Guard::health`], with `secret_missing` for an integration that cannot work.
@@ -378,6 +370,24 @@ impl Service {
             eprintln!("{e}");
         }
         self.db.prune(now_ms);
+    }
+
+    /// Asks for every loaded IP list to be fetched now instead of when it is due. The names of
+    /// the lists that will be fetched; an error if none is loaded.
+    pub fn request_refresh(&self) -> Result<Vec<&'static str>, manage::Failure> {
+        let names: Vec<&'static str> = self.loaded_lists().iter().map(|l| l.name()).collect();
+        if names.is_empty() {
+            return Err(manage::Failure::Invalid(
+                "no IP list is loaded: the operator has switched them all off".into(),
+            ));
+        }
+        self.refresh.store(true, Ordering::SeqCst);
+        Ok(names)
+    }
+
+    /// Whether somebody asked for an update since the last time; asking again starts afresh.
+    pub(crate) fn take_refresh_request(&self) -> bool {
+        self.refresh.swap(false, Ordering::SeqCst)
     }
 
     /// Takes over new content of a list after the checks and stores it on the volume.

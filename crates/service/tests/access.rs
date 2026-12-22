@@ -139,7 +139,13 @@ fn a_password_works_only_while_switched_on() {
     let a = login(&p, "alex", "correct horse battery staple");
     assert_eq!(a.status, 200, "{}", a.text);
     let with_password = cookie(&a);
-    let a = as_person(&p, &with_password, "GET", "/admin/v1/integrations", Value::Null);
+    let a = as_person(
+        &p,
+        &with_password,
+        "GET",
+        "/admin/v1/integrations",
+        Value::Null,
+    );
     assert_eq!(a.status, 200);
     // wrong name and wrong password read the same, and guessing is slowed down
     let wrong = login(&p, "Alex", "wrong password here");
@@ -156,7 +162,13 @@ fn a_password_works_only_while_switched_on() {
     let off = json!({"on": false});
     let a = as_person(&p, &alex, "PUT", "/admin/v1/settings/password-login", off);
     assert_eq!(a.status, 200, "{}", a.text);
-    let a = as_person(&p, &with_password, "GET", "/admin/v1/integrations", Value::Null);
+    let a = as_person(
+        &p,
+        &with_password,
+        "GET",
+        "/admin/v1/integrations",
+        Value::Null,
+    );
     assert_eq!(a.status, 401, "{}", a.text);
     let a = as_person(&p, &alex, "GET", "/admin/v1/integrations", Value::Null);
     assert_eq!(a.status, 200);

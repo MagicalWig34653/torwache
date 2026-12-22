@@ -3,5 +3,5 @@
 set -eu
 mkdir "$1"
 mkdir "$1/docs"
-cp deploy/.gitignore deploy/stack.yml deploy/torwache.toml deploy/set-host.sh deploy/branch/README.md "$1/"
+cp -p deploy/.gitignore deploy/stack.yml deploy/torwache.toml deploy/*.sh deploy/branch/README.md "$1/"
 cp docs/deployment.md "$1/docs/"

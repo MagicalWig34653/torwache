@@ -8,7 +8,7 @@ use common::*;
 use serde_json::{Value, json};
 
 fn create(p: &Program, name: &str, extra: Value) -> Value {
-    let mut body = json!({"hosts": ["shop.example.org"]});
+    let mut body = json!({"hosts": ["shop.example.org"], "min_age": {"seconds": 0.5}});
     for (k, v) in extra.as_object().unwrap() {
         body[k] = v.clone();
     }
@@ -84,11 +84,7 @@ fn a_new_integration_gets_a_secret_that_is_shown_once_and_can_be_renewed() {
     assert_eq!(a.json()["success"], true, "{}", a.text);
 
     // an integration that takes its secret from a file switches to a stored one
-    let a = p.admin(
-        "POST",
-        "/admin/v1/integrations/contact/secret",
-        Value::Null,
-    );
+    let a = p.admin("POST", "/admin/v1/integrations/contact/secret", Value::Null);
     assert_eq!(a.status, 200, "{}", a.text);
     assert_eq!(a.json()["integration"]["secret_source"], "stored");
     let a = p.admin("POST", "/admin/v1/integrations/nope/secret", Value::Null);
@@ -109,8 +105,11 @@ fn defaults_show_every_value_and_ip_lists_their_state() {
     let a = p.admin("GET", "/admin/v1/defaults", Value::Null);
     assert_eq!(a.status, 200, "{}", a.text);
     let v = a.json();
-    assert_eq!(v["own"]["pow"]["bits"], 10);
-    assert_eq!(v["values"]["pow"]["bits"], json!({"value": 10, "from": "defaults"}));
+    assert_eq!(v["defaults"]["pow"]["bits"], 10);
+    assert_eq!(
+        v["values"]["pow"]["bits"],
+        json!({"value": 10, "from": "defaults"})
+    );
     assert_eq!(
         v["values"]["min_age"]["mode"],
         json!({"value": "on", "from": "built_in"})
@@ -118,16 +117,21 @@ fn defaults_show_every_value_and_ip_lists_their_state() {
 
     let a = p.admin("GET", "/admin/v1/ip-lists", Value::Null);
     assert_eq!(a.status, 200, "{}", a.text);
-    assert_eq!(a.json()["lists"], json!([]));
+    assert_eq!(a.json()["ip_lists"], json!([]));
+    // nothing is loaded here, so there is nothing to fetch
     let a = p.admin("POST", "/admin/v1/ip-lists/refresh", Value::Null);
-    assert_eq!(a.status, 200, "{}", a.text);
+    assert_eq!(a.status, 400, "{}", a.text);
 }
 
 #[test]
 fn the_tools_have_the_names_of_the_concept() {
     let e = Env::new(CONFIG);
     let p = Program::start(&e, "");
-    let listed = mcp(&p, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})).json();
+    let listed = mcp(
+        &p,
+        json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}),
+    )
+    .json();
     let names: Vec<&str> = listed["result"]["tools"]
         .as_array()
         .unwrap()
@@ -152,12 +156,24 @@ fn the_tools_have_the_names_of_the_concept() {
         ]
     );
     let settings = json!({"hosts": ["shop.example.org"]});
-    let made = call(&p, "create_integration", json!({"name": "shop", "settings": settings}));
+    let made = call(
+        &p,
+        "create_integration",
+        json!({"name": "shop", "settings": settings}),
+    );
     let made = made.unwrap();
     assert!(made["secret"].is_string(), "{made}");
-    let again = call(&p, "create_integration", json!({"name": "shop", "settings": settings}));
+    let again = call(
+        &p,
+        "create_integration",
+        json!({"name": "shop", "settings": settings}),
+    );
     assert!(again.is_err());
-    let unknown = call(&p, "update_integration", json!({"name": "nope", "settings": {}}));
+    let unknown = call(
+        &p,
+        "update_integration",
+        json!({"name": "nope", "settings": {}}),
+    );
     assert!(unknown.is_err());
     let renewed = call(&p, "rotate_integration_secret", json!({"name": "shop"})).unwrap();
     assert_ne!(renewed["secret"], made["secret"]);
@@ -168,14 +184,16 @@ fn the_tools_have_the_names_of_the_concept() {
 fn the_page_is_served_and_the_api_is_not_hidden_by_it() {
     let e = Env::new(CONFIG);
     let p = Program::start(&e, "");
-    let get = |path: &str| {
-        send(p.management.unwrap(), "GET", path, &[], "")
-    };
+    let get = |path: &str| send(p.management.unwrap(), "GET", path, &[], "");
     for path in ["/", "/integrations/shop", "/setup?code=x"] {
         let a = get(path);
         assert_eq!(a.status, 200, "{path}: {}", a.text);
         assert!(a.header("content-type").unwrap().starts_with("text/html"));
-        assert!(a.header("content-security-policy").is_some(), "{}", a.headers);
+        assert!(
+            a.header("content-security-policy").is_some(),
+            "{}",
+            a.headers
+        );
     }
     let a = get("/admin/v1/nothing");
     assert_eq!(a.status, 404, "{}", a.text);
