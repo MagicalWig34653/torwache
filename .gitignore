@@ -2,3 +2,5 @@
 /browser/node_modules
 /browser/test-results
 /browser/local-results
+/frontend/node_modules
+/frontend/dist

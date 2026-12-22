@@ -1,0 +1,215 @@
+<script lang="ts">
+  import { api, ApiError } from '$lib/api';
+  import { hostOf, number } from '$lib/format';
+  import { Load } from '$lib/load.svelte';
+  import { go, link } from '$lib/router.svelte';
+  import { session } from '$lib/session.svelte';
+  import { differences, Draft, effect } from '$lib/draft.svelte';
+  import { sentence, stateNames } from '$lib/settings';
+  import { bars, raisedOf, ranges, statsPath, totals } from '$lib/stats';
+  import { Button } from '$lib/components/ui/button';
+  import { Input } from '$lib/components/ui/input';
+  import { Label } from '$lib/components/ui/label';
+  import Badge from '$lib/components/Badge.svelte';
+  import Card from '$lib/components/Card.svelte';
+  import Changes from '$lib/components/Changes.svelte';
+  import Chart from '$lib/components/Chart.svelte';
+  import Checks from '$lib/components/Checks.svelte';
+  import Confirm from '$lib/components/Confirm.svelte';
+  import Dialog from '$lib/components/Dialog.svelte';
+  import Install from '$lib/components/Install.svelte';
+  import LoadError from '$lib/components/LoadError.svelte';
+  import SaveBar from '$lib/components/SaveBar.svelte';
+  import Secret from '$lib/components/Secret.svelte';
+  import Skeleton from '$lib/components/Skeleton.svelte';
+  import Switch from '$lib/components/Switch.svelte';
+
+  let { name }: { name: string } = $props();
+  const week = ranges[1];
+  const path = () => `/admin/v1/integrations/${encodeURIComponent(name)}`;
+  let missing = $state(false);
+  const load = new Load(async () => {
+    try {
+      const way = await api('GET', path());
+      const [stats, history] = await Promise.all([
+        api('GET', statsPath(week, name)),
+        api('GET', `/admin/v1/changes?integration=${encodeURIComponent(name)}&limit=50`),
+      ]);
+      return { way, stats: stats.integrations[name], history: history.changes as any[] };
+    } catch (e) {
+      missing = e instanceof ApiError && e.status === 404;
+      throw e;
+    }
+  });
+  load.reload();
+
+  const draft = new Draft(path);
+  const way = $derived(load.data?.way);
+  const shown = $derived(draft.preview?.integration ?? way);
+  const sum = $derived(load.data?.stats ? totals([load.data.stats]) : {});
+  const lines = $derived.by(() => {
+    if (!way || !shown) return [];
+    const out = differences(way.values, shown.values);
+    if (way.title !== shown.title) out.unshift(`Name „${shown.title}“`);
+    return out;
+  });
+  const note = $derived(way && shown ? `${effect(way.values, shown.values, sum)}Gilt nur für neue Besucher.` : '');
+  const history = $derived((load.data?.history ?? []).map((c) => ({ ...c, text: sentence(c) })));
+
+  let newHost = $state('');
+  let dialog = $state<'install' | 'rotate' | 'delete' | 'host' | null>(null);
+  let secret = $state('');
+
+  function addHost(e: SubmitEvent) {
+    e.preventDefault();
+    const host = hostOf(newHost);
+    const hosts = shown.values.hosts.value;
+    if (host && !hosts.includes(host)) draft.edit({ hosts: [...hosts, host] });
+    newHost = '';
+    dialog = null;
+  }
+
+  async function rotate() {
+    const answer = await api('POST', `${path()}/secret`);
+    secret = answer.secret;
+    await load.reload();
+  }
+
+  async function remove() {
+    await api('DELETE', path());
+    go('/');
+  }
+</script>
+
+<p class="text-sm text-muted-foreground"><a href="/" use:link class="underline">Übersicht</a> › {way?.title ?? name}</p>
+
+{#if missing}
+  <h1 class="my-2 text-2xl font-bold">Diesen Eingangsweg gibt es nicht</h1>
+  <p class="text-muted-foreground">Vielleicht wurde er gelöscht. <a href="/" use:link class="text-link underline">Zur Übersicht</a></p>
+{:else if load.error}
+  <div class="mt-3"><LoadError message={load.error} retry={() => load.reload()} /></div>
+{:else if !load.data}
+  <div class="mt-3"><Skeleton /></div>
+{:else}
+  <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
+    <div class="min-w-0">
+      <h1 class="text-2xl font-bold break-words">{shown.title}</h1>
+      <p class="break-all text-muted-foreground">{shown.values.hosts.value.join(', ')}</p>
+    </div>
+    <div class="flex items-center gap-3">
+      <Badge state={way.state} />
+      <span aria-hidden="true">Aktiv</span>
+      <Switch label="Schutz aktiv" checked={shown.values.active.value === 'on'} change={(on) => draft.edit({ active: on ? 'on' : 'off' })} />
+    </div>
+  </div>
+
+  {#if way.state !== 'ok'}
+    <p class="mb-4 rounded-xl border border-warning bg-warning-bg p-4 text-warning">
+      <strong>{stateNames[way.state]?.[0]}.</strong>
+      {#if way.state === 'off'}Jede Einsendung wird ungeprüft durchgelassen. Oben bei „Aktiv“ wieder einschalten.
+      {:else if way.state === 'secret_missing'}Torwache kann den geheimen Schlüssel nicht lesen. Erneuere ihn unten und trage den neuen im Formular-System ein.
+      {:else if way.values.min_age.mode.value === 'off'}Die Mindestzeit ist hier ausgeschaltet; auch sehr schnelle Einsendungen kommen durch. Unten bei „Mindestzeit“ wieder einschalten.
+      {:else if way.values.rate.mode.value === 'off'}Die Versuche je Adresse sind hier nicht begrenzt. Unten bei „Versuche je Adresse“ wieder einschalten.
+      {:else}Ein gespeicherter Wert passt nicht mehr. Prüfe die Websites und die Einstellungen.{/if}
+    </p>
+  {/if}
+
+  <div class="grid gap-4">
+    <div class="grid gap-4 lg:grid-cols-[3fr_2fr]">
+      <Card title="Letzte 7 Tage">
+        <dl class="mb-4 flex gap-8">
+          {#each [['bestanden', sum.passed ?? 0], ['abgewiesen', sum.rejected ?? 0], ['erschwert', raisedOf(sum)]] as [label, value]}
+            <div class="flex flex-col-reverse"><dt class="text-sm text-muted-foreground">{label}</dt><dd class="text-2xl font-bold">{number(value as number)}</dd></div>
+          {/each}
+        </dl>
+        <Chart bars={bars(week, load.data.stats ? [load.data.stats] : [])} />
+      </Card>
+      <Card title="Allgemein">
+        <div class="mb-4 grid gap-1">
+          <Label for="title">Name</Label>
+          <Input id="title" maxlength={80} value={shown.title} onchange={(e: Event) => draft.edit({ title: (e.currentTarget as HTMLInputElement).value.trim() || null })} />
+        </div>
+        <p class="mb-1 text-sm font-medium">Websites, auf denen das Formular steht</p>
+        <ul class="mb-4 flex flex-wrap items-center gap-2">
+          {#each shown.values.hosts.value as host (host)}
+            <li class="flex items-center gap-1 rounded-full border border-border py-1 pr-1 pl-3 text-sm break-all">
+              {host}
+              {#if shown.values.hosts.value.length > 1}
+                <button type="button" class="size-7 rounded-full" aria-label="{host} entfernen" onclick={() => draft.edit({ hosts: shown.values.hosts.value.filter((h: string) => h !== host) })}>×</button>
+              {:else}<span class="w-2"></span>{/if}
+            </li>
+          {/each}
+          <li><button type="button" class="min-h-9 text-link underline" onclick={() => (dialog = 'host')}>Website hinzufügen</button></li>
+        </ul>
+        <p class="mb-1 text-sm font-medium">Kennung für die Website</p>
+        <p class="break-all"><code>{way.sitekey}</code> <button type="button" class="min-h-9 text-link underline" onclick={() => (dialog = 'install')}>Einbau-Anleitung</button></p>
+        <p class="text-sm text-muted-foreground">Steht öffentlich im Formular und sagt Torwache, welcher Eingangsweg gemeint ist.</p>
+      </Card>
+    </div>
+
+    <Card title="Einstellungen">
+      <p class="mb-1 text-sm text-muted-foreground">Ohne eigenen Wert gilt der Standardwert.</p>
+      <Checks shown={shown.values} draft={draft.patch} edit={(p) => draft.edit(p)} origin="way" />
+    </Card>
+
+    <Card title="Änderungen">
+      <Changes changes={history} empty="Noch keine Änderungen." />
+    </Card>
+
+    <Card tone="danger">
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p class="font-semibold">Geheimen Schlüssel erneuern</p>
+          <p class="text-sm text-muted-foreground">Der alte gilt danach nicht mehr; das Formular-System braucht den neuen.</p>
+        </div>
+        <Button variant="outline" onclick={() => (dialog = 'rotate')}>Erneuern …</Button>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p class="font-semibold">Eingangsweg löschen</p>
+          <p class="text-sm text-muted-foreground">Das Formular ist danach nicht mehr geschützt. Die Statistik bleibt 13 Monate.</p>
+        </div>
+        <Button variant="destructive" onclick={() => (dialog = 'delete')}>Löschen …</Button>
+      </div>
+    </Card>
+  </div>
+
+  <SaveBar {draft} {lines} {note} save={() => draft.save(() => load.reload())} />
+{/if}
+
+{#if dialog === 'host'}
+  <Dialog title="Website hinzufügen" close={() => (dialog = null)}>
+    <form class="grid gap-3" onsubmit={addHost}>
+      <div class="grid gap-1"><Label for="host">Website, auf der das Formular steht</Label><Input id="host" required placeholder="shop.example.org" bind:value={newHost} /></div>
+      <div class="flex justify-end gap-2">
+        <Button variant="outline" onclick={() => (dialog = null)}>Abbrechen</Button>
+        <Button type="submit">Übernehmen</Button>
+      </div>
+    </form>
+  </Dialog>
+{:else if dialog === 'install'}
+  <Dialog title="Einbau-Anleitung" close={() => (dialog = null)}>
+    <Install sitekey={way.sitekey} publicUrl={session.me?.public_url ?? null} />
+    <div class="flex justify-end"><Button onclick={() => (dialog = null)}>Schließen</Button></div>
+  </Dialog>
+{:else if dialog === 'rotate'}
+  <Confirm
+    title="Geheimen Schlüssel erneuern?"
+    text="Der alte Schlüssel gilt sofort nicht mehr. Bis der neue im Formular-System steht, werden alle Einsendungen dort abgelehnt."
+    action="Schlüssel erneuern"
+    run={rotate}
+    close={() => (dialog = null)}
+  />
+{:else if dialog === 'delete'}
+  <Confirm
+    title="„{way.title}“ löschen?"
+    text="Das Formular ist danach nicht mehr geschützt, und Einsendungen lassen sich nicht mehr prüfen. Die Statistik bleibt 13 Monate. Zurückholen lässt sich der Eingangsweg nicht."
+    action="Eingangsweg löschen"
+    run={remove}
+    close={() => (dialog = null)}
+  />
+{/if}
+
+{#if secret}
+  <Secret title="Neuer Schlüssel: jetzt sichern" {secret} sitekey={way.sitekey} publicUrl={session.me?.public_url ?? null} close={() => (secret = '')} />
+{/if}
