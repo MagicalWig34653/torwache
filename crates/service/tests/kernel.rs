@@ -73,28 +73,31 @@ fn sitekey_origin_and_action_are_checked() {
 }
 
 #[test]
-fn rate_raises_from_40_and_rejects_from_128_per_integration_and_ip() {
+fn rate_raises_from_40_and_slows_from_128_but_never_rejects() {
     let e = Env::new(CONFIG);
     let s = e.service();
-    for n in 1..128 {
+    for n in 1..=2000 {
         let bits = contact(&s, "198.51.100.7", false, T + n).unwrap().bits;
-        assert_eq!(bits, if n < 40 { 10 } else { 12 }, "challenge {n}");
+        let expected = match n {
+            ..40 => 10,
+            40..128 => 12,
+            _ => 14,
+        };
+        assert_eq!(bits, expected, "challenge {n}");
     }
-    assert_eq!(
-        contact(&s, "198.51.100.7", false, T + 100_001),
-        Err(Rejection::Rate { retry_after_s: 200 })
-    );
+    assert_eq!(counted(&s, "contact", "rate_raised"), 88);
+    assert_eq!(counted(&s, "contact", "rate_slowed"), 1873);
     // another IP and another integration count on their own
     assert_eq!(
-        contact(&s, "198.51.100.8", false, T + 200).unwrap().bits,
+        contact(&s, "198.51.100.8", false, T + 3000).unwrap().bits,
         10
     );
     for _ in 1..120 {
-        assert_eq!(partner(&s, "198.51.100.7", T + 200).unwrap().bits, 10);
+        assert_eq!(partner(&s, "198.51.100.7", T + 3000).unwrap().bits, 10);
     }
-    assert_eq!(partner(&s, "198.51.100.7", T + 200).unwrap().bits, 12);
+    assert_eq!(partner(&s, "198.51.100.7", T + 3000).unwrap().bits, 12);
     assert_eq!(counted(&s, "partner", "rate_raised"), 1);
-    // a new window, rejected requests did not extend it
+    // a new window starts plain again
     assert_eq!(
         contact(&s, "198.51.100.7", false, T + 300_001)
             .unwrap()
@@ -107,7 +110,7 @@ fn rate_raises_from_40_and_rejects_from_128_per_integration_and_ip() {
 fn rate_counts_ipv6_per_64_network_and_ipv4_in_ipv6_like_ipv4() {
     let e = Env::new(&CONFIG.replace(
         "pow = { bits = 10 }",
-        "pow = { bits = 10 }\nrate = { raise_at = 2, reject_at = 3 }",
+        "pow = { bits = 10 }\nrate = { raise_at = 2, slow_at = 3 }",
     ));
     let s = e.service();
     let bits = |from: &str| contact(&s, from, false, T).map(|c| c.bits);
@@ -124,10 +127,10 @@ fn the_exemption_list_exempts_from_rate_and_signals() {
     let config = CONFIG
         .replace(
             "pow = { bits = 10 }",
-            "pow = { bits = 10 }\nrate = { raise_at = 1, reject_at = 2 }\n\
+            "pow = { bits = 10 }\nrate = { raise_at = 1, slow_at = 2 }\n\
              automation = { mode = \"raise\" }",
         )
-        .replace("rate = { raise_at = 120, reject_at = 400 }\n", "");
+        .replace("rate = { raise_at = 120, slow_at = 400 }\n", "");
     let e = Env::new(&config);
     let s = e.service();
     for _ in 0..5 {
@@ -210,7 +213,7 @@ fn a_wrong_change_keeps_the_last_good_settings() {
         (json!({"pow": {"bits": 99}}), "pow.bits"),
         (json!({"powr": {"bits": 11}}), "powr"),
         (json!({"sitekey": "sk_x"}), "sitekey"),
-        (json!({"rate": {"reject_at": 1}}), "reject_at"),
+        (json!({"rate": {"slow_at": 1}}), "slow_at"),
     ] {
         let error = s.set_defaults(&patch, false, &tester()).unwrap_err();
         assert!(error.message().contains(clue), "{error:?}");

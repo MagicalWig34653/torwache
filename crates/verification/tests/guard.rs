@@ -424,30 +424,31 @@ fn the_browser_answers_come_from_the_core() {
             .is_ok()
     );
 
-    let reason = |a: verification::BrowserAnswer| (a.status, a.body, a.retry_after_s);
+    let reason = |a: verification::BrowserAnswer| (a.status, a.body);
     let code = |c: &str| format!(r#"{{"reason":"{c}"}}"#);
-    assert_eq!(
-        reason(ask("no json", origin)),
-        (400, code("bad_request"), None)
-    );
+    assert_eq!(reason(ask("no json", origin)), (400, code("bad_request")));
     assert_eq!(
         reason(ask(r#"{"sitekey": "sk_nobody", "action": "a"}"#, origin)),
-        (400, code("bad_sitekey"), None)
+        (400, code("bad_sitekey"))
     );
     assert_eq!(
         reason(ask(
             r#"{"sitekey": "sk_signup", "action": "a"}"#,
             Some("https://evil.example")
         )),
-        (403, code("bad_origin"), None)
+        (403, code("bad_origin"))
     );
     assert_eq!(
         reason(guard.browser_solve(b"{}", ip("198.51.100.7"), T)),
-        (400, code("bad_request"), None)
+        (400, code("bad_request"))
     );
     ask(r#"{"sitekey": "sk_signup", "action": "a"}"#, origin);
     ask(r#"{"sitekey": "sk_signup", "action": "a"}"#, origin);
-    let limited = ask(r#"{"sitekey": "sk_signup", "action": "a"}"#, origin);
-    assert_eq!((limited.status, limited.body), (429, code("rate_limited")));
-    assert!(limited.retry_after_s.is_some());
+    // far beyond every threshold of the rate: a harder challenge, never a refusal
+    for _ in 0..1000 {
+        assert_eq!(
+            ask(r#"{"sitekey": "sk_signup", "action": "a"}"#, origin).status,
+            200
+        );
+    }
 }

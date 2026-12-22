@@ -258,9 +258,19 @@ fn profile(strict: bool) -> Vec<Value> {
         add(name, row, 0, Some(reason), plain);
     }
 
-    let raised = [base, base + 2];
+    let slowed = [base, base + 4];
     let row = signups(&p, &same("198.18.1.6", 200), quick);
-    add("one_address", row, 127, Some("rate_limited"), raised);
+    // the bulk sender gets everything through, but has to work for it
+    let signups_on_one_address = row
+        .bits
+        .iter()
+        .map(|bits| 1u64 << (bits - base))
+        .sum::<u64>();
+    assert!(
+        signups_on_one_address >= 6 * 200,
+        "{signups_on_one_address}"
+    );
+    add("one_address", row, 200, None, slowed);
 
     let row = signups(&p, &each("198.18.2", 200), quick);
     add("many_addresses", row, 200, None, plain);
@@ -284,15 +294,24 @@ fn profile(strict: bool) -> Vec<Value> {
     let mut bulk = Row::default();
     for ip in same("198.18.1.8", 200) {
         // only the challenge counts for the rate, no need to solve it
-        let status = p.challenge(Some(&ip)).status;
+        let reply = p.challenge(Some(&ip));
         bulk.attempts += 1;
-        bulk.accepted += u32::from(status == 200);
+        bulk.accepted += u32::from(reply.status == 200);
+        if reply.status == 200 {
+            bulk.bits.push(reply.json()["bits"].as_u64().unwrap());
+        }
     }
-    assert_eq!(bulk.accepted, 127);
+    assert_eq!(bulk.accepted, 200);
+    // from the threshold on every further request of the address costs 16 times the work
+    assert!(
+        bulk.bits[127..].iter().all(|&bits| bits == base + 4),
+        "{:?}",
+        bulk.bits
+    );
     let row = signups(&p, &each("198.18.3", 30), paused);
     add("visitors_own_line", row, 30, None, plain);
     let row = signups(&p, &same("198.18.1.8", 10), paused);
-    add("visitors_shared_line", row, 0, Some("rate_limited"), plain);
+    add("visitors_shared_line", row, 10, None, [base + 4; 2]);
     rows
 }
 

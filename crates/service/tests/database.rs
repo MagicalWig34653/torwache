@@ -250,3 +250,30 @@ fn a_database_of_layout_3_learns_who_made_a_setup_link() {
         .unwrap();
     assert!(db.setup_code_valid("digest", T + 1).unwrap());
 }
+
+#[test]
+fn a_database_of_layout_4_keeps_the_rate_threshold_under_its_new_name() {
+    let e = Env::new(CONFIG);
+    drop(open(&e, 10, T));
+    {
+        // what version 4 looked like: the threshold was called `reject_at`
+        let old = rusqlite::Connection::open(e.path("torwache.db")).unwrap();
+        old.execute_batch(
+            "INSERT INTO sections VALUES
+                 ('shop', '{\"rate\": {\"raise_at\": 5, \"reject_at\": 9}}');
+             INSERT INTO sections VALUES ('blog', '{\"hosts\": [\"blog.example.org\"]}');
+             PRAGMA user_version = 4;",
+        )
+        .unwrap();
+    }
+    let db = open(&e, 10, T);
+    let sections = db.sections().unwrap();
+    assert_eq!(
+        sections["shop"],
+        serde_json::json!({"rate": {"raise_at": 5, "slow_at": 9}})
+    );
+    assert_eq!(
+        sections["blog"],
+        serde_json::json!({"hosts": ["blog.example.org"]})
+    );
+}
