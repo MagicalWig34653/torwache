@@ -3,6 +3,7 @@
 Für Betreiber: neue Einträge oben, eine Zeile je Änderung. `./update.sh` zeigt vor der Rückfrage die Zeilen,
 die das laufende Image noch nicht kennt.
 
+- 22.12.2026: Ein CNAME auf den Servernamen besteht die Domain-Prüfung auch, wenn dieser wechselnde Adressen liefert (Round Robin, DynDNS).
 - 22.12.2026: „Sicherheitsprüfung abgeschlossen“ lässt sich in den Einstellungen abschalten (`done_message = "off"`, für alle oder je Einbindung). Vor einem Rückweg auf ein älteres Image den Wert zurücknehmen (`{"done_message": null}`), sonst startet dieses nicht.
 - 22.12.2026: Hat der Servername keinen A- oder AAAA-Eintrag, sagt die Domain-Prüfung genau das, statt `TORWACHE_PUBLIC_HOST` zu verlangen.
 - 22.12.2026: Der Hinweis zu einem früher gespeicherten falschen Host oder Sitekey (Feld `problem`) ist ganz deutsch und nennt die Einbindung.
