@@ -72,7 +72,7 @@
   async function rotate() {
     const answer = await api('POST', `${path()}/secret`);
     secret = answer.secret;
-    await load.reload();
+    load.reload(); // not awaited: the question must be gone when the new key shows
   }
 
   async function remove() {
