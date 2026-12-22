@@ -5,6 +5,7 @@ die das laufende Image noch nicht kennt.
 
 - 22.12.2026: „Was ist neu“ bleibt auf Systemen mit BusyBox nicht mehr leer; keine englischen Compose-Hinweise mehr, wenn das Ersetzen scheitert.
 - 22.12.2026: Im Swarm hängen `restore.sh` und `update.sh` nach einem gescheiterten Rückweg nicht mehr.
+- 22.12.2026: Eine Domain nur mit AAAA-Eintrag wird nicht mehr aktiv, wenn sich die IPv4-Adresse des Servers gerade nicht nachschlagen lässt.
 - 22.12.2026: Scheitert beim Prüfen einer Domain nur eine einzelne DNS-Abfrage zum Servernamen, bleibt die aktive Domain aktiv.
 - 22.12.2026: Scheitert der Rückweg an einer neueren Datenbank, nennt `update.sh` die Sicherung von vor dem Update.
 - 22.12.2026: Viele Anfragen von einer Adresse sperren niemanden mehr aus, die Prüfung wird nur schwerer. Die Einstellung `reject_at` heißt jetzt `slow_at`.

@@ -276,6 +276,10 @@ pub fn check(resolver: &dyn Resolver, domain: &str, target: &Target) -> Report {
             ));
         }
     }
+    if report.a.is_empty() && want4.is_empty() {
+        // whether an A record is missing is what the failed lookup would have told
+        undecided = undecided.or(failed4);
+    }
     if report.a.is_empty() && !want4.is_empty() {
         report.problems.push(format!(
             "Es fehlt ein A-Eintrag (IPv4). Lege einen A-Eintrag auf {} an{instead}.",
