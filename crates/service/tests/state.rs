@@ -245,8 +245,26 @@ fn a_wrong_stored_host_or_sitekey_reads_restricted_in_healthz_the_overview_and_m
     for part in ["https://www.example.org", "a b", "ändern"] {
         assert!(problem.contains(part), "{part}: {problem}");
     }
+    // German all the way, and the way to fix it names this integration
+    for part in [
+        "Die Einbindung „contact“ enthält",
+        "ist kein Hostname",
+        "darf nur Buchstaben",
+        "PATCH /admin/v1/integrations/contact ",
+    ] {
+        assert!(problem.contains(part), "{part}: {problem}");
+    }
+    for english in ["is not a host name", "may only have", "<Name>"] {
+        assert!(!problem.contains(english), "{english}: {problem}");
+    }
     let problem = find("inheriting")["problem"].as_str().unwrap().to_string();
-    assert!(problem.contains("*.example.org"), "{problem}");
+    for part in [
+        "*.example.org",
+        "Die Standardwerte enthalten",
+        "PATCH /admin/v1/defaults ",
+    ] {
+        assert!(problem.contains(part), "{part}: {problem}");
+    }
     assert_eq!(find("partner").get("problem"), None);
 
     // the repair clears it again
