@@ -26,6 +26,8 @@ function words(status: number, detail: string): string {
 }
 
 function translate(detail: string): string {
+  // the domain check writes its messages for people already
+  if (/^(Die|Der|Das|Diese|Bitte|Keine) /.test(detail)) return detail;
   const known: [RegExp, string][] = [
     [/link is not valid|code is not valid|not valid \(any more\)/i, 'Dieser Link gilt nicht mehr. Bitte lass dir einen neuen geben.'],
     [/person named/i, 'Eine Person mit diesem Namen gibt es schon.'],

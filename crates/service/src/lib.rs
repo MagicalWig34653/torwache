@@ -4,6 +4,8 @@
 pub mod admin;
 pub mod auth;
 pub mod db;
+pub mod dns;
+pub mod domains;
 pub mod http;
 pub mod ip_lists;
 pub mod manage;
@@ -264,9 +266,18 @@ fn import(path: &Path, loaded: &[IpList]) -> Result<Vec<(String, Value)>, String
         .collect()
 }
 
+/// How domains are checked: the name server and what the DNS has to lead to.
+pub(crate) struct Dns {
+    resolver: Box<dyn dns::Resolver>,
+    target: domains::Target,
+}
+
 pub struct Service {
     guard: Guard,
     db: Db,
+    dns: Option<Dns>,
+    /// Host names of the active domains; `None` while no domain is entered (everything is served).
+    served: std::sync::RwLock<Option<std::collections::BTreeSet<String>>>,
     /// Held while settings change, so that changes happen one after the other.
     problems: Mutex<Problems>,
     lists_dir: PathBuf,
@@ -319,9 +330,11 @@ impl Service {
         for &list in loaded {
             ip_lists::restore(&guard, &paths.lists, list);
         }
-        Ok(Self {
+        let service = Self {
             guard,
             db,
+            dns: None,
+            served: std::sync::RwLock::new(None),
             problems: Mutex::new(problems),
             lists_dir: paths.lists,
             origin: None,
@@ -330,7 +343,15 @@ impl Service {
             attempts: Mutex::default(),
             public_url: None,
             refresh: AtomicBool::new(false),
-        })
+        };
+        service.load_domains()?;
+        Ok(service)
+    }
+
+    /// Switches the domain check on: with this resolver and these server addresses.
+    pub fn with_dns(mut self, resolver: Box<dyn dns::Resolver>, target: domains::Target) -> Self {
+        self.dns = Some(Dns { resolver, target });
+        self
     }
 
     /// The address visitors reach the service at (`TORWACHE_PUBLIC_URL`).

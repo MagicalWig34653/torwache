@@ -28,6 +28,9 @@ Einbindungen, Vorgaben und Zahlen liegen in einer eigenen Datenbank (SQLite, ein
 | `TORWACHE_ADMIN_TOKEN_FILE` | `/run/secrets/admin_token` | Token der Verwaltung, mindestens 32 Zeichen; ohne Datei ist sie aus |
 | `TORWACHE_ADMIN_ORIGIN` | leer | Adresse der Verwaltungsseite, z. B. `https://torwache.example.org`; schaltet die Anmeldung per Passkey ein (`http` nur für `localhost`) |
 | `TORWACHE_PROXIES` | leer | Netze, deren `X-Forwarded-For` gilt, mit Komma getrennt |
+| `TORWACHE_PUBLIC_HOST` | leer | Servername, auf den der CNAME einer externen Domain zeigt |
+| `TORWACHE_PUBLIC_IPS` | leer | öffentliche IPv4/IPv6-Adressen des Servers für A/AAAA, mit Komma getrennt |
+| `TORWACHE_DNS_SERVER` | System | Name-Server der DNS-Prüfung (`Adresse` oder `Adresse:Port`) |
 | `TORWACHE_LIST_DIR` | `/var/lib/torwache/lists` | geladene IP-Listen, auf ein Volume |
 | `TORWACHE_LIST_TOR` | Tor Project | Adressen der Liste, mit Komma getrennt, oder `off` |
 | `TORWACHE_LIST_SPAMHAUS_DROP` | Spamhaus DROP und DROPv6 | ebenso |
@@ -63,6 +66,12 @@ summiert und wie lange behalten wird, entscheidet der Kern. `statistics` liefert
 ausgeschaltete Wege eingeschlossen), `rejected` (abgewiesen, auch ohne Token), `totals` und `series`.
 
 ## Verwaltung
+
+**Externe Domains:** `PUT /admin/v1/domains/<domain>` (MCP `add_domain`) nennt die nötigen DNS-Einträge,
+`POST /admin/v1/domains/<domain>/check` (`check_domain`) prüft CNAME-Kette, A und AAAA und sagt in Klartext, ob die
+Domain aktiv ist; `GET /admin/v1/domains` (`list_domains`), `DELETE` (`remove_domain`) und
+`GET /admin/v1/integrations/<name>/embed?domain=…` (`get_embed_code`). Schritte für DNS, Zoraxy und TLS:
+[docs/deployment.md](docs/deployment.md#eigene-domain-extern-erreichbar).
 
 Auf `TORWACHE_ADMIN_ADDRESS`, jede Anfrage mit `Authorization: Bearer <Admin-Token>` oder (nur API, nicht MCP) mit der
 Sitzung einer Passkey-Anmeldung, siehe unten. Einbindungen, Vorgaben, Statistik und Verlauf gibt es in API und MCP

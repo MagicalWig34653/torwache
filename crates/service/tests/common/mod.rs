@@ -3,6 +3,7 @@
 #![allow(dead_code)] // every test file uses only a part
 
 pub mod authenticator;
+pub mod dns;
 pub mod management;
 pub mod program;
 

@@ -12,6 +12,7 @@
   import Defaults from './views/Defaults.svelte';
   import IpLists from './views/IpLists.svelte';
   import Access from './views/Access.svelte';
+  import Domains from './views/Domains.svelte';
 
   const check = new Load(async () => {
     try {
@@ -29,6 +30,7 @@
     { href: '/', label: 'Übersicht', icon: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z' },
     { href: '/defaults', label: 'Standardwerte', icon: 'M4 7h16M4 12h16M4 17h16' },
     { href: '/ip-lists', label: 'IP-Listen', icon: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z' },
+    { href: '/domains', label: 'Domains', icon: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c-6 6-6 12 0 18M12 3c6 6 6 12 0 18' },
     { href: '/access', label: 'Zugänge', icon: 'M15 7a4 4 0 1 1-3.5 6L7 17.5V20H4v-3l6.2-6.2A4 4 0 0 1 15 7z' },
   ];
   const way = $derived(route.path.match(/^\/integrations\/([^/]+)$/)?.[1]);
@@ -58,7 +60,7 @@
               href={page.href}
               use:link
               aria-current={here === page.href ? 'page' : undefined}
-              class="flex min-h-14 flex-col items-center justify-center gap-1 rounded-lg border border-transparent px-1 text-xs md:min-h-11 md:flex-row md:justify-start md:px-3 md:text-base {here === page.href ? 'font-semibold text-link md:border-border md:bg-card md:text-foreground' : 'text-muted-foreground md:text-foreground'}"
+              class="flex min-h-14 flex-col items-center justify-center gap-1 rounded-lg border border-transparent text-[0.68rem] sm:text-xs md:min-h-11 md:flex-row md:justify-start md:px-3 md:text-base {here === page.href ? 'font-semibold text-link md:border-border md:bg-card md:text-foreground' : 'text-muted-foreground md:text-foreground'}"
             >
               <svg viewBox="0 0 24 24" class="size-5 md:hidden" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d={page.icon} /></svg>
               {page.label}
@@ -77,6 +79,8 @@
         <Defaults />
       {:else if route.path === '/ip-lists'}
         <IpLists />
+      {:else if route.path === '/domains'}
+        <Domains />
       {:else if route.path === '/access'}
         <Access />
       {:else}
