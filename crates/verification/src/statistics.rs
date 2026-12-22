@@ -96,6 +96,75 @@ pub struct IntegrationStatistics {
     pub active: Option<bool>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub removed: bool,
+    /// Unusually many challenges in this or the last hour, over all addresses together.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub surge: Option<Surge>,
+}
+
+/// One hour with far more challenges than this integration usually has at its busiest.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Surge {
+    /// Start of the hour.
+    pub time: u64,
+    pub challenges: u64,
+    /// The busiest hour of an ordinary day: the median over the last days.
+    pub usual: u64,
+}
+
+/// An hour below this is never a surge: small forms jump from 2 to 20 on any day.
+const SURGE_FLOOR: u64 = 100;
+/// A surge is at least this many times the usual busiest hour.
+const SURGE_FACTOR: u64 = 3;
+/// Days the usual hour is taken from. A wave that lasts more than half of them becomes usual.
+const SURGE_DAYS: u64 = 7;
+/// History needed to judge this and the last hour.
+pub(crate) const SURGE_LOOKBACK_MS: u64 = SURGE_DAYS * DAY_MS + 2 * HOUR_MS;
+
+/// From the hourly rows: per integration the larger surge of this and the last hour. Without a
+/// full day of history there is nothing to compare with.
+pub(crate) fn surges(counts: &[Count], now_ms: u64) -> BTreeMap<String, Surge> {
+    let mut hours: BTreeMap<&str, BTreeMap<u64, u64>> = BTreeMap::new();
+    for c in counts.iter().filter(|c| c.name == "challenge") {
+        *hours
+            .entry(&c.integration)
+            .or_default()
+            .entry(c.time_ms)
+            .or_default() += c.count;
+    }
+    let now_hour = Resolution::Hour.slot(now_ms);
+    hours
+        .into_iter()
+        .filter_map(|(name, hours)| {
+            let first = *hours.keys().next()?;
+            [now_hour.saturating_sub(HOUR_MS), now_hour]
+                .into_iter()
+                .filter_map(|time| surge_at(&hours, first, time))
+                .max_by_key(|s| s.challenges)
+                .map(|s| (name.to_string(), s))
+        })
+        .collect()
+}
+
+fn surge_at(hours: &BTreeMap<u64, u64>, first: u64, time: u64) -> Option<Surge> {
+    let challenges = *hours.get(&time)?;
+    let days = (time.saturating_sub(first) / DAY_MS).min(SURGE_DAYS);
+    if days == 0 || challenges < SURGE_FLOOR {
+        return None;
+    }
+    let mut peaks: Vec<u64> = (0..days)
+        .map(|day| {
+            let end = time - day * DAY_MS;
+            let of_day = hours.range(end.saturating_sub(DAY_MS)..end);
+            of_day.map(|(_, &n)| n).max().unwrap_or(0)
+        })
+        .collect();
+    peaks.sort_unstable();
+    let usual = peaks[peaks.len() / 2];
+    (challenges >= usual.saturating_mul(SURGE_FACTOR)).then_some(Surge {
+        time,
+        challenges,
+        usual,
+    })
 }
 
 #[derive(Debug, Default, Serialize)]
