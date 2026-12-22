@@ -1,8 +1,10 @@
-//! Challenges per integration and visitor IP in fixed time windows, in memory only: the
-//! configured window and, around it, one hour.
+//! Challenges per integration and visitor IP, or IP list, in fixed time windows, in memory only:
+//! the configured window and, around it, one hour.
 
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv6Addr};
+
+use crate::settings::IpList;
 
 /// More distinct senders than this are not counted: better a gap than slowing real visitors;
 /// the proof of work still applies.
@@ -25,8 +27,16 @@ pub(crate) struct Counted {
     pub hour: u32,
 }
 
+/// What a window counts.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum Source {
+    Sender(IpAddr),
+    /// All addresses of one list together.
+    List(IpList),
+}
+
 #[derive(Default)]
-pub(crate) struct Rates(HashMap<(String, IpAddr), Window>);
+pub(crate) struct Rates(HashMap<(String, Source), Window>);
 
 /// IPv6 counts per /64: that is what a single connection gets.
 fn sender(ip: IpAddr) -> IpAddr {
@@ -39,9 +49,21 @@ fn sender(ip: IpAddr) -> IpAddr {
 impl Rates {
     /// Which challenge in the window and in the hour this is. Nothing is refused here: visitors and a bulk
     /// sender can share one address, so the caller only makes the work harder.
-    pub fn count(&mut self, integration: &str, ip: IpAddr, window_s: u32, now_ms: u64) -> Counted {
-        let key = (integration.to_string(), sender(ip));
-        if self.0.len() >= MAX_SENDERS && !self.0.contains_key(&key) {
+    pub fn count(
+        &mut self,
+        integration: &str,
+        source: Source,
+        window_s: u32,
+        now_ms: u64,
+    ) -> Counted {
+        let source = match source {
+            Source::Sender(ip) => Source::Sender(sender(ip)),
+            list => list,
+        };
+        let key = (integration.to_string(), source);
+        // a list is one window per integration, so it needs no limit
+        let limited = matches!(source, Source::Sender(_));
+        if limited && self.0.len() >= MAX_SENDERS && !self.0.contains_key(&key) {
             return Counted { window: 1, hour: 1 };
         }
         let duration = u64::from(window_s) * 1000;
@@ -80,7 +102,7 @@ mod tests {
     #[test]
     fn expired_windows_are_forgotten() {
         let mut r = Rates::default();
-        let ip = "192.0.2.1".parse().unwrap();
+        let ip = Source::Sender("192.0.2.1".parse().unwrap());
         assert_eq!(r.count("a", ip, 60, 0).window, 1);
         r.prune(HOUR_MS - 1);
         assert_eq!(r.0.len(), 1);

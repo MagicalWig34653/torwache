@@ -368,3 +368,15 @@ Entscheidung:
 6. **Kein Rechtemodell für Personen:** Jede angemeldete Person darf alles (Konzept). „Keine Rechte“ heißt: nicht angemeldet (Anmeldeseite) oder Link abgelaufen.
 7. **Rückweg und Anmeldung im mitgelieferten Betrieb** (Abnahme f-b5b3f781, M1 und M2): Der Befehl ist im Swarm `docker exec "$(docker ps -q --filter label=com.docker.swarm.service.name=guard_torwache)" torwache recovery-link`, mit Compose `docker compose -f stack.yml exec torwache torwache recovery-link` (ersetzt die Angabe im Rückweg-Eintrag oben). `setup.sh --admin-url` und `--public-url` schreiben `.env`; `update.sh` und die Übernahme einer Sicherung behalten die Werte.
 Grund: Lino will die Funktionen für Menschen und Agenten gleich, jede genau einmal.
+
+## 2026-12-22: Listen-Flut kostet mehr, Standard bleibt „nur zählen“ (Karte 14938AD6)
+Entscheidung: Bei `raise` zählt jede IP-Liste je Einbindung zusätzlich als Ganzes, im Fenster der Rate; ab `rate.slow_at` (128) bekommen ihre Adressen 4 Bit statt `extra_bits` (Zähler `<liste>_slowed`). Keine neue Einstellung, `rate.mode = "off"` schaltet es mit ab, Ausnahmeliste gilt. Die Standardmodi bleiben `count`, gesperrt wird nie.
+Grund: Verteilt über viele Listen-Adressen greift die Rate je Adresse nicht. Ein einzelner Besucher zahlt wie bisher, erst eine Flut wird teurer. `slow_at` statt `raise_at` (40), weil echte Menschen über gemeinsame Rechenzentrums-Ausgänge (VPN, Privacy-Relays) 40 je 5 Minuten eher erreichen. Den Standard auf `raise` zu stellen, braucht weiterhin Pilotzahlen und eigene Entscheidung (05.12.).
+Verhältnis zu F77A2CEB (verteilter Versand nur melden): Dort träfe ein Zuschlag alle Besucher; hier nur Adressen der Liste und nur, wo `raise` gewählt ist. Die Stunden-Schwelle aus 304ABAF8 gilt nur je Adresse, nicht für Listen.
+Grenze: Die Aufgabe bleibt lösbar, ein rechnender Angreifer kommt durch; unter 128 je Fenster greift die Flut-Stufe nicht. Während einer Flut zahlen auch echte Besucher derselben Liste die 16-fache Arbeit.
+Abnahme (`bot_classes.rs`, lokal): 200 Anmeldungen von 200 Tor-Adressen kommen an, ab der 128. Aufgabe der Liste 4 statt 2 Bit (2.156 statt 800 Arbeitseinheiten); im Standard 16 Bit wie vorher.
+
+## 2026-12-22: Hinweis auf Automatisierung nimmt `HeadlessChrome` dazu (Karte AF2A7CFC)
+Entscheidung: Das Widget meldet `automation` auch, wenn `navigator.userAgent` `HeadlessChrome` enthält. Keine weiteren Browsermerkmale.
+Grund: Ein Startparameter versteckt `navigator.webdriver`, der Name bleibt. Das ist Selbstauskunft per User-Agent (KONZEPT Abschnitt 4, „später, falls gebraucht“), kein Fingerabdruck und kein brüchiges Headless-Merkmal; kein Browser für Menschen nennt sich so, also kein Fehlalarm.
+Grenze: Wer den User-Agent ändert, mit sichtbarem Fenster fährt oder ein eigenes Programm schreibt, bleibt unerkannt; serverseitig ist das nicht prüfbar. Darum nur ein Hinweis, Standard `count`.

@@ -95,7 +95,7 @@ Grundsatz: Was der Browser über sich selbst meldet, kann ein Angreifer fälsche
 | Mindestalter (Zeit zwischen Ausgabe und Lösung, z. B. 1,5 s) | taugt begrenzt | vom Server gemessen; Warten kann jeder, begrenzt aber den Durchsatz je Sitzung | blockiert |
 | Proof-of-Work (SHA-256, Start etwa 2^16 Versuche) | Bremse, kein Beweis | native Rechner sind um Größenordnungen schneller als Handys; FCaptcha selbst nennt ihn eher Zeit- als Kostenschranke | blockiert |
 | Rate je IP, steigende Schwierigkeit | taugt | vom Server gesehen; Vorsicht bei geteilten IPs (Mobilfunk, Firmen-WLAN), darum erst erschweren, dann bremsen | erschwert/bremst |
-| `navigator.webdriver` | billiger Hinweis | fängt nur nachlässige Automation | nur zählen |
+| `navigator.webdriver` und `HeadlessChrome` im User-Agent (seit 22.12.) | billiger Hinweis | Selbstauskunft, fängt nur nachlässige Automation | nur zählen |
 | Spuren des Debug-Protokolls (CDP), Headless-Merkmale | brüchig | Wettrüsten mit jeder Browser-Version, ohne laufende Pflege wertlos | nein |
 | Maus-, Touch-, Scroll-, Tippverhalten | überwiegend Theater für uns | selbst gemeldet; Schwellen brauchen viele echte Menschen als Vergleich; trifft Tastatur-, Screenreader- und motorisch eingeschränkte Nutzer | nein |
 | Canvas-, WebGL-, Audio-, Schriften-Fingerabdruck | Theater und Datenschutzlast | identifiziert Geräte, erkennt keine Menschen | nein, auch später nicht |
@@ -185,6 +185,7 @@ legt zwei Einbindungen an. Abschnitt 4 und 5 beschreiben die **Standardwerte**; 
 - **Zählen** heißt: Treffer erhöhen nur einen Zähler (je Einbindung und Mechanismus, ohne IP).
 - **Erschweren** heißt: Die Aufgabe bekommt `extra_bits` mehr; mehrere weiche Treffer wirken nicht addiert, es gilt der größte Zuschlag.
   Zusammen mit der Rate ist der Gesamtzuschlag auf 6 Bits begrenzt (Vorschlag).
+  Seit 22.12.2026: Kommen von einer erschwerenden IP-Liste insgesamt `rate.slow_at` Aufgaben je Fenster, gilt für ihre Adressen 4 Bits.
 - **Sperren durch eine IP-Liste gibt es nicht** (Entscheidung 8). Ablehnen können nur Mindestalter und Rate, wie in Version 1.
 
 ### Standardwerte und Vererbung

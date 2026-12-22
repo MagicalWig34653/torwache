@@ -285,6 +285,22 @@ fn profile(strict: bool) -> Vec<Value> {
         assert_eq!(slowed, if strict { 40 } else { 0 });
     }
 
+    // Many listed addresses, one signup each: every one stays below the rate per address. From
+    // the 128th challenge of the list on (40 are counted above) each costs 16 times the work.
+    let flood: Vec<_> = (40..240).map(|n| format!("5.0.0.{n}")).collect();
+    let row = signups(&p, &flood, quick);
+    let units: u64 = row.bits.iter().map(|bits| 1u64 << (bits - base)).sum();
+    assert_eq!(units, if strict { 87 * 4 + 113 * 16 } else { 200 });
+    add(
+        "tor_flood",
+        row,
+        200,
+        None,
+        if strict { [base + 2, base + 4] } else { plain },
+    );
+    let slowed = p.totals("contact")["tor_slowed"].as_u64().unwrap_or(0);
+    assert_eq!(slowed, if strict { 113 } else { 0 });
+
     // uneven pauses of 2 to 7 seconds between opening and submitting
     let paused = |n: u32| Duration::from_millis(u64::from(2000 + n % 12 * 420 + n * 97 % 300));
     let row = signups(&p, &same("198.18.1.7", 12), paused);

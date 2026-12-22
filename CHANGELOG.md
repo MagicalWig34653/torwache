@@ -6,6 +6,8 @@ die das laufende Image noch nicht kennt.
 - 22.12.2026: Verwaltungsseite im Browser: Eingangswege mit Vorschau, Schlüssel, Statistik, Zugänge. Einschalten
   mit `./setup.sh --admin-url` oder `TORWACHE_ADMIN_ORIGIN` in `.env`.
 - 22.12.2026: Passkey verloren? Der Befehl dafür steht in `docs/deployment.md`.
+- 22.12.2026: Nur bei `raise`: Schickt eine IP-Liste insgesamt sehr viele Anfragen, wird die Prüfung für ihre Adressen noch schwerer (4 statt 2 Bit).
+- 22.12.2026: Das Widget meldet auch ein Chrome ohne Fenster, das sein Automatisierungs-Merkmal versteckt (nur ein Hinweis).
 - 22.12.2026: Wer von einer Adresse 512 Prüfungen in einer Stunde holt (vierfaches `slow_at`), rechnet schwerer, auch knapp unter der 5-Minuten-Grenze. Die Adresse bleibt dafür bis zu eine Stunde im Speicher.
 - 22.12.2026: Ungewöhnlich viele Prüfungen eines Eingangswegs (verteilter Versand) stehen in Statistik (auch auf der Übersicht der Verwaltungsseite) und Log.
 - 22.12.2026: „Was ist neu“ bleibt auf Systemen mit BusyBox nicht mehr leer; keine englischen Compose-Hinweise mehr, wenn das Ersetzen scheitert.

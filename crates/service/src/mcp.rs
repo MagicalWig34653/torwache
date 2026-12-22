@@ -22,7 +22,9 @@ const SETTINGS: &str = "Only the fields to change (JSON merge patch): hosts (lis
 names), secret_file (path of the file with the secret of the operator's server), sitekey, \
 active (\"on\"|\"off\"), min_age {mode \"on\"|\"off\", seconds 0.5-5}, pow {bits 10-22}, rate \
 {mode, window_s, raise_at, slow_at}, automation {mode \"off\"|\"count\"|\"raise\", \
-extra_bits 1-6}, ip_lists {tor, spamhaus_drop, datacenter: like automation}, exempt_ips (list \
+extra_bits 1-6} (only a hint the visitor's browser gives about itself, easy to evade), ip_lists \
+{tor, spamhaus_drop, datacenter: like automation; \"raise\" adds 4 bits instead once the whole \
+list sends rate.slow_at challenges per window}, exempt_ips (list \
 of addresses or networks). null removes a value, so that the inherited one applies.";
 
 /// One MCP tool: what is listed and what runs are the same entry.

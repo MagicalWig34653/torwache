@@ -19,6 +19,16 @@ zeigen den Stand vom 21.12. (siehe `docs/entscheidungen.md`, „Die Rate bremst,
 - Massenversender mit 200 Anmeldungen: 16 bis 20 Bit, im Mittel 165 ms CPU. Ehrliche Besucher an seinem Anschluss:
   10 von 10 angenommen, 20 Bit, 207 ms; am eigenen Anschluss 30 von 30, 16 Bit, 19 ms.
 
+**Nachtrag 3 vom 22.12.2026** (Schwächen 4 und 5, Karten AF2A7CFC und 14938AD6):
+
+| Messung (lokal, Loopback) | vorher | nachher |
+| --- | --- | --- |
+| Chromium ohne Fenster mit verstecktem `navigator.webdriver`, strengeres Profil | 17 Bit, nicht erkannt | 19 Bit, erkannt |
+| 200 Anmeldungen von 200 Tor-Adressen, strengeres Profil | alle 19 Bit, alle durch, 127 ms CPU je Anmeldung | 19 bis 21 Bit, alle durch, 349 ms |
+| Dieselben 200, Standard | 16 Bit, alle durch | unverändert |
+
+Wer den User-Agent ändert oder ein eigenes Programm schreibt, bleibt unerkannt; Listentreffer halten niemanden auf.
+
 ## Selbst ausführen
 
 Auf macOS oder Linux mit Rust stable, Node 24 und npm im Repository starten.
