@@ -68,6 +68,10 @@ so gewollt, weil derselbe Stack für Swarm gilt.
 
 `--rollback` und `--redeploy` gehen auch, wenn GitHub nicht erreichbar ist.
 
+Hat das neue Image die Datenbank umgebaut, startet das alte nach `--rollback` nicht („written by a newer
+version“). Dann nennt `update.sh` die Sicherung von vor dem Update: `./restore.sh <Ordner>` holt diesen
+Stand zurück, Änderungen seit dem Update gehen dabei verloren.
+
 **Eigene Änderungen an Betriebsdateien** bleiben erhalten, solange sie zum neuen Stand passen. Passen sie
 nicht, hält `update.sh` an, nennt die Dateien und ändert nichts. Dann die Änderung ansehen (`git diff`),
 anderswo merken, `git checkout -- <Datei>` und erneut ausführen. Eigene Compose-Zusätze gehören in
