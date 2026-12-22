@@ -145,7 +145,7 @@ has "$root/too-old.log" "./restore.sh $before_update"
 lacks "$root/too-old.log" 'update.sh --rollback'
 ./restore.sh "$before_update" --yes >"$root/back.log" 2>&1 || { cat "$root/back.log"; die "restore after rollback"; }
 accept forms.example.org
-./update.sh --tag v1 --yes >/dev/null 2>&1 && ./update.sh --tag v2 --yes >/dev/null 2>&1 || die "back to v2"
+for tag in v1 v2; do ./update.sh --tag "$tag" --yes >/dev/null 2>&1 || die "back to $tag"; done
 accept forms.example.org
 
 say "4 GitHub unreachable: readable message, nothing changed; rollback still works"

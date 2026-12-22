@@ -52,6 +52,8 @@ refresh_files() {
     OWN=$(own_work)
     depth=--depth=1
     [ -z "$OWN" ] || depth=--no-tags # never cut history that holds something of the operator
+    # a dry run must not cut a full clone: the next run would take the cut-off commits for the operator's own
+    if [ "$DRY" = 1 ] && [ "$(g rev-parse --is-shallow-repository)" = false ]; then depth=--no-tags; fi
     g fetch -q "$depth" --no-tags "$url" "+refs/heads/deploy:$INCOMING" ||
         fail "GitHub nicht erreichbar ($url). Nichts geändert. Netz prüfen und erneut ausführen; --redeploy und --rollback gehen ohne GitHub."
 

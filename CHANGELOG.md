@@ -3,6 +3,7 @@
 Für Betreiber: neue Einträge oben, eine Zeile je Änderung. `./update.sh` zeigt vor der Rückfrage die Zeilen,
 die das laufende Image noch nicht kennt.
 
+- 22.12.2026: Scheitert der Rückweg an einer neueren Datenbank, nennt `update.sh` die Sicherung von vor dem Update.
 - 22.12.2026: `update.sh` zeigt vor der Rückfrage, was die neue Version bringt.
 - 22.12.2026: Eigene Domains: eintragen, DNS-Einträge ansehen und prüfen; ausgeliefert werden nur aktive.
 - 22.12.2026: Anmeldung mit Passkey über die Verwaltung, als Vorarbeit für die Oberfläche im Browser.
