@@ -132,7 +132,7 @@ deploy_service() { # [force]
 }
 show_logs() {
     if [ "$MODE" = swarm ]; then docker service logs --tail 30 "$(service_name)" 2>&1 || true
-    else compose logs --tail 30 torwache 2>&1 || true; fi
+    else compose logs --tail 30 torwache 2>&1 | grep -v 'level=warning' || true; fi
 }
 # What a deploy reads besides the image: a change here means "deploy again".
 files_fingerprint() {
@@ -236,7 +236,7 @@ data_volume() {
     if [ "$MODE" = swarm ]; then
         printf '%s_data' "$STACK"
     else
-        id=$(compose ps -a -q torwache | head -n 1)
+        id=$(compose ps -a -q torwache 2>/dev/null | head -n 1)
         if [ -z "$id" ]; then
             # containers removed (compose down): the volume keeps its name
             name=$(compose config 2>/dev/null | sed -n 's/^name: //p')
