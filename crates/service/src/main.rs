@@ -58,8 +58,8 @@ fn domain_check() -> Result<Option<(UdpResolver, Target)>, String> {
         })
         .collect::<Result<Vec<_>, _>>()?;
     let resolver = match std::env::var("TORWACHE_DNS_SERVER") {
-        Ok(server) => UdpResolver::parse(&server)?,
-        Err(_) => match UdpResolver::from_system() {
+        Ok(server) if !server.trim().is_empty() => UdpResolver::parse(&server)?,
+        _ => match UdpResolver::from_system() {
             Ok(resolver) => resolver,
             Err(e) => {
                 eprintln!("warning: the domain check is off: {e}. Set TORWACHE_DNS_SERVER.");

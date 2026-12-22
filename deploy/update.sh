@@ -179,7 +179,8 @@ take_over() {
     docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$id" | while IFS= read -r line; do
         case "$line" in
             TORWACHE_LIST_*=off | TORWACHE_PROXIES= | TORWACHE_ADMIN_ADDRESS=127.0.0.1:8081) ;;
-            TORWACHE_PROXIES=* | TORWACHE_ADMIN_ADDRESS=* | TORWACHE_LIST_*=*) env_set "${line%%=*}" "${line#*=}" ;;
+            TORWACHE_PUBLIC_HOST= | TORWACHE_PUBLIC_IPS= | TORWACHE_DNS_SERVER=) ;;
+            TORWACHE_PUBLIC_HOST=* | TORWACHE_PUBLIC_IPS=* | TORWACHE_DNS_SERVER=* | TORWACHE_PROXIES=* | TORWACHE_ADMIN_ADDRESS=* | TORWACHE_LIST_*=*) env_set "${line%%=*}" "${line#*=}" ;;
         esac
     done
     load_env

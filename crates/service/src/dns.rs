@@ -77,8 +77,13 @@ impl UdpResolver {
     }
 }
 
+/// The reason is shown to the operator, so it is German and says nothing about system internals.
 fn failed(text: impl std::fmt::Display) -> DnsError {
     DnsError::Failed(text.to_string())
+}
+
+fn network(_: std::io::Error) -> DnsError {
+    failed("der Name-Server ist über das Netzwerk nicht erreichbar")
 }
 
 fn query(name: &str, kind: RecordKind, id: u16) -> Result<Vec<u8>, DnsError> {
@@ -88,7 +93,7 @@ fn query(name: &str, kind: RecordKind, id: u16) -> Result<Vec<u8>, DnsError> {
     out.extend_from_slice(&[0, 1, 0, 0, 0, 0, 0, 0]);
     for label in name.trim_end_matches('.').split('.') {
         if label.is_empty() || label.len() > 63 {
-            return Err(failed(format!("\"{name}\" is not a valid name")));
+            return Err(failed(format!("\"{name}\" ist kein gültiger Name")));
         }
         out.push(label.len() as u8);
         out.extend_from_slice(label.as_bytes());
@@ -101,7 +106,7 @@ fn query(name: &str, kind: RecordKind, id: u16) -> Result<Vec<u8>, DnsError> {
 
 /// A name at `at`, with compression pointers; returns it and the position after it.
 fn read_name(packet: &[u8], mut at: usize) -> Result<(String, usize), DnsError> {
-    let bad = || failed("the answer of the name server is damaged");
+    let bad = || failed("die Antwort des Name-Servers ist beschädigt");
     let mut labels: Vec<String> = Vec::new();
     let mut after = None;
     let mut jumps = 0;
@@ -129,7 +134,7 @@ fn read_name(packet: &[u8], mut at: usize) -> Result<(String, usize), DnsError> 
 }
 
 fn parse(packet: &[u8], id: u16) -> Result<(bool, Vec<Record>), DnsError> {
-    let bad = || failed("the answer of the name server is damaged");
+    let bad = || failed("die Antwort des Name-Servers ist beschädigt");
     if packet.len() < 12
         || u16::from_be_bytes([packet[0], packet[1]]) != id
         || packet[2] & 0x80 == 0
@@ -137,14 +142,11 @@ fn parse(packet: &[u8], id: u16) -> Result<(bool, Vec<Record>), DnsError> {
         return Err(bad());
     }
     let truncated = packet[2] & 0x02 != 0;
-    match packet[3] & 0x0F {
-        0 => {}
-        3 => return Err(DnsError::NoSuchDomain),
-        code => {
-            return Err(failed(format!(
-                "the name server answered with error {code}"
-            )));
-        }
+    let code = packet[3] & 0x0F;
+    if code != 0 && code != 3 {
+        return Err(failed(format!(
+            "der Name-Server meldet einen Fehler (Code {code})"
+        )));
     }
     let questions = u16::from_be_bytes([packet[4], packet[5]]);
     let answers = u16::from_be_bytes([packet[6], packet[7]]);
@@ -176,6 +178,10 @@ fn parse(packet: &[u8], id: u16) -> Result<(bool, Vec<Record>), DnsError> {
         }
         at = data + length;
     }
+    // NXDOMAIN with a CNAME in the answer: the chain exists, its end does not
+    if code == 3 && records.is_empty() {
+        return Err(DnsError::NoSuchDomain);
+    }
     Ok((truncated, records))
 }
 
@@ -186,31 +192,31 @@ impl UdpResolver {
         } else {
             "[::]:0"
         };
-        let socket = UdpSocket::bind(local).map_err(failed)?;
-        socket.set_read_timeout(Some(TIMEOUT)).map_err(failed)?;
-        socket.connect(self.server).map_err(failed)?;
-        socket.send(question).map_err(failed)?;
+        let socket = UdpSocket::bind(local).map_err(network)?;
+        socket.set_read_timeout(Some(TIMEOUT)).map_err(network)?;
+        socket.connect(self.server).map_err(network)?;
+        socket.send(question).map_err(network)?;
         let mut buffer = vec![0u8; 4096];
         let length = socket.recv(&mut buffer).map_err(|e| match e.kind() {
             std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut => {
-                failed("the name server did not answer in time")
+                failed("der Name-Server hat nicht rechtzeitig geantwortet")
             }
-            _ => failed(e),
+            _ => network(e),
         })?;
         buffer.truncate(length);
         Ok(buffer)
     }
 
     fn over_tcp(&self, question: &[u8]) -> Result<Vec<u8>, DnsError> {
-        let mut stream = TcpStream::connect_timeout(&self.server, TIMEOUT).map_err(failed)?;
-        stream.set_read_timeout(Some(TIMEOUT)).map_err(failed)?;
+        let mut stream = TcpStream::connect_timeout(&self.server, TIMEOUT).map_err(network)?;
+        stream.set_read_timeout(Some(TIMEOUT)).map_err(network)?;
         let mut framed = (question.len() as u16).to_be_bytes().to_vec();
         framed.extend_from_slice(question);
-        stream.write_all(&framed).map_err(failed)?;
+        stream.write_all(&framed).map_err(network)?;
         let mut length = [0u8; 2];
-        stream.read_exact(&mut length).map_err(failed)?;
+        stream.read_exact(&mut length).map_err(network)?;
         let mut packet = vec![0u8; u16::from_be_bytes(length) as usize];
-        stream.read_exact(&mut packet).map_err(failed)?;
+        stream.read_exact(&mut packet).map_err(network)?;
         Ok(packet)
     }
 }
@@ -218,7 +224,7 @@ impl UdpResolver {
 impl Resolver for UdpResolver {
     fn lookup(&self, name: &str, kind: RecordKind) -> Result<Vec<Record>, DnsError> {
         let mut random = [0u8; 2];
-        getrandom::fill(&mut random).map_err(failed)?;
+        getrandom::fill(&mut random).map_err(|_| failed("keine Zufallszahl verfügbar"))?;
         let id = u16::from_be_bytes(random);
         let question = query(name, kind, id)?;
         let (truncated, records) = parse(&self.over_udp(&question)?, id)?;
