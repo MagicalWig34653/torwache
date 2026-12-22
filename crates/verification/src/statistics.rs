@@ -96,32 +96,38 @@ pub struct IntegrationStatistics {
     pub active: Option<bool>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub removed: bool,
-    /// Unusually many challenges in this or the last hour, over all addresses together.
+    /// Unusually many challenges lately, over all addresses together.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub surge: Option<Surge>,
 }
 
-/// One hour with far more challenges than this integration usually has at its busiest.
+/// Far more challenges than usual, within one hour or spread over a day.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Surge {
-    /// Start of the hour.
+    /// Start of the window.
     pub time: u64,
+    /// Width of the window: 1 or 24.
+    pub hours: u64,
     pub challenges: u64,
-    /// The busiest hour of an ordinary day: the median over the last days.
+    /// What an ordinary day has, the median over the last days: its busiest hour for a window
+    /// of one hour, all its challenges for a window of a day.
     pub usual: u64,
 }
 
 /// An hour below this is never a surge: small forms jump from 2 to 20 on any day.
-const SURGE_FLOOR: u64 = 100;
-/// A surge is at least this many times the usual busiest hour.
+const HOUR_FLOOR: u64 = 100;
+/// The same for 24 hours together.
+const DAY_FLOOR: u64 = 300;
+/// A surge is at least this many times the usual value.
 const SURGE_FACTOR: u64 = 3;
-/// Days the usual hour is taken from. A wave that lasts more than half of them becomes usual.
+/// Days the usual value is taken from. A wave that lasts more than half of them becomes usual.
 const SURGE_DAYS: u64 = 7;
-/// History needed to judge this and the last hour.
-pub(crate) const SURGE_LOOKBACK_MS: u64 = SURGE_DAYS * DAY_MS + 2 * HOUR_MS;
+/// History needed to judge the last 24 hours, which covers this and the last hour.
+pub(crate) const SURGE_LOOKBACK_MS: u64 = (SURGE_DAYS + 1) * DAY_MS;
 
-/// From the hourly rows: per integration the larger surge of this and the last hour. Without a
-/// full day of history there is nothing to compare with.
+/// From the hourly rows: per integration the larger surge of this and the last hour, else one of
+/// the last 24 hours, which shows a sender that stays below the hourly floor. Without a full day
+/// of history before the window there is nothing to compare with.
 pub(crate) fn surges(counts: &[Count], now_ms: u64) -> BTreeMap<String, Surge> {
     let mut hours: BTreeMap<&str, BTreeMap<u64, u64>> = BTreeMap::new();
     for c in counts.iter().filter(|c| c.name == "challenge") {
@@ -138,30 +144,41 @@ pub(crate) fn surges(counts: &[Count], now_ms: u64) -> BTreeMap<String, Surge> {
             let first = *hours.keys().next()?;
             [now_hour.saturating_sub(HOUR_MS), now_hour]
                 .into_iter()
-                .filter_map(|time| surge_at(&hours, first, time))
+                .filter_map(|time| surge_at(&hours, first, time, 1))
                 .max_by_key(|s| s.challenges)
+                .or_else(|| surge_at(&hours, first, now_hour.saturating_sub(23 * HOUR_MS), 24))
                 .map(|s| (name.to_string(), s))
         })
         .collect()
 }
 
-fn surge_at(hours: &BTreeMap<u64, u64>, first: u64, time: u64) -> Option<Surge> {
-    let challenges = *hours.get(&time)?;
+/// The window of `width` hours from `time` on, against the same before it.
+fn surge_at(hours: &BTreeMap<u64, u64>, first: u64, time: u64, width: u64) -> Option<Surge> {
+    let challenges = hours.range(time..time + width * HOUR_MS).map(|(_, &n)| n);
+    let challenges: u64 = challenges.sum();
+    let floor = if width == 1 { HOUR_FLOOR } else { DAY_FLOOR };
     let days = (time.saturating_sub(first) / DAY_MS).min(SURGE_DAYS);
-    if days == 0 || challenges < SURGE_FLOOR {
+    if days == 0 || challenges < floor {
         return None;
     }
-    let mut peaks: Vec<u64> = (0..days)
+    let mut usual: Vec<u64> = (0..days)
         .map(|day| {
             let end = time - day * DAY_MS;
-            let of_day = hours.range(end.saturating_sub(DAY_MS)..end);
-            of_day.map(|(_, &n)| n).max().unwrap_or(0)
+            let of_day = hours
+                .range(end.saturating_sub(DAY_MS)..end)
+                .map(|(_, &n)| n);
+            if width == 1 {
+                of_day.max().unwrap_or(0)
+            } else {
+                of_day.sum()
+            }
         })
         .collect();
-    peaks.sort_unstable();
-    let usual = peaks[peaks.len() / 2];
+    usual.sort_unstable();
+    let usual = usual[usual.len() / 2];
     (challenges >= usual.saturating_mul(SURGE_FACTOR)).then_some(Surge {
         time,
+        hours: width,
         challenges,
         usual,
     })
