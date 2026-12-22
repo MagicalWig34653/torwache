@@ -29,6 +29,23 @@ zeigen den Stand vom 21.12. (siehe `docs/entscheidungen.md`, „Die Rate bremst,
 
 Wer den User-Agent ändert oder ein eigenes Programm schreibt, bleibt unerkannt; Listentreffer halten niemanden auf.
 
+**Nachtrag 4 vom 22.12.2026** (Karte F77A2CEB, verteilter Versand): `surge` sieht jetzt auch die Summe über 24 Stunden.
+Gemessen mit gestellter Uhr auf einem kleinen Formular (7 Tage je 20 Anfragen, höchstens 5 je Stunde), je Adresse eine Anfrage:
+
+| Verteilung | bis dahin (nur Stunde) | jetzt |
+| --- | --- | --- |
+| 40 Adressen in einer Stunde (Listen-Klassen des Bot-Tests) | nicht gemeldet | nicht gemeldet |
+| 200 Adressen in einer Stunde (Bot-Klasse „verteilt“) | gemeldet | gemeldet |
+| 200 Adressen über 24 Stunden | nicht gemeldet | nicht gemeldet |
+| 12 je Stunde, ganzer Tag (288) | nicht gemeldet | nicht gemeldet |
+| 13 je Stunde, ganzer Tag (312) | nicht gemeldet | gemeldet in der 24. Stunde |
+| 99 je Stunde, ganzer Tag (2.376) | **nicht gemeldet** | gemeldet in der 3. Stunde |
+
+Die Meldung hält niemanden auf. Die Bot-Klasse „verteilt über 200 Adressen“ kommt im Release-Stand weiter mit 200 von 200
+durch (16 Bit, 13,6 ms CPU je Anmeldung; der Lauf davor ergab 12,3 ms). Bei diesem Preis kosten 2.376 Anmeldungen am Tag
+rund eine halbe Minute Rechenzeit. Ob eine gemeldete Welle aus Bots oder Menschen besteht, sagen die Zahlen nicht.
+Botnetze über Privatanschlüsse erkennt Torwache ohne fremde Netzdaten nicht.
+
 ## Selbst ausführen
 
 Auf macOS oder Linux mit Rust stable, Node 24 und npm im Repository starten.

@@ -149,6 +149,80 @@ fn expected(
     (v4.into_iter().collect(), v6.into_iter().collect(), errors)
 }
 
+/// A CNAME that leads elsewhere: the A and AAAA records at its end belong to that target and cannot
+/// be changed by whoever set the CNAME, so the one sentence is about the CNAME.
+fn cname_problem(
+    report: &Report,
+    target: &Target,
+    want4: &[Ipv4Addr],
+    want6: &[Ipv6Addr],
+    [failed4, failed6]: [Option<&str>; 2],
+) -> String {
+    let mut reasons = Vec::new();
+    // an address the failed server lookup may not have delivered is not called wrong
+    let wrong4: Vec<_> = report
+        .a
+        .iter()
+        .filter(|ip| failed4.is_none() && !want4.contains(ip))
+        .collect();
+    if !wrong4.is_empty() {
+        reasons.push(if want4.is_empty() {
+            format!(
+                "Das Ziel hat die IPv4-Adresse {}, dieser Server hat keine.",
+                join(&wrong4)
+            )
+        } else {
+            format!(
+                "Über IPv4 führt er zu {} statt zu {}.",
+                join(&wrong4),
+                join(want4)
+            )
+        });
+    }
+    if report.a.is_empty() && !want4.is_empty() {
+        reasons.push("Das Ziel hat keine IPv4-Adresse.".to_string());
+    }
+    let wrong6: Vec<_> = report
+        .aaaa
+        .iter()
+        .filter(|ip| failed6.is_none() && !want6.contains(ip))
+        .collect();
+    if !wrong6.is_empty() {
+        reasons.push(if want6.is_empty() {
+            format!(
+                "Das Ziel hat die IPv6-Adresse {}, dieser Server hat keine.",
+                join(&wrong6)
+            )
+        } else {
+            format!(
+                "Über IPv6 führt er zu {} statt zu {}.",
+                join(&wrong6),
+                join(want6)
+            )
+        });
+    }
+    let fix = match target.host() {
+        Some(host) => format!("Ändere den CNAME auf {host}."),
+        None => {
+            let a = want4.first().map(|ip| format!("einen A-Eintrag auf {ip}"));
+            let aaaa = want6
+                .first()
+                .map(|ip| format!("einen AAAA-Eintrag auf {ip}"));
+            let records: Vec<_> = a.into_iter().chain(aaaa).collect();
+            format!(
+                "Entferne den CNAME und lege stattdessen {} an.",
+                records.join(" und ")
+            )
+        }
+    };
+    format!(
+        "Der CNAME von {} passt nicht zu diesem Server ({}). {} {fix}",
+        report.cname_chain[0],
+        report.cname_chain.join(" → "),
+        reasons.join(" ")
+    )
+}
+
 /// Follows the DNS of `domain` and compares it with this server. Nothing else is looked at.
 pub fn check(resolver: &dyn Resolver, domain: &str, target: &Target) -> Report {
     let mut report = Report::default();
@@ -311,12 +385,24 @@ pub fn check(resolver: &dyn Resolver, domain: &str, target: &Target) -> Report {
             ));
         }
     }
-    if report.aaaa.is_empty() && !want6.is_empty() {
+    // next to a CNAME there is no room for an AAAA record, so none is suggested
+    if report.aaaa.is_empty() && !want6.is_empty() && report.cname_chain.len() == 1 {
         report.notes.push(format!(
             "Es gibt keinen AAAA-Eintrag. Das genügt: Besucher mit IPv6 nutzen dann IPv4. Mit einem \
              AAAA-Eintrag auf {} erreichen sie den Server auch direkt.",
             first6.as_deref().unwrap_or_default()
         ));
+    }
+    // A CNAME to the server's own name is right by itself: what that name answers is this server,
+    // also if it answers differently each time it is asked (round robin, a changing address).
+    if target
+        .host()
+        .is_some_and(|host| report.cname_chain.iter().skip(1).any(|name| name == host))
+    {
+        report.problems.clear();
+    } else if report.cname_chain.len() > 1 && !report.problems.is_empty() {
+        let wrong = cname_problem(&report, target, &want4, &want6, [failed4, failed6]);
+        report.problems = vec![wrong];
     }
     if let (true, Some(why), Some(host)) = (report.problems.is_empty(), undecided, target.host()) {
         report.inconclusive = true;

@@ -162,9 +162,11 @@ Grund (`used`, `expired`, `too_early`, `bad_secret`, `bad_origin` …) und Ersch
 (`rate_raised`, `rate_slowed`, `automation_raised`, `tor_raised` …). Geschrieben wird alle zehn Sekunden und beim Beenden.
 
 **Ungewöhnlich viel Betrieb:** Hat eine Einbindung in dieser oder der letzten Stunde mindestens 100 Aufgaben und mindestens
-dreimal so viele wie in ihrer üblichen Spitzenstunde, nennt die Statistik das unter `surge` (Beginn der Stunde, Aufgaben,
-üblicher Wert) und das Log einmal je Stunde. Es wird nichts erschwert. So fällt Versand über viele Adressen auf, den die
-Rate je Adresse nicht sieht; langsam verteilten Versand unter der Schwelle erkennt Torwache nicht.
+dreimal so viele wie in ihrer üblichen Spitzenstunde, oder in den letzten 24 Stunden mindestens 300 und mindestens dreimal
+so viele wie an einem üblichen Tag, nennt die Statistik das unter `surge` (Beginn und Breite des Zeitraums in Stunden,
+Aufgaben, üblicher Wert) und das Log einmal je Zeitraum. Es wird nichts erschwert. So fällt Versand über viele Adressen auf,
+den die Rate je Adresse nicht sieht. Nicht erkannt wird, was zusammen mit den echten Besuchern unter dem Dreifachen des
+Üblichen bleibt, oder unter 100 je Stunde und zugleich unter 300 in 24 Stunden.
 
 ## Widget und Wechsel von Turnstile
 
@@ -174,7 +176,7 @@ Für einen neuen Einbau dieses Element ins Formular setzen und die Funktionen de
 
 ```html
 <div class="cf-turnstile" data-sitekey="sk_contact_0001" data-action="contact"
-     data-status="visible" data-callback="ready" data-expired-callback="expired"></div>
+     data-callback="ready" data-expired-callback="expired"></div>
 <script src="https://guard.example.org/turnstile/v0/api.js" async defer></script>
 ```
 
@@ -216,15 +218,21 @@ Die Option im JavaScript hat Vorrang.
 
 **Für alle Formulare abschalten:** `done_message = "off"` in `[defaults]` oder je Einbindung (`"on"` ist Standard),
 im laufenden Dienst mit `PATCH /admin/v1/defaults` oder `…/integrations/{name}` und `{"done_message": "off"}`
-(MCP `set_defaults`, `set_integration`). Dann wirkt `hide-complete` auf allen Seiten, ohne den eingebauten Code zu
-ändern; schon offene Seiten folgen mit ihrer nächsten Prüfung. Eine Angabe am Formular (`data-status`, `status`)
-hat weiter Vorrang. Fehler und die Bitte, noch einmal abzusenden, bleiben sichtbar.
+(MCP `set_defaults`, `set_integration`). Dann wirkt `hide-complete` auf allen Seiten, deren Formular selbst nichts
+angibt, ohne den eingebauten Code zu ändern; schon offene Seiten folgen mit ihrer nächsten Prüfung. Fehler und die
+Bitte, noch einmal abzusenden, bleiben sichtbar.
+
+**Die Zeile bleibt trotz `"off"` stehen?** Eine Angabe am Formular (`data-status`, `status`) hat Vorrang. Der frühere
+Einbau-Code dieser Anleitung enthielt `data-status="visible"`: Dieses Attribut auf Ihren Seiten entfernen.
+
+Vor einem Rückweg auf ein älteres Image den Wert mit `{"done_message": null}` zurücknehmen (bei Vorgaben und jeder
+Einbindung, die ihn setzt), sonst startet das ältere Image nicht.
 
 Bei einer erfolgreichen Prüfung unter einer Sekunde bleibt die Zeile wie bisher leer.
 
 | Wert | Während der Prüfung | Nach Abschluss |
 | --- | --- | --- |
-| `visible` (Standard, auch bei unbekanntem Wert) | sichtbar | sichtbar |
+| `visible` (ohne Angabe bei `done_message = "on"`; auch bei unbekanntem Wert) | sichtbar | sichtbar |
 | `hide-complete` | sichtbar | nur für Screenreader |
 | `screen-reader` | nur für Screenreader | nur für Screenreader |
 

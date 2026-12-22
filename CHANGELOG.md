@@ -3,6 +3,10 @@
 Für Betreiber: neue Einträge oben, eine Zeile je Änderung. `./update.sh` zeigt vor der Rückfrage die Zeilen,
 die das laufende Image noch nicht kennt.
 
+- 22.12.2026: Zeigt ein CNAME auf das falsche Ziel, nennt die Domain-Prüfung den CNAME und was zu ändern ist, statt A- oder AAAA-Einträge des fremden Ziels.
+- 22.12.2026: Wer den früheren Einbau-Code aus der Anleitung nutzt, entfernt `data-status="visible"` aus dem Formular; sonst wirkt `done_message = "off"` dort nicht.
+- 22.12.2026: Versand, der sich über den Tag verteilt (unter 100 je Stunde), wird jetzt auch gemeldet: ab 300 Prüfungen in 24 Stunden und dem Dreifachen eines üblichen Tages. `surge` nennt dazu die Breite des Zeitraums (`hours`).
+- 22.12.2026: Ein CNAME auf den Servernamen besteht die Domain-Prüfung auch, wenn dieser wechselnde Adressen liefert (Round Robin, DynDNS).
 - 22.12.2026: „Abgewiesen“ in der Statistik (auch API und MCP) zählt jetzt alle Gründe, auch „zu schnell“ und „falsche Lösung“; die Zahl kann dadurch höher sein als vorher.
 - 22.12.2026: `recovery-link`: Mit dem bisherigen Namen kommt der neue Passkey zum eigenen Zugang.
 - 22.12.2026: Eigene Domains: `./setup.sh --public-host` oder `--public-ips` gibt dem Server seine Adresse; die Verwaltungsseite fragt vor der ersten Domain nach.
