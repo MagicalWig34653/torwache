@@ -239,15 +239,19 @@ test("sign in, create a way in with a preview, keep its key, see the numbers, ch
   await expect(tile("Erschwert")).toHaveText("56");
 
   // a surge needs days of history, so the answer of the real service gets one added
+  let hours = 1;
   await page.route("**/admin/v1/stats?**", async (route) => {
     const response = await route.fetch();
     const json = await response.json();
-    json.integrations.kontaktformular.surge = { time: Date.now(), challenges: 1840, usual: 120 };
+    json.integrations.kontaktformular.surge = { time: Date.now(), hours, challenges: 1840, usual: 120 };
     await route.fulfill({ response, json });
   });
   await page.reload();
   await expect(page.getByText("Ungewöhnlich viel Verkehr bei „Kontaktformular“: 1.840 Aufgaben in einer Stunde, sonst höchstens 120.")).toBeVisible();
   await shot(page, "08b-surge");
+  hours = 24;
+  await page.reload();
+  await expect(page.getByText("Ungewöhnlich viel Verkehr bei „Kontaktformular“: 1.840 Aufgaben in 24 Stunden, sonst etwa 120 am Tag.")).toBeVisible();
   await page.unroute("**/admin/v1/stats?**");
 
   // delete: the numbers stay, marked
@@ -256,6 +260,87 @@ test("sign in, create a way in with a preview, keep its key, see the numbers, ch
   await shot(page, "09-delete");
   await page.getByRole("button", { name: "Eingangsweg löschen" }).click();
   await expect(page.getByText("Gelöscht")).toBeVisible();
+});
+
+/** The row with the switch, for the pictures: marked, desktop and phone, light and dark. */
+async function rowShot(page, name) {
+  if (!shots) return;
+  const row = page.locator("li").filter({ has: page.locator("#check-done_message") });
+  await row.evaluate((e) => (e.style.outline = "3px solid #e11d48"));
+  for (const [width, height] of [[1280, 900], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    for (const scheme of ["light", "dark"]) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await row.evaluate((e) => e.scrollIntoView({ block: "center" }));
+      await page.screenshot({ path: `${shots}/${name}-${width}-${scheme}.png`, animations: "disabled" });
+    }
+  }
+  await row.evaluate((e) => (e.style.outline = ""));
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.emulateMedia({ colorScheme: "light" });
+}
+
+test("the done message is switched in the settings, for all forms and for one, and the widget follows", async ({ page, context }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await setUp(page);
+  const sitekey = await page.evaluate(async () => (await (await fetch("/admin/v1/integrations/kontaktformular", {
+    method: "PATCH", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title: "Kontaktformular", hosts: ["www.example.org"] }),
+  })).json()).integration.sitekey);
+
+  // a form of the operator, with the real widget of the running service
+  await context.route("https://check.example.org/**", async (route) => {
+    const url = new URL(route.request().url());
+    await route.fulfill({ response: await route.fetch({ url: host.api + url.pathname + url.search }) });
+  });
+  await context.route("https://www.example.org/kontakt", (route) => route.fulfill({ contentType: "text/html", body:
+    `<!doctype html><meta charset="utf-8"><form><script src="https://check.example.org/turnstile/v0/api.js" async defer></script>
+     <div class="cf-turnstile" data-sitekey="${sitekey}" data-action="contact"></div></form>` }));
+  const form = await context.newPage();
+  const hidden = async () => {
+    await form.goto("https://www.example.org/kontakt");
+    const line = form.locator(".torwache-status");
+    await expect(line).toHaveText("Sicherheitsprüfung abgeschlossen.");
+    return line.evaluate((e) => e.style.width === "1px" && e.style.position === "absolute");
+  };
+  const bar = page.getByRole("region", { name: "Ungespeicherte Änderungen" });
+  const choice = page.getByLabel("Hinweis nach der Prüfung");
+  const save = async () => {
+    await bar.getByRole("button", { name: "Speichern" }).click();
+    await expect(bar).toHaveCount(0);
+  };
+  expect(await hidden()).toBe(false);
+
+  // for all forms
+  await page.getByRole("navigation").getByRole("link", { name: "Standardwerte" }).click();
+  await expect(choice).toHaveValue("on");
+  await choice.selectOption({ label: "Aus" });
+  await expect(bar).toContainText("Hinweis nach der Prüfung von „Ein“ auf „Aus“");
+  await save();
+  await expect(choice).toHaveValue("off");
+  await rowShot(page, "21-done-defaults");
+  expect(await hidden()).toBe(true);
+
+  // one form keeps its own value, and gives it back
+  await page.getByRole("navigation").getByRole("link", { name: "Übersicht" }).click();
+  await page.getByRole("link", { name: "Kontaktformular" }).click();
+  await expect(choice).toHaveValue("off");
+  await choice.selectOption({ label: "Ein" });
+  await save();
+  await expect(choice).toHaveValue("on");
+  await rowShot(page, "22-done-way");
+  expect(await hidden()).toBe(false);
+  await page.getByRole("button", { name: "Hinweis nach der Prüfung zurücksetzen" }).click();
+  await save();
+  await expect(choice).toHaveValue("off");
+  expect(await hidden()).toBe(true);
+
+  // and the value for all forms goes back to the built-in one
+  await page.getByRole("navigation").getByRole("link", { name: "Standardwerte" }).click();
+  await page.getByRole("button", { name: "Hinweis nach der Prüfung zurücksetzen" }).click();
+  await save();
+  await expect(choice).toHaveValue("on");
+  expect(await hidden()).toBe(false);
 });
 
 test("defaults, IP lists, domains, access, sign out and in again", async ({ page }) => {
