@@ -383,3 +383,8 @@ Grenze: Wer den User-Agent ändert, mit sichtbarem Fenster fährt oder ein eigen
 
 Entscheidung: `problem` baut den deutschen Text aus der gespeicherten Zeile (`is_host_name`, `is_sitekey`, dieselben Prüfungen wie beim Speichern) statt die englische Prüfmeldung einzusetzen, und nennt die Einbindung im Text und im Weg zum Beheben. Zustand und Prüfung bleiben unverändert; API-Fehler und Log bleiben englisch.
 Grund: Beim Durchlauf für die Abnahme stand im deutschen Hinweis ein englischer Satz, dazu „Die Standardwerte enthält“ und `<Name>` als Platzhalter.
+
+## 2026-12-22: CNAME auf den Servernamen ist für sich richtig (Karte 43942973)
+
+Entscheidung: Führt die CNAME-Kette über `TORWACHE_PUBLIC_HOST`, werden die Adressen am Ende nicht mehr mit denen des Servers verglichen. Scheitert eine Abfrage zum Servernamen, bleibt es bei „nicht abgeschlossen“ (Karte 2699EF73).
+Grund: Antwortet der Servername wechselnd (Round Robin, neue Adresse bei DynDNS), lehnte die Prüfung einen richtigen CNAME als „anderer Server“ ab und riet zu genau diesem CNAME; im Lauf gegen echtes DNS gesehen (`www.github.com` auf `github.com`).

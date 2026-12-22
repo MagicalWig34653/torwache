@@ -301,3 +301,22 @@ fn the_real_client_answers_german_and_keeps_the_chain_of_an_nxdomain() {
     };
     assert!(!why.contains("name server"), "{why}");
 }
+
+#[test]
+fn a_cname_to_the_server_name_passes_although_its_addresses_differ_between_lookups() {
+    // round robin or a changing address: the server name answers differently each time it is asked
+    let resolver = Fake::default()
+        .name("torwache.example.org", &[], &["203.0.113.11"], &[])
+        .name(
+            DOMAIN,
+            &[(DOMAIN, "torwache.example.org")],
+            &["203.0.113.12"],
+            &["2001:db8::12"],
+        );
+    let by_name = Target::new(Some("torwache.example.org".into()), Vec::new());
+
+    let report = check(&resolver, DOMAIN, &by_name);
+
+    assert!(report.passed, "{}", text(&report));
+    assert_eq!(report.cname_chain, [DOMAIN, "torwache.example.org"]);
+}
