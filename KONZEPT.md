@@ -76,7 +76,7 @@ Aufgaben selbst werden nicht gespeichert (signiert, zustandslos). Die Rate je IP
 
 - Je Einbindung (Website, Formular oder Mandant) ein Schlüsselpaar (öffentlicher `sitekey`, geheimes `secret`) und eine Liste erlaubter Hostnamen (geprüft am `Origin` der Aufgabe).
 - `action` trennt Formulare, damit ein Token des Kontaktformulars nicht für ein anderes Formular gilt.
-- Fehlergründe sind feste Kennungen (`expired`, `used`, `bad_signature`, `wrong_action`, `rate_limited`, `bad_secret`, `before_start` für Aufgaben von vor dem Anlegen der Datenbank, `too_early` für zu früh gelöste Aufgaben bei `/v1/solve`, dazu `bad_solution`, `bad_sitekey`, `bad_origin`, `bad_request`, `unavailable`); keine Details über Signale.
+- Fehlergründe sind feste Kennungen (`expired`, `used`, `bad_signature`, `wrong_action`, `bad_secret`, `before_start` für Aufgaben von vor dem Anlegen der Datenbank, `too_early` für zu früh gelöste Aufgaben bei `/v1/solve`, dazu `bad_solution`, `bad_sitekey`, `bad_origin`, `bad_request`, `unavailable`); keine Details über Signale.
 - `GET /healthz`; die Zahlen je Ergebnis und Einbindung (ohne IP) liefert die Verwaltung.
 - Verwaltet wird über Verwaltungs-API und MCP auf eigener Adresse (Abschnitt 6); Secrets bleiben Dateien. Die Management-PWA folgt (Abschnitt 15).
 
@@ -173,7 +173,7 @@ legt zwei Einbindungen an. Abschnitt 4 und 5 beschreiben die **Standardwerte**; 
 | Signatur, Ablauf, Einmaligkeit, Bindung an Website und Aktion | Grundlage | **fest an** | keine; ohne sie gibt es kein Token |
 | Mindestalter | prüft hart | `on`, `off` | `seconds` = 1,5 (Bereich 0,5 bis 5) |
 | Proof-of-Work | Bremse | immer an | `bits` = 16 (Bereich 10 bis 22) |
-| Rate je IP | prüft hart | `on`, `off` | `window_s` = 300, `raise_at` = 40, `reject_at` = 128 |
+| Rate je IP | Bremse | `on`, `off` | `window_s` = 300, `raise_at` = 40 (+2 Bit), `slow_at` = 128 (+4 Bit) |
 | Automationsmerker (`navigator.webdriver`) | weiches Signal | `off`, `count`, `raise` | `extra_bits` = 2; Standardmodus `count` |
 | IP-Liste Tor | weiches Signal | `off`, `count`, `raise` | `extra_bits` = 2; Standardmodus `count` |
 | IP-Liste Spamhaus DROP | weiches Signal | `off`, `count`, `raise` | wie oben |
@@ -218,7 +218,7 @@ Die Einstellungen liegen in der Datenbank. Eine **neue** Datenbank übernimmt ei
 [defaults]
 min_age      = { mode = "on", seconds = 1.5 }
 pow          = { bits = 16 }
-rate         = { mode = "on", window_s = 300, raise_at = 40, reject_at = 128 }
+rate         = { mode = "on", window_s = 300, raise_at = 40, slow_at = 128 }
 automation   = { mode = "count" }
 ip_lists     = { tor = "count", spamhaus_drop = "count", datacenter = "count" }
 
@@ -233,7 +233,7 @@ sitekey      = "sk_partner_0002"
 secret_file  = "/run/secrets/partner_secret"
 hosts        = ["partner.example.org"]
 ip_lists     = { tor = "off", datacenter = "off", spamhaus_drop = "count" }
-rate         = { raise_at = 120, reject_at = 400 }
+rate         = { raise_at = 120, slow_at = 400 }
 exempt_ips   = ["192.0.2.0/24"]
 ```
 
@@ -261,12 +261,11 @@ Die Einstellungen ändern, **wann** etwas passiert, nicht **wie** es nach außen
 |---|---|---|---|
 | beliebig, `off` | keine | entfällt; der Grund kann nicht mehr auftreten | nichts |
 | weich, `count` | nur Zähler | keine Änderung | nichts |
-| weich oder Rate (`raise_at`), `raise` | mehr Rechenzeit | Aufgabe mit höherem `bits` | Zeile „Sicherheitsprüfung läuft …“, wenn es über 1 s dauert (Abschnitt 8) |
+| weich (`raise`) oder Rate (ab `raise_at`, ab `slow_at` deutlich mehr) | mehr Rechenzeit | Aufgabe mit höherem `bits` | Zeile „Sicherheitsprüfung läuft …“, wenn es über 1 s dauert (Abschnitt 8) |
 | Mindestalter, `on`, zu früh gelöst | abgelehnt | `/v1/solve`: 400, `too_early` (feste Kennung, Abschnitt 3); Widget wartet und löst von selbst neu | meist nichts |
-| Rate, `on`, über `reject_at` | abgelehnt | `/v1/challenge`: 429 mit `Retry-After`, `rate_limited` | „klappt gerade nicht …“ (Abschnitt 8) |
 | Token ungültig (Grundlage) | abgelehnt | `/v1/verify`: `success: false` mit festem Grund (Abschnitt 3) | Text des Servers des Betreibers (Abschnitt 7: 412 bzw. 503) |
 
-- Welche Gründe in einer Einbindung überhaupt vorkommen, folgt aus ihren Schaltern: Mit Rate `off` gibt es dort nie `rate_limited`.
+- Welche Gründe in einer Einbindung überhaupt vorkommen, folgt aus ihren Schaltern: Mit Rate `off` gibt es dort nie `rate_raised` und `rate_slowed`.
 - **Texte je Einbindung:** Der Dienst liefert keine Besuchertexte. Die Seite setzt den Hinweis mit Telefon und E-Mail selbst (z. B. `data-hint`),
   weil er auch bei ausgefallenem Dienst erscheinen muss. So braucht der Dienst keine Kontaktdaten der Kunden.
 - Das Fehlalarm-Budget (Abschnitt 7) wird mit den **Standardwerten und mit jeder Beispieldatei des Repos** geprüft. Eigene Werte außerhalb davon
@@ -280,7 +279,7 @@ Die Einstellungen ändern, **wann** etwas passiert, nicht **wie** es nach außen
 | Tor-Ausgang | **18 Bit** (+2), Zähler `tor` +1 | 16 Bit, kein Zähler für Tor (aus) |
 | Rechenzentrums-IP (VPN der Partnerfirma) | 16 Bit, Zähler `datacenter` +1 (nur zählen) | 16 Bit, kein Zähler (aus) |
 | 60 Aufgaben in 5 Minuten hinter einer IP | ab 40 schwerer, nicht abgelehnt | unverändert, erst ab 120 schwerer |
-| 150 Aufgaben in 5 Minuten | ab 128: `rate_limited`, 429 | noch nicht abgelehnt, erst ab 400 |
+| 150 Aufgaben in 5 Minuten | ab 128: **20 Bit** (+4), nicht abgelehnt | unverändert, ab 400 deutlich schwerer |
 | Adresse aus `192.0.2.0/24` (Ausnahmeliste) | keine Ausnahmeliste: gilt wie jede andere Adresse | weiche Signale und Rate außen vor |
 
 ### Prüfliste (zusätzlich zu Abschnitt 7)
@@ -304,9 +303,10 @@ Ausnahmen, in denen das nicht gilt, stehen unten.
 - Es kann beides: sofort lösen und erst auf `execute()`.
 
 **Erneuerung und Rate je IP:** Erneuert wird nur bei sichtbarem Tab und begonnenem Formular, höchstens eine Aufgabe je 4 Minuten und offenem
-Formular (dazu die Wiederholungen nach Fehlern). Vorschlag für die Grenzen je IP und 5 Minuten: ab 40 Aufgaben steigt die Schwierigkeit, ab
-128 kommt `rate_limited`. 20 Personen in einem gemeinsamen WLAN brauchen etwa 25 bis 40 und bleiben unter der Sperre; höchstens rechnen sie etwas
-länger. Wird die Sperre doch erreicht, sieht der Besucher den Text „klappt gerade nicht“ (Abschnitt 8); das gehört zu Entscheidung 5.
+Formular (dazu die Wiederholungen nach Fehlern). Grenzen je IP und 5 Minuten: ab 40 Aufgaben 2 Bit mehr, ab 128 Aufgaben
+4 Bit mehr (etwa die 16-fache Arbeit). **Abgelehnt wird über die Rate niemand:** Hinter einer Adresse können Menschen und ein Massenversender
+zugleich sitzen (Firmen- und Mobilfunknetze). 20 Personen in einem gemeinsamen WLAN brauchen etwa 25 bis 40 Aufgaben; höchstens rechnen sie etwas
+länger. Sendet über dieselbe Adresse jemand massenhaft, rechnen auch sie die schwere Aufgabe (auf schwachen Geräten einige Sekunden), kommen aber durch.
 
 ### Was Besucher erleben
 
@@ -328,13 +328,13 @@ erreichbarer Dienst sind unterscheidbar (z. B. 412 und 503), die Eingaben bleibe
 **Voraussetzung für den Umstieg:** Formulare senden erst mit fertigem Token.
 
 **Bewusste Ausnahmen, Entscheidung 5 in Abschnitt 14:** die Update-Lücke (eine Instanz, `stop-first`; erwartet sind Sekunden, nicht
-gemessen), der Verlust der Datenbank und sehr viele Besucher hinter einer IP (Rate). Zwei Instanzen würden die Lücke schließen, bräuchten aber gemeinsamen Speicher.
+gemessen) und der Verlust der Datenbank. Die frühere dritte Ausnahme (Rate je IP) ist seit 22.12.2026 entfallen. Zwei Instanzen würden die Lücke schließen, bräuchten aber gemeinsamen Speicher.
 
 ### Prüfliste (vor dem Einsatz grün)
 
 - Neustart zwischen Lösen und Absenden: Annahme. Dasselbe Token ein zweites Mal, auch nach Neustart: `used`.
 - Start mit neuer Datenbank: Aufgabe von davor `before_start`; Datenbank nicht beschreibbar: 503; beschädigte Datenbank: Start scheitert.
-- 20 Besucher hinter einer IP mit offenen Formularen über 15 Minuten: keine `rate_limited`-Antwort.
+- 20 Besucher hinter einer IP mit offenen Formularen über 15 Minuten: keine Ablehnung. Dasselbe, während die Adresse massenhaft Aufgaben abruft.
 - Dienst beim Absenden weg: 503, Eingaben da, nach Rückkehr gelingt der zweite Versuch (jedes Formular).
 - Mehr als 5 Minuten warten, Tab in den Ruhezustand und zurück: Annahme ohne Zutun.
 - Bibliothek: Test zuerst; feste Testvektoren (richtig, falsch signiert, abgelaufen, doppelt, falsche Aktion), die Rust und Widget gemeinsam prüfen.
@@ -438,7 +438,7 @@ Bau freigegeben am 07.12.2026, je Stufe eine Abnahme. Die ursprüngliche Aufteil
 3. Umstiegsschicht? **Empfehlung:** ja, schmal wie in Abschnitt 9.
 4. IP-Listen: Standardmodus nur zählen oder gleich erschweren? **Empfehlung:** erst zählen; je Einbindung abweichbar (Abschnitt 6).
 5. Ausnahmen von „nie abgelehnt“ (Abschnitt 7): kurze Update-Lücke, Verlust der Verbrauchsdatei, Rate je IP. **Empfehlung:** hinnehmen.
-   Alternative: bei Ausfall ungeprüft annehmen (keine Ablehnung, aber Spam während der Lücke). **Seit 20.12.2026:** Die Verbrauchsliste liegt in der Datenbank; die Ausnahme gilt für deren Verlust.
+   Alternative: bei Ausfall ungeprüft annehmen (keine Ablehnung, aber Spam während der Lücke). **Seit 22.12.2026:** Die Rate je IP lehnt nicht mehr ab, sie erschwert nur. **Seit 20.12.2026:** Die Verbrauchsliste liegt in der Datenbank; die Ausnahme gilt für deren Verlust.
 6. Ebene der Einstellungen: je Einbindung (`sitekey`) oder zusätzlich je `action` innerhalb einer Website? **Empfehlung:** nur je Einbindung; wer zwei Formulare einer Website verschieden schützen will, nimmt zwei `sitekey`.
 7. Einstellungen in Version 1 nur per Datei und Befehl `show`, oder gleich mit Verwaltungsseite? **Empfehlung:** nur Datei; Seite erst, wenn Erfahrung zeigt, dass sie gebraucht wird. **Ersetzt (Lino, 20.12.2026):** Management-PWA mit API im Eigenbetrieb (Abschnitt 15); Datei und `show` sind entfernt.
 8. Dürfen IP-Listen je Einbindung auch **sperren**? **Empfehlung:** nein in Version 1; erst nach Wochen mit Zählerwerten und eigener Entscheidung (Grundsatz „neue Signale zählen zuerst“, Abschnitt 7).

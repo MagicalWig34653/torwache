@@ -30,7 +30,7 @@ export function totals(integrations: any[]) {
 }
 
 export const raisedOf = (t: Record<string, number>) =>
-  Object.entries(t).reduce((sum, [code, n]) => (code.endsWith('_raised') ? sum + n : sum), 0);
+  Object.entries(t).reduce((sum, [code, n]) => (code.endsWith('_raised') || code === 'rate_slowed' ? sum + n : sum), 0);
 
 export function bars(range: Range, integrations: any[], end = Date.now()) {
   const slots = integrations.flatMap((i) => i.series);

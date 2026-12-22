@@ -233,14 +233,7 @@ fn visitor(proxies: &[Network], peer: IpAddr, headers: &HeaderMap) -> IpAddr {
 
 fn answer(a: verification::BrowserAnswer) -> Response {
     let status = StatusCode::from_u16(a.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-    let mut response =
-        (status, [(header::CONTENT_TYPE, "application/json")], a.body).into_response();
-    if let Some(seconds) = a.retry_after_s {
-        response
-            .headers_mut()
-            .insert(header::RETRY_AFTER, HeaderValue::from(seconds));
-    }
-    response
+    (status, [(header::CONTENT_TYPE, "application/json")], a.body).into_response()
 }
 
 async fn challenge(

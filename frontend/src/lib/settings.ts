@@ -80,18 +80,18 @@ export const checks: Check[] = [
     help: (v) =>
       v.rate.mode.value === 'off'
         ? 'Beliebig viele Versuche sind erlaubt.'
-        : `Ab ${v.rate.raise_at.value} Versuchen in ${v.rate.window_s.value / 60} Minuten schwerer, ab ${v.rate.reject_at.value} abgewiesen.`,
-    reset: { rate: { mode: null, raise_at: null, reject_at: null } },
-    settled: (v) => [v.rate.mode, v.rate.raise_at, v.rate.reject_at],
+        : `Ab ${v.rate.raise_at.value} Versuchen in ${v.rate.window_s.value / 60} Minuten schwerer, ab ${v.rate.slow_at.value} deutlich schwerer.`,
+    reset: { rate: { mode: null, raise_at: null, slow_at: null } },
+    settled: (v) => [v.rate.mode, v.rate.raise_at, v.rate.slow_at],
     current: (v) => {
       if (v.rate.mode.value === 'off') return 'off';
-      const found = rates.find(([, , a, b]) => a === v.rate.raise_at.value && b === v.rate.reject_at.value);
+      const found = rates.find(([, , a, b]) => a === v.rate.raise_at.value && b === v.rate.slow_at.value);
       return found?.[0] ?? 'own';
     },
     options: (v) => [
       { id: 'off', label: 'Aus', patch: { rate: { mode: 'off' } } },
-      ...rates.map(([id, label, raise_at, reject_at]) => ({ id, label, patch: { rate: { mode: 'on', raise_at, reject_at } } })),
-      ...(rates.some(([, , a, b]) => a === v.rate.raise_at.value && b === v.rate.reject_at.value)
+      ...rates.map(([id, label, raise_at, slow_at]) => ({ id, label, patch: { rate: { mode: 'on', raise_at, slow_at } } })),
+      ...(rates.some(([, , a, b]) => a === v.rate.raise_at.value && b === v.rate.slow_at.value)
         ? []
         : [{ id: 'own', label: 'Eigene Grenzen', patch: { rate: { mode: 'on' } } }]),
     ],
@@ -134,7 +134,8 @@ const fieldNames: Record<string, string> = {
   'pow.bits': 'Rechenaufwand',
   'rate.mode': 'Versuche je Adresse',
   'rate.raise_at': 'Versuche bis schwerer',
-  'rate.reject_at': 'Versuche bis abgewiesen',
+  'rate.slow_at': 'Versuche bis deutlich schwerer',
+  'rate.reject_at': 'Versuche bis abgewiesen', // history written before the rate stopped refusing
   'rate.window_s': 'Zeitraum der Versuche (Sekunden)',
   'automation.mode': 'Automatisierter Browser',
   'ip_lists.tor.mode': 'Tor-Netz',

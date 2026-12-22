@@ -175,6 +175,19 @@ test("sign in, create a way in with a preview, keep its key, see the numbers, ch
   await noHorizontalScroll(page);
   await page.setViewportSize({ width: 1280, height: 900 });
 
+  // many tries from one address make the check harder, nobody is turned away, and it is counted
+  await page.getByRole("link", { name: "Kontaktformular" }).click();
+  await page.getByLabel("Versuche je Adresse").selectOption({ label: "Streng" });
+  await page.getByRole("region", { name: "Ungespeicherte Änderungen" }).getByRole("button", { name: "Speichern" }).click();
+  await expect(page.getByText("Ab 20 Versuchen in 5 Minuten schwerer, ab 64 deutlich schwerer.")).toBeVisible();
+  for (let i = 0; i < 70; i++) {
+    const again = await request.post(host.api + "/v1/challenge", { headers: { Origin: origin }, data: { sitekey, action: "contact" } });
+    expect(again.status()).toBe(200);
+  }
+  await page.getByRole("link", { name: "Übersicht" }).first().click();
+  // tries 20 to 71 of this address, the slowed ones included
+  await expect(page.getByTestId("raised")).toHaveText("52");
+
   // delete: the numbers stay, marked
   await page.getByRole("link", { name: "Kontaktformular" }).click();
   await page.getByRole("button", { name: "Löschen …" }).click();

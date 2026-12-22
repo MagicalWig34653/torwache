@@ -89,4 +89,4 @@
     {@render source(shown.exempt_ips.from === mine, exemptChanged, 'Ausnahmen', { exempt_ips: null })}
   </li>
 </ul>
-<p class="mt-3 text-sm text-muted-foreground">Zählen: Treffer erscheinen nur in der Statistik. Erschweren: Die Aufgabe dauert für diesen Besucher etwas länger. Abweisen können nur „Mindestzeit“ und „Versuche je Adresse“.</p>
+<p class="mt-3 text-sm text-muted-foreground">Zählen: Treffer erscheinen nur in der Statistik. Erschweren: Die Aufgabe dauert für diesen Besucher etwas länger. Abweisen kann nur die „Mindestzeit“.</p>

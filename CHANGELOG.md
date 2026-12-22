@@ -6,6 +6,7 @@ die das laufende Image noch nicht kennt.
 - 22.12.2026: Verwaltungsseite im Browser: Eingangswege mit Vorschau, Schlüssel, Statistik, Zugänge. Einschalten
   mit `./setup.sh --admin-url` oder `TORWACHE_ADMIN_ORIGIN` in `.env`.
 - 22.12.2026: Passkey verloren? Der Befehl dafür steht in `docs/deployment.md`.
+- 22.12.2026: Viele Anfragen von einer Adresse sperren niemanden mehr aus, die Prüfung wird nur schwerer. Die Einstellung `reject_at` heißt jetzt `slow_at`.
 - 22.12.2026: `update.sh` zeigt vor der Rückfrage, was die neue Version bringt.
 - 22.12.2026: Eigene Domains: eintragen, DNS-Einträge ansehen und prüfen; ausgeliefert werden nur aktive.
 - 22.12.2026: Anmeldung mit Passkey über die Verwaltung, als Vorarbeit für die Oberfläche im Browser.

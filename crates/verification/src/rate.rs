@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv6Addr};
 
-/// More distinct senders than this are not counted: better a gap than rejecting real visitors;
+/// More distinct senders than this are not counted: better a gap than slowing real visitors;
 /// the proof of work still applies.
 const MAX_SENDERS: usize = 100_000;
 
@@ -25,19 +25,12 @@ fn sender(ip: IpAddr) -> IpAddr {
 }
 
 impl Rates {
-    /// Which challenge in the window this is. From `reject_at` on it is rejected and not
-    /// counted; the error gives the seconds until the next window.
-    pub fn count(
-        &mut self,
-        integration: &str,
-        ip: IpAddr,
-        window_s: u32,
-        reject_at: u32,
-        now_ms: u64,
-    ) -> Result<u32, u64> {
+    /// Which challenge in the window this is. Nothing is refused here: visitors and a bulk
+    /// sender can share one address, so the caller only makes the work harder.
+    pub fn count(&mut self, integration: &str, ip: IpAddr, window_s: u32, now_ms: u64) -> u32 {
         let key = (integration.to_string(), sender(ip));
         if self.0.len() >= MAX_SENDERS && !self.0.contains_key(&key) {
-            return Ok(1);
+            return 1;
         }
         let duration = u64::from(window_s) * 1000;
         let w = self.0.entry(key).or_insert(Window {
@@ -49,11 +42,8 @@ impl Rates {
             (w.since_ms, w.number) = (now_ms, 0);
         }
         w.end_ms = w.since_ms + duration;
-        if w.number + 1 >= reject_at {
-            return Err((w.end_ms - now_ms).div_ceil(1000));
-        }
-        w.number += 1;
-        Ok(w.number)
+        w.number = w.number.saturating_add(1);
+        w.number
     }
 
     /// Forgets expired windows: an IP stays at most as long as its window.
@@ -70,7 +60,7 @@ mod tests {
     fn expired_windows_are_forgotten() {
         let mut r = Rates::default();
         let ip = "192.0.2.1".parse().unwrap();
-        assert_eq!(r.count("a", ip, 60, 10, 0), Ok(1));
+        assert_eq!(r.count("a", ip, 60, 0), 1);
         r.prune(59_999);
         assert_eq!(r.0.len(), 1);
         r.prune(60_000);

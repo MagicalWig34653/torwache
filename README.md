@@ -158,8 +158,8 @@ Signaturschlüssel macht gespeicherte Schlüssel unlesbar (`secret_missing`, dan
 
 **Zahlen:** je Einbindung Summen und Verlauf, nach Stunden 14 Tage, nach Tagen 13 Monate, ohne IP-Adressen:
 `challenge` (ausgegeben), `solved` (gelöst), `verification` (Prüfungen), `ok` (angenommen), `unchecked` (ausgeschaltet, ungeprüft), Ablehnungen nach
-Grund (`used`, `expired`, `too_early`, `bad_secret`, `bad_origin`, `rate_limited` …) und Erschwernisse je Mechanismus
-(`rate_raised`, `automation_raised`, `tor_raised` …). Geschrieben wird alle zehn Sekunden und beim Beenden.
+Grund (`used`, `expired`, `too_early`, `bad_secret`, `bad_origin` …) und Erschwernisse je Mechanismus
+(`rate_raised`, `rate_slowed`, `automation_raised`, `tor_raised` …). Geschrieben wird alle zehn Sekunden und beim Beenden.
 
 ## Widget und Wechsel von Turnstile
 

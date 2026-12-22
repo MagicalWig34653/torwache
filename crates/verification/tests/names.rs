@@ -74,7 +74,10 @@ fn everything_the_guard_counts_is_described() {
 fn the_reasons_read_as_the_concept_names_them() {
     let text = |code: &str| describe(code).unwrap().text_de;
     assert_eq!(text("too_early"), "Zu schnell abgeschickt");
-    assert_eq!(text("rate_limited"), "Zu viele Versuche von einer Adresse");
+    assert_eq!(
+        text("rate_slowed"),
+        "Aufgabe stark erschwert wegen sehr vieler Anfragen"
+    );
     assert_eq!(text("used"), "Schon benutzt");
     assert_eq!(text("expired"), "Abgelaufen");
     // fakes, a wrong site or action and a wrong solution are all "Ungültig"

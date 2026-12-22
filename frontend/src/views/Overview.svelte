@@ -140,7 +140,7 @@
       ] as [label, value, note]}
         <div class="rounded-xl border border-border bg-card p-4">
           <p class="text-sm text-muted-foreground">{label}</p>
-          <p class="text-2xl font-bold">{number(value as number)}</p>
+          <p class="text-2xl font-bold" data-testid={label === 'Erschwert' ? 'raised' : undefined}>{number(value as number)}</p>
           <p class="text-sm text-muted-foreground">{note}</p>
         </div>
       {/each}
