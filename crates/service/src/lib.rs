@@ -21,7 +21,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde_json::Value;
 use verification::settings::{self, ConfigFile, Integration, IpList};
-use verification::{Guard, SECRET_MIN, Settings, SigningKey};
+use verification::{Guard, HOUR_MS, SECRET_MIN, Settings, SigningKey};
 
 use db::Db;
 
@@ -281,8 +281,8 @@ pub struct Service {
     ceremonies: Mutex<auth::Ceremonies>,
     /// Set by "update now"; the thread that keeps the IP lists fresh takes it.
     refresh: AtomicBool,
-    /// Per integration the latest hour whose surge is already in the log.
-    surges_logged: Mutex<BTreeMap<String, u64>>,
+    /// Per integration and window width the start of the latest surge that is in the log.
+    surges_logged: Mutex<BTreeMap<(String, u64), u64>>,
 }
 
 impl Deref for Service {
@@ -360,7 +360,7 @@ impl Service {
         warnings
     }
 
-    /// For the log: integrations with unusual traffic, each hour once.
+    /// For the log: integrations with unusual traffic, once per window.
     pub fn surge_warnings(&self, now_ms: u64) -> Vec<String> {
         let surges = self.guard.surges(now_ms).unwrap_or_else(|e| {
             eprintln!("{e}");
@@ -372,10 +372,24 @@ impl Service {
             .unwrap_or_else(PoisonError::into_inner);
         surges
             .into_iter()
-            .filter(|(name, surge)| logged.insert(name.clone(), surge.time) < Some(surge.time))
+            .filter(|(name, surge)| {
+                let key = (name.clone(), surge.hours);
+                // the window of a day moves on every hour; one message per window is enough
+                let due = logged
+                    .get(&key)
+                    .is_none_or(|&last| surge.time >= last + surge.hours * HOUR_MS);
+                if due {
+                    logged.insert(key, surge.time);
+                }
+                due
+            })
             .map(|(name, surge)| {
+                let window = match surge.hours {
+                    1 => "one hour".to_string(),
+                    hours => format!("{hours} hours"),
+                };
                 format!(
-                    "warning: [integration.{name}] unusual traffic: {} challenges within one hour, usually at most {}",
+                    "warning: [integration.{name}] unusual traffic: {} challenges within {window}, usually at most {}",
                     surge.challenges, surge.usual
                 )
             })

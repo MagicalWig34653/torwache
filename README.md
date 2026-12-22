@@ -137,9 +137,11 @@ Grund (`used`, `expired`, `too_early`, `bad_secret`, `bad_origin` …) und Ersch
 (`rate_raised`, `rate_slowed`, `automation_raised`, `tor_raised` …). Geschrieben wird alle zehn Sekunden und beim Beenden.
 
 **Ungewöhnlich viel Betrieb:** Hat eine Einbindung in dieser oder der letzten Stunde mindestens 100 Aufgaben und mindestens
-dreimal so viele wie in ihrer üblichen Spitzenstunde, nennt die Statistik das unter `surge` (Beginn der Stunde, Aufgaben,
-üblicher Wert) und das Log einmal je Stunde. Es wird nichts erschwert. So fällt Versand über viele Adressen auf, den die
-Rate je Adresse nicht sieht; langsam verteilten Versand unter der Schwelle erkennt Torwache nicht.
+dreimal so viele wie in ihrer üblichen Spitzenstunde, oder in den letzten 24 Stunden mindestens 300 und mindestens dreimal
+so viele wie an einem üblichen Tag, nennt die Statistik das unter `surge` (Beginn und Breite des Zeitraums in Stunden,
+Aufgaben, üblicher Wert) und das Log einmal je Zeitraum. Es wird nichts erschwert. So fällt Versand über viele Adressen auf,
+den die Rate je Adresse nicht sieht. Nicht erkannt wird, was zusammen mit den echten Besuchern unter dem Dreifachen des
+Üblichen bleibt, oder unter 100 je Stunde und zugleich unter 300 in 24 Stunden.
 
 ## Widget und Wechsel von Turnstile
 

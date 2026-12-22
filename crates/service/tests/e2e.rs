@@ -563,3 +563,48 @@ fn refreshing_without_a_loaded_list_says_so() {
         json!([])
     );
 }
+
+/// The running program reports a sender that never reaches the hourly floor, in the management
+/// API and in the log. Earlier hours are written through the same service with a set clock.
+#[test]
+fn a_sender_spread_over_a_day_is_reported_by_the_program() {
+    const HOUR: u64 = 3_600_000;
+    let e = Env::new(&config());
+    let now = service::http::now_ms();
+    let seeded = e.service();
+    let send_at = |count: u32, time: u64| {
+        for n in 0..count {
+            contact(
+                &seeded,
+                &format!("10.0.{}.{}", n / 256, n % 256),
+                false,
+                time,
+            )
+            .unwrap();
+        }
+    };
+    for day in 1..=3 {
+        send_at(20, now - day * 24 * HOUR);
+    }
+    for ago in 1..=3 {
+        send_at(99, now - ago * HOUR);
+    }
+    seeded.maintain(now);
+    drop(seeded);
+
+    let mut p = Program::start(&e, "127.0.0.1/32");
+    for n in 0..99 {
+        let from = format!("198.18.4.{n}");
+        assert_eq!(p.challenge(Some(&from)).status, 200);
+    }
+    let all = p.admin("GET", "/admin/v1/stats", Value::Null);
+    let surge = &all.json()["integrations"]["contact"]["surge"];
+    assert_eq!(
+        (&surge["hours"], &surge["challenges"], &surge["usual"]),
+        (&json!(24), &json!(396), &json!(20)),
+        "{surge}"
+    );
+    assert!(!all.text.contains("198.18.4."), "{}", all.text);
+    let line = p.log_line("unusual traffic");
+    assert!(line.contains("within 24 hours"), "{line}");
+}
