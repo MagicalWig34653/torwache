@@ -48,7 +48,7 @@ pub struct ChangesQuery {
     pub limit: Option<usize>,
 }
 
-/// Every value of a section by its path, `rate.reject_at`; lists stay whole.
+/// Every value of a section by its path, `rate.slow_at`; lists stay whole.
 fn flatten(prefix: &str, value: &Value, into: &mut BTreeMap<String, Value>) {
     match value {
         Value::Object(map) => {
@@ -153,7 +153,7 @@ fn values(i: &Integration, loaded: &[IpList]) -> Value {
             "mode": on(&i.rate_on),
             "window_s": value(i.window_s.value, &i.window_s),
             "raise_at": value(i.raise_at.value, &i.raise_at),
-            "reject_at": value(i.reject_at.value, &i.reject_at),
+            "slow_at": value(i.slow_at.value, &i.slow_at),
         },
         "automation": signal(&i.automation),
         "ip_lists": {

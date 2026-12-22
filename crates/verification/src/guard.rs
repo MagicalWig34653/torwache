@@ -15,6 +15,9 @@ use crate::{ChallengeSpec, Confirmation, Reason, SigningKey, Store};
 
 /// Additional bits from `raise_at` on.
 const RATE_EXTRA_BITS: u8 = 2;
+/// Additional bits from `slow_at` on, about 16 times the work. This brakes a bulk sender instead
+/// of refusing the address; more would outlast the widget's attempt on a slow phone.
+const RATE_SLOW_EXTRA_BITS: u8 = 4;
 /// All surcharges together.
 const MAX_EXTRA_BITS: u8 = 6;
 /// A shorter secret of an operator's server is refused.
@@ -40,7 +43,6 @@ pub enum Rejection {
     UnknownSitekey,
     BadOrigin,
     BadRequest,
-    Rate { retry_after_s: u64 },
 }
 
 /// Counted but not yet handed to the store: per integration, name and start of the hour.
@@ -316,7 +318,7 @@ impl Guard {
         })
     }
 
-    /// Additional bits for this visitor, or the rejection by the rate.
+    /// Additional bits for this visitor.
     fn surcharge(
         &self,
         name: &str,
@@ -324,7 +326,7 @@ impl Guard {
         automation: bool,
         ip: IpAddr,
         now_ms: u64,
-    ) -> Result<u8, Rejection> {
+    ) -> u8 {
         // soft signals do not add up: the largest surcharge applies
         let mut extra = 0;
         if automation && i.automation.mode.value != Mode::Off {
@@ -343,18 +345,16 @@ impl Guard {
             }
         }
         if i.rate_on.value {
-            let number = lock(&self.rates)
-                .count(name, ip, i.window_s.value, i.reject_at.value, now_ms)
-                .map_err(|retry_after_s| {
-                    self.count(name, "rate_limited", now_ms);
-                    Rejection::Rate { retry_after_s }
-                })?;
-            if number >= i.raise_at.value {
+            let number = lock(&self.rates).count(name, ip, i.window_s.value, now_ms);
+            if number >= i.slow_at.value {
+                self.count(name, "rate_slowed", now_ms);
+                extra += RATE_SLOW_EXTRA_BITS;
+            } else if number >= i.raise_at.value {
                 self.count(name, "rate_raised", now_ms);
                 extra += RATE_EXTRA_BITS;
             }
         }
-        Ok(extra.min(MAX_EXTRA_BITS))
+        extra.min(MAX_EXTRA_BITS)
     }
 
     pub fn challenge(
@@ -379,7 +379,7 @@ impl Guard {
         // switched off: the widget on the page keeps working, but nothing can reject or slow it
         let checked = i.active.value;
         let extra = if checked && !is_exempt(i, ip) {
-            self.surcharge(name, i, request.automation, ip, now_ms)?
+            self.surcharge(name, i, request.automation, ip, now_ms)
         } else {
             0
         };

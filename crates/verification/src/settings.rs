@@ -100,7 +100,7 @@ pub struct Integration {
     pub rate_on: Setting<bool>,
     pub window_s: Setting<u32>,
     pub raise_at: Setting<u32>,
-    pub reject_at: Setting<u32>,
+    pub slow_at: Setting<u32>,
     pub automation: Signal,
     pub tor: Signal,
     pub spamhaus_drop: Signal,
@@ -189,7 +189,7 @@ struct RawRate {
     mode: Option<OnOff>,
     window_s: Option<u32>,
     raise_at: Option<u32>,
-    reject_at: Option<u32>,
+    slow_at: Option<u32>,
 }
 
 #[derive(Deserialize, Default)]
@@ -336,7 +336,7 @@ fn check_section(s: &Section, place: &str, loaded: &[IpList]) -> Result<(), Conf
     in_range(place, "pow.bits", s.pow.bits, 10..=22)?;
     in_range(place, "rate.window_s", s.rate.window_s, 60..=3600)?;
     in_range(place, "rate.raise_at", s.rate.raise_at, 1..=100_000)?;
-    in_range(place, "rate.reject_at", s.rate.reject_at, 1..=100_000)?;
+    in_range(place, "rate.slow_at", s.rate.slow_at, 1..=100_000)?;
     for (field, signal) in [
         ("automation", &s.automation),
         ("ip_lists.tor", &s.ip_lists.tor),
@@ -501,7 +501,7 @@ fn resolve(
         rate_on: on(pick(OnOff::On, defaults.rate.mode, own.rate.mode)),
         window_s: pick(300, defaults.rate.window_s, own.rate.window_s),
         raise_at: pick(40, defaults.rate.raise_at, own.rate.raise_at),
-        reject_at: pick(128, defaults.rate.reject_at, own.rate.reject_at),
+        slow_at: pick(128, defaults.rate.slow_at, own.rate.slow_at),
         automation: signal(&defaults.automation, &own.automation),
         tor: list(IpList::Tor, &d.tor, &o.tor),
         spamhaus_drop: list(IpList::SpamhausDrop, &d.spamhaus_drop, &o.spamhaus_drop),
@@ -512,9 +512,9 @@ fn resolve(
             networks(place, own.exempt_ips.as_deref())?,
         ),
     };
-    if integration.reject_at.value < integration.raise_at.value {
+    if integration.slow_at.value < integration.raise_at.value {
         return Err(ConfigError(format!(
-            "{place}: rate.reject_at is smaller than rate.raise_at"
+            "{place}: rate.slow_at is smaller than rate.raise_at"
         )));
     }
     Ok(integration)

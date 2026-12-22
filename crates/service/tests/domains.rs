@@ -389,3 +389,51 @@ fn the_old_address_stays_served_a_dns_outage_keeps_an_active_domain_and_a_cname_
         .json();
     assert_eq!(a["state"], "failed");
 }
+
+#[test]
+fn with_only_the_server_name_set_a_dns_outage_keeps_an_active_domain_and_says_what_failed() {
+    let dns = FakeDns::start();
+    dns.addresses(HOST, &[V4], &[V6]);
+    dns.cname(DOMAIN, HOST);
+    let e = Env::new(CONFIG);
+    let server = dns.address.to_string();
+    let p = Program::start_with(
+        &e,
+        "",
+        &[
+            ("TORWACHE_DNS_SERVER", &server),
+            ("TORWACHE_PUBLIC_HOST", HOST),
+        ],
+    );
+    let path = format!("/admin/v1/domains/{DOMAIN}");
+    let a = p.admin("PUT", &path, Value::Null).json();
+    let notice = a["notice"].as_str().unwrap();
+    assert!(notice.contains("Entfernst"), "{notice}");
+    let a = p
+        .admin("POST", &format!("{path}/check"), Value::Null)
+        .json();
+    assert_eq!(a["state"], "active", "{a}");
+
+    dns.mute(true);
+    let a = p
+        .admin("POST", &format!("{path}/check"), Value::Null)
+        .json();
+    assert_eq!(a["state"], "active", "{a}");
+    let said = a["status_text"].as_str().unwrap();
+    assert!(said.contains("nicht abschließen"), "{said}");
+    assert!(!said.contains("TORWACHE_PUBLIC"), "{said}");
+    assert_eq!(via(&p, DOMAIN, "/turnstile/v0/api.js").status, 200);
+
+    // the server's own name has no DNS record: that is named, and it is a real fault
+    dns.mute(false);
+    dns.remove(HOST);
+    let a = p
+        .admin("POST", &format!("{path}/check"), Value::Null)
+        .json();
+    assert_eq!(a["state"], "failed");
+    let said = a["status_text"].as_str().unwrap();
+    assert!(
+        said.contains(HOST) && said.contains("keinen DNS-Eintrag"),
+        "{said}"
+    );
+}

@@ -7,7 +7,6 @@ mod common;
 use common::*;
 use rustix::time::{ClockId, clock_gettime};
 use serde_json::{Value, json};
-use service::Rejection;
 use std::collections::BTreeMap;
 use verification::Reason;
 use verification::settings::IpList;
@@ -140,10 +139,8 @@ fn profile(strict: bool) -> Vec<Value> {
             };
             assert_eq!(value.unwrap().bits, if n < 40 { base } else { base + 2 });
         }
-        assert!(matches!(
-            samples.record("rate_limit", "rate_limited", 0, next),
-            Err(Rejection::Rate { retry_after_s: 300 })
-        ));
+        let slowed = samples.record("rate_slow", "raise", base + 4, next);
+        assert_eq!(slowed.unwrap().bits, base + 4);
         assert_eq!(contact(&s, "192.0.2.3", false, at).unwrap().bits, base);
     }
     for (_, name, _, _) in lists {

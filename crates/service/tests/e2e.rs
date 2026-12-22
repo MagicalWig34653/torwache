@@ -155,7 +155,7 @@ fn errors_cors_healthz_and_counters() {
 fn rate_per_visitor_ip_only_from_configured_proxies() {
     let e = Env::new(&config().replace(
         "pow = { bits = 10 }",
-        "pow = { bits = 10 }\nrate = { raise_at = 2, reject_at = 3 }",
+        "pow = { bits = 10 }\nrate = { raise_at = 2, slow_at = 3 }",
     ));
     let p = Program::start(&e, "127.0.0.1, 10.0.0.0/8");
     let from = |chain: &str| p.challenge(Some(chain));
@@ -163,29 +163,20 @@ fn rate_per_visitor_ip_only_from_configured_proxies() {
     // the visitor cannot fake anything on the left, the proxy on the right is skipped
     assert_eq!(from("192.0.2.1, 203.0.113.9, 10.1.2.3").json()["bits"], 12);
     let a = from("203.0.113.9");
-    assert_eq!(
-        (a.status, a.json()),
-        (429, json!({"reason": "rate_limited"}))
-    );
-    let wait: u64 = a.header("retry-after").unwrap().parse().unwrap();
-    assert!((1..=300).contains(&wait));
-    assert_eq!(
-        a.header("access-control-allow-origin"),
-        Some(ORIGIN_CONTACT)
-    );
+    assert_eq!((a.status, a.json()["bits"].as_u64()), (200, Some(14)));
     assert_eq!(from("203.0.113.10").status, 200);
     drop(p);
 
     // without a configured proxy only the connection counts
     let p = Program::start(&e, "");
-    let from = |chain: &str| p.challenge(Some(chain)).status;
+    let from = |chain: &str| p.challenge(Some(chain)).json()["bits"].as_u64().unwrap();
     assert_eq!(
         [
             from("203.0.113.1"),
             from("203.0.113.2"),
             from("203.0.113.3")
         ],
-        [200, 200, 429]
+        [10, 12, 14]
     );
 }
 

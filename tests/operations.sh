@@ -126,6 +126,28 @@ test "$(started)" != "$at" || die "redeploy did not restart"
 has .env "TORWACHE_IMAGE=$repo:v2"
 accept forms.example.org
 
+say "3b rollback across a database change points to the backup from before the update"
+# a "newer" image: while it stops, it marks the database (SQLite user_version) as written by a newer version
+cat >"$context/newer.sh" <<'NEWER'
+#!/bin/sh
+torwache &
+pid=$!
+trap 'kill $pid; wait $pid; printf "\000\000\003\347" | dd of=/var/lib/torwache/torwache.db bs=1 seek=60 conv=notrunc 2>/dev/null; exit 0' TERM
+wait $pid
+NEWER
+printf 'FROM %s:v2\nCOPY --chmod=755 newer.sh /newer.sh\nENTRYPOINT ["/newer.sh"]\n' "$repo" >"$context/Dockerfile"
+docker build -q -t "$repo:newer" "$context" >/dev/null
+docker push -q "$repo:newer" >/dev/null
+./update.sh --tag newer --yes >"$root/newer.log" 2>&1 || { cat "$root/newer.log"; die "update to the newer image"; }
+before_update=$(sed -n 's/^Sicherung: //p; s/^    Sicherung: //p' "$root/newer.log")
+./update.sh --rollback --yes >"$root/too-old.log" 2>&1 && die "the older image must refuse the newer database"
+has "$root/too-old.log" "./restore.sh $before_update"
+lacks "$root/too-old.log" 'update.sh --rollback'
+./restore.sh "$before_update" --yes >"$root/back.log" 2>&1 || { cat "$root/back.log"; die "restore after rollback"; }
+accept forms.example.org
+for tag in v1 v2; do ./update.sh --tag "$tag" --yes >/dev/null 2>&1 || die "back to $tag"; done
+accept forms.example.org
+
 say "4 GitHub unreachable: readable message, nothing changed; rollback still works"
 git remote set-url origin "file://$root/nowhere.git"
 ./update.sh --yes >"$root/offline.log" 2>&1 && die "update without GitHub must stop"
@@ -232,6 +254,8 @@ git reset -q --hard "$(git -C "$pub" rev-parse deploy~2)"
 printf 'services: {}\n' >stack.override.yml
 mkdir -p backups && echo keep >backups/keep
 size_before=$(du -sk .git | cut -f1)
+# looking first must not make published commits look like the operator's own
+./update.sh --dry-run >"$root/full-dry.log" 2>&1 || { cat "$root/full-dry.log"; die "dry run of full clone"; }
 ./update.sh --yes >"$root/full.log" 2>&1 || { cat "$root/full.log"; die "update of full clone"; }
 size_after=$(du -sk .git | cut -f1)
 has "$root/full.log" 'Git-Ordner'

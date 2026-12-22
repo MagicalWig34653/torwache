@@ -130,12 +130,11 @@ Torwache zählt nur. Nach KONZEPT.md Abschnitt 15 übernimmt das Gastsystem von 
   <tr><th style="width:30%">Kennzahl</th><th>Zähler bzw. Grund (heute im Dienst)</th><th>Torwache-PWA</th><th>Angriffs-Einblick</th></tr>
   <tr><td>Aufgaben ausgegeben / gelöst</td><td><code>challenge</code> (heute), <code>solved</code> (neu in Paket 6)</td><td>Übersicht, Eingangsweg</td><td>nicht gezeigt (keine Anfrage am Formular)</td></tr>
   <tr><td>Prüfungen bestanden</td><td><code>ok</code> (heute, bei der Prüfung)</td><td>Übersicht, Eingangsweg</td><td>nicht gezeigt</td></tr>
-  <tr><td>Zu schnell abgeschickt</td><td><code>too_early</code></td><td rowspan="5">Anzahl je Grund, gleicher deutscher Text</td><td rowspan="5">Grund jeder einzelnen Anfrage, <b>gleicher Text</b>; Summe je Eingangsweg und Zeitraum stimmt mit Torwache überein</td></tr>
-  <tr><td>Zu viele Versuche von einer Adresse</td><td><code>rate_limited</code></td></tr>
+  <tr><td>Zu schnell abgeschickt</td><td><code>too_early</code></td><td rowspan="4">Anzahl je Grund, gleicher deutscher Text</td><td rowspan="4">Grund jeder einzelnen Anfrage, <b>gleicher Text</b>; Summe je Eingangsweg und Zeitraum stimmt mit Torwache überein</td></tr>
   <tr><td>Schon benutzt</td><td><code>used</code></td></tr>
   <tr><td>Abgelaufen</td><td><code>expired</code></td></tr>
   <tr><td>Ungültig (Fälschung, falsche Website oder Aktion)</td><td><code>bad_signature</code>, <code>bad_origin</code>, <code>wrong_action</code>, <code>bad_solution</code></td></tr>
-  <tr><td>Erschwert je Prüfung und Liste</td><td><code>&lt;name&gt;_raised</code></td><td>Übersicht, IP-Listen</td><td>Hinweis an der Anfrage („erschwert: Tor-Netz“)</td></tr>
+  <tr><td>Erschwert je Prüfung und Liste</td><td><code>&lt;name&gt;_raised</code>, <code>rate_slowed</code></td><td>Übersicht, IP-Listen</td><td>Hinweis an der Anfrage („erschwert: Tor-Netz“)</td></tr>
   <tr><td>Abgewiesen vom Formular-Backend selbst (z. B. falsche Aufrufart)</td><td>Gründe des Backends</td><td>nicht gezeigt, Torwache sieht sie nicht</td><td>ja</td></tr>
 </table>
 <ul>

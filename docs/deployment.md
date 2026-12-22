@@ -68,6 +68,10 @@ so gewollt, weil derselbe Stack für Swarm gilt.
 
 `--rollback` und `--redeploy` gehen auch, wenn GitHub nicht erreichbar ist.
 
+Hat das neue Image die Datenbank umgebaut, startet das alte nach `--rollback` nicht („written by a newer
+version“). Dann nennt `update.sh` die Sicherung von vor dem Update: `./restore.sh <Ordner>` holt diesen
+Stand zurück, Änderungen seit dem Update gehen dabei verloren.
+
 **Eigene Änderungen an Betriebsdateien** bleiben erhalten, solange sie zum neuen Stand passen. Passen sie
 nicht, hält `update.sh` an, nennt die Dateien und ändert nichts. Dann die Änderung ansehen (`git diff`),
 anderswo merken, `git checkout -- <Datei>` und erneut ausführen. Eigene Compose-Zusätze gehören in
@@ -246,8 +250,8 @@ nicht mehr besteht, schaltet sie wieder ab. DNS-Änderungen brauchen manchmal ei
 `/v1/challenge`, `/v1/solve`) nur noch unter aktiven Domains (sonst `421`). `/healthz`, `/v1/verify` und `siteverify`
 hängen nicht am Host-Namen, die Aufrufe der Server der Gastsysteme laufen also weiter. Der Servername aus
 `TORWACHE_PUBLIC_HOST` antwortet immer. Lädt ein Formular das Widget unter einer anderen bisherigen Adresse, trage
-diese **vor** der neuen Domain ebenfalls ein und prüfe sie, sonst fällt das Formular aus. Die Antwort beim Eintragen
-nennt das im Feld `notice`.
+diese ebenfalls ein und prüfe sie, sonst fällt das Formular aus, bis das erledigt ist. Entfernst du alle Domains, gilt
+wieder alles wie vorher. Die Antwort beim Eintragen nennt das im Feld `notice`.
 Stört der DNS-Server nur kurz, bleibt eine aktive Domain aktiv; die Antwort sagt, dass die Prüfung nicht abgeschlossen werden konnte. Ohne eingetragene Domain
 bleibt alles wie bisher. `GET /admin/v1/integrations/<name>/embed?domain=check.kunde.example` oder MCP
 `get_embed_code` liefert den Einbau-Code mit der gewählten Domain.
