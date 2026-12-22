@@ -173,7 +173,7 @@ legt zwei Einbindungen an. Abschnitt 4 und 5 beschreiben die **Standardwerte**; 
 | Signatur, Ablauf, Einmaligkeit, Bindung an Website und Aktion | Grundlage | **fest an** | keine; ohne sie gibt es kein Token |
 | Mindestalter | prüft hart | `on`, `off` | `seconds` = 1,5 (Bereich 0,5 bis 5) |
 | Proof-of-Work | Bremse | immer an | `bits` = 16 (Bereich 10 bis 22) |
-| Rate je IP | Bremse | `on`, `off` | `window_s` = 300, `raise_at` = 40 (+2 Bit), `slow_at` = 128 (+4 Bit) |
+| Rate je IP | Bremse | `on`, `off` | `window_s` = 300, `raise_at` = 40 (+2 Bit), `slow_at` = 128 (+4 Bit); ab 4 × `slow_at` in einer Stunde ebenfalls +4 Bit |
 | Automationsmerker (`navigator.webdriver`) | weiches Signal | `off`, `count`, `raise` | `extra_bits` = 2; Standardmodus `count` |
 | IP-Liste Tor | weiches Signal | `off`, `count`, `raise` | `extra_bits` = 2; Standardmodus `count` |
 | IP-Liste Spamhaus DROP | weiches Signal | `off`, `count`, `raise` | wie oben |
@@ -304,9 +304,19 @@ Ausnahmen, in denen das nicht gilt, stehen unten.
 
 **Erneuerung und Rate je IP:** Erneuert wird nur bei sichtbarem Tab und begonnenem Formular, höchstens eine Aufgabe je 4 Minuten und offenem
 Formular (dazu die Wiederholungen nach Fehlern). Grenzen je IP und 5 Minuten: ab 40 Aufgaben 2 Bit mehr, ab 128 Aufgaben
-4 Bit mehr (etwa die 16-fache Arbeit). **Abgelehnt wird über die Rate niemand:** Hinter einer Adresse können Menschen und ein Massenversender
+4 Bit mehr (etwa die 16-fache Arbeit). Dasselbe gilt ab 4 × `slow_at` (512) Aufgaben je IP in einer Stunde, sonst
+zahlte ein Versender, der knapp unter 128 je 5 Minuten bleibt, nie den hohen Preis; die IP bleibt dafür höchstens eine
+Stunde im Speicher. **Abgelehnt wird über die Rate niemand:** Hinter einer Adresse können Menschen und ein Massenversender
 zugleich sitzen (Firmen- und Mobilfunknetze). 20 Personen in einem gemeinsamen WLAN brauchen etwa 25 bis 40 Aufgaben; höchstens rechnen sie etwas
-länger. Sendet über dieselbe Adresse jemand massenhaft, rechnen auch sie die schwere Aufgabe (auf schwachen Geräten einige Sekunden), kommen aber durch.
+länger. Sendet über dieselbe Adresse jemand massenhaft, rechnen auch sie die schwere Aufgabe (auf schwachen Geräten einige Sekunden, bis zu eine Stunde lang), kommen aber durch.
+
+**Verteilter Versand:** Viele Adressen mit je wenigen Aufgaben bleiben unter jeder Grenze je IP. Sichtbar ist nur die Summe
+je Einbindung: Eine Stunde mit mindestens 100 Aufgaben und mindestens dem Dreifachen der üblichen Spitzenstunde (Median der
+Tagesspitzen der letzten 7 Tage, ab einem Tag Verlauf) steht als `surge` in der Statistik und einmal im Log. Das meldet nur,
+es erschwert nichts, denn eine Welle kann auch eine Aktion mit echten Menschen sein, und braucht keine IP-Adressen.
+**Nicht erreichbar** bleibt: Versand unter dieser Schwelle, ein langsames Anwachsen oder eine Welle, die länger als vier
+Tage dauert (sie wird selbst zum Üblichen), und die Zuordnung, welche Anfragen der Welle von Bots stammen. Botnetze über
+Privatanschlüsse erkennt Torwache ohne fremde Netzdaten nicht.
 
 ### Was Besucher erleben
 

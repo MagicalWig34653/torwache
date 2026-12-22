@@ -3,6 +3,8 @@
 Für Betreiber: neue Einträge oben, eine Zeile je Änderung. `./update.sh` zeigt vor der Rückfrage die Zeilen,
 die das laufende Image noch nicht kennt.
 
+- 22.12.2026: Wer von einer Adresse 512 Prüfungen in einer Stunde holt (vierfaches `slow_at`), rechnet schwerer, auch knapp unter der 5-Minuten-Grenze. Die Adresse bleibt dafür bis zu eine Stunde im Speicher.
+- 22.12.2026: Ungewöhnlich viele Prüfungen eines Eingangswegs (verteilter Versand) stehen in Statistik und Log.
 - 22.12.2026: Scheitert der Rückweg an einer neueren Datenbank, nennt `update.sh` die Sicherung von vor dem Update.
 - 22.12.2026: Viele Anfragen von einer Adresse sperren niemanden mehr aus, die Prüfung wird nur schwerer. Die Einstellung `reject_at` heißt jetzt `slow_at`.
 - 22.12.2026: `update.sh` zeigt vor der Rückfrage, was die neue Version bringt.

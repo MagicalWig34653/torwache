@@ -342,3 +342,21 @@ Abnahmekriterien (Karte 10111EFA), gemessen nur lokal im Mischverkehr-Test (`bot
 1. Ein Besucher am Anschluss eines Massenversenders bekommt immer eine Aufgabe und wird angenommen: 0 von 10 abgewiesen, auch nach 2000 Anfragen derselben Adresse, mit Standardwerten und jeder Beispieldatei.
 2. Der Massenversender wird gebremst: ab der 128. Aufgabe je 5 Minuten 4 Bit mehr (16-fache Arbeit); 200 Anmeldungen kosten ihn mindestens das Sechsfache von 200 Besuchern an eigenen Anschlüssen.
 3. Die Aufgabe bleibt lösbar: höchstens 6 Bit über der Grundschwierigkeit.
+
+## 2026-12-22: Zweite Schwelle über eine Stunde, Standardwerte bleiben (Karte 304ABAF8)
+Entscheidung: `raise_at` = 40 und `slow_at` = 128 je 300 s bleiben. Zusätzlich gilt ab 4 × `slow_at` Aufgaben je IP in einer
+Stunde derselbe Zuschlag wie ab `slow_at` (4 Bit), ohne eigene Einstellung. Abgelehnt wird weiterhin niemand; die IP bleibt
+höchstens eine Stunde im Speicher (bisher: so lange wie das Fenster, Standard 5 Minuten).
+Grund: Fehlalarm-Budget. Niedrigere Werte träfen Büro und Mobilfunk-NAT (20 Personen in einem WLAN brauchen 25 bis 40
+Aufgaben, KONZEPT.md Abschnitt 7), höhere halfen dem Versender. Wer unter 40 je 5 Minuten bleibt (bis 468 je Stunde), merkt
+nichts; wer in einer Stunde über 512 kommt, rechnet nur länger. Ohne die Stunde zahlte ein Versender mit 127 je Fenster
+(rund 36.000 am Tag) im Mittel nur das 3-Fache statt jetzt des 11,7-Fachen (KONZEPT.md Abschnitt 7, Bericht vom 21.12., Schwäche 6).
+
+## 2026-12-22: Verteilter Versand wird gemeldet, nicht erschwert (Karte F77A2CEB)
+Entscheidung: `surge` je Einbindung: diese oder die letzte Stunde hat mindestens 100 Aufgaben und mindestens das Dreifache
+der üblichen Spitzenstunde (Median der Tagesspitzen aus bis zu 7 Tagen, mindestens ein Tag Verlauf). Berechnet aus den
+vorhandenen Stundenzahlen, ohne IP-Adressen; in Statistik (API und MCP) und einmal je Stunde im Log. Keine Einstellung,
+kein Zuschlag.
+Grund: Ohne fremde Netzdaten ist nur die Summe je Einbindung sichtbar, und die trifft bei einem Zuschlag alle Besucher,
+auch bei einer echten Aktion („IP-Listen zuerst nur zählen“, gleiche Abwägung). Nicht erreichbar: Versand unter der Schwelle,
+langsames Anwachsen, Wellen über vier Tage, Botnetze über Privatanschlüsse.
