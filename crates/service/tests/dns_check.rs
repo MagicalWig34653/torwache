@@ -320,3 +320,96 @@ fn a_cname_to_the_server_name_passes_although_its_addresses_differ_between_looku
     assert!(report.passed, "{}", text(&report));
     assert_eq!(report.cname_chain, [DOMAIN, "torwache.example.org"]);
 }
+
+/// The domain is a CNAME to a name of someone else: its A and AAAA records are not the customer's
+/// to change, so the text has to speak about the CNAME.
+fn elsewhere(a: &[&str], aaaa: &[&str]) -> Fake {
+    Fake::default()
+        .name(
+            "torwache.example.org",
+            &[],
+            &["203.0.113.10"],
+            &["2001:db8::10"],
+        )
+        .name(DOMAIN, &[(DOMAIN, "shop.example.net")], a, aaaa)
+}
+
+fn ips(list: &[&str]) -> Vec<IpAddr> {
+    list.iter().map(|x| x.parse().unwrap()).collect()
+}
+
+fn assert_about_the_cname(report: &service::domains::Report, advice: &str) {
+    let said = text(report);
+    assert!(!report.passed, "{said}");
+    assert_eq!(report.problems.len(), 1, "{said}");
+    assert!(said.contains("Der CNAME von check.kunde.example"), "{said}");
+    assert!(said.contains("shop.example.net"), "{said}");
+    assert!(said.contains(advice), "{said}");
+    for impossible in [
+        "-Eintrag",
+        "Ändere ihn",
+        "entferne ihn",
+        "lege stattdessen einen CNAME",
+    ] {
+        assert!(!said.contains(impossible), "{impossible}: {said}");
+    }
+}
+
+#[test]
+fn a_cname_to_another_server_is_named_in_every_setting() {
+    let wrong = || elsewhere(&["198.51.100.7"], &["2001:db8:bad::7"]);
+    let host = Some("torwache.example.org".to_string());
+    let both = ips(&["203.0.113.10", "2001:db8::10"]);
+
+    for named in [
+        Target::new(host.clone(), both.clone()),
+        Target::new(host.clone(), Vec::new()),
+    ] {
+        let report = check(&wrong(), DOMAIN, &named);
+        assert_about_the_cname(&report, "Ändere den CNAME auf torwache.example.org.");
+        assert!(text(&report).contains("198.51.100.7"), "{}", text(&report));
+        assert!(
+            text(&report).contains("2001:db8:bad::7"),
+            "{}",
+            text(&report)
+        );
+    }
+
+    let report = check(&wrong(), DOMAIN, &Target::new(None, both));
+    assert_about_the_cname(
+        &report,
+        "Entferne den CNAME und lege stattdessen A auf 203.0.113.10 und AAAA auf 2001:db8::10 an.",
+    );
+
+    let report = check(&wrong(), DOMAIN, &Target::new(None, ips(&["203.0.113.10"])));
+    assert_about_the_cname(
+        &report,
+        "Entferne den CNAME und lege stattdessen A auf 203.0.113.10 an.",
+    );
+}
+
+#[test]
+fn a_cname_whose_target_differs_only_in_ipv6_or_has_no_ipv4_is_named() {
+    let report = check(
+        &elsewhere(&["203.0.113.10"], &["2001:db8:bad::7"]),
+        DOMAIN,
+        &target(),
+    );
+    assert_about_the_cname(&report, "Ändere den CNAME auf torwache.example.org.");
+
+    let report = check(&elsewhere(&[], &["2001:db8::10"]), DOMAIN, &target());
+    assert_about_the_cname(&report, "Ändere den CNAME auf torwache.example.org.");
+    assert!(
+        text(&report).contains("keine IPv4-Adresse"),
+        "{}",
+        text(&report)
+    );
+}
+
+#[test]
+fn no_aaaa_record_is_suggested_next_to_a_cname() {
+    let report = check(&elsewhere(&["203.0.113.10"], &[]), DOMAIN, &target());
+
+    assert!(report.passed, "{}", text(&report));
+    assert!(report.notes.is_empty(), "{:?}", report.notes);
+}
