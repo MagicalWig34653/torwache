@@ -2,9 +2,9 @@
   import { api, ApiError } from '$lib/api';
   import { hostOf, number } from '$lib/format';
   import { Load } from '$lib/load.svelte';
-  import { go, link } from '$lib/router.svelte';
+  import { go, link, guardLeaving } from '$lib/router.svelte';
   import { session } from '$lib/session.svelte';
-  import { differences, Draft, effect } from '$lib/draft.svelte';
+  import { differences, Draft, effect as visitorEffect } from '$lib/draft.svelte';
   import { sentence, stateNames } from '$lib/settings';
   import { bars, raisedOf, ranges, statsPath, totals } from '$lib/stats';
   import { Button } from '$lib/components/ui/button';
@@ -44,6 +44,7 @@
   load.reload();
 
   const draft = new Draft(path);
+  $effect(() => guardLeaving(() => draft.dirty));
   const way = $derived(load.data?.way);
   const shown = $derived(draft.preview?.integration ?? way);
   const sum = $derived(load.data?.stats ? totals([load.data.stats]) : {});
@@ -53,7 +54,7 @@
     if (way.title !== shown.title) out.unshift(`Name „${shown.title}“`);
     return out;
   });
-  const note = $derived(way && shown ? `${effect(way.values, shown.values, sum)}Gilt nur für neue Besucher.` : '');
+  const note = $derived(way && shown ? `${visitorEffect(way.values, shown.values, sum)}Gilt nur für neue Besucher.` : '');
   const history = $derived((load.data?.history ?? []).map((c) => ({ ...c, text: sentence(c) })));
 
   let newHost = $state('');
@@ -77,6 +78,7 @@
 
   async function remove() {
     await api('DELETE', path());
+    draft.discard(); // nothing left to save
     go('/');
   }
 </script>

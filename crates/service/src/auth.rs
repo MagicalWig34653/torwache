@@ -290,6 +290,8 @@ impl Service {
                 ("passkey", Some(person.name))
             }
             (None, Some(name)) => ("invite", Some(name.clone())),
+            // somebody can sign in already: the way back after a lost passkey
+            (None, None) if self.db.has_passkeys().map_err(storage)? => ("recovery", None),
             (None, None) => ("first", None),
         };
         let existing: Vec<String> = self
@@ -327,7 +329,20 @@ impl Service {
         now_ms: u64,
     ) -> Result<Opened, Failure> {
         let origin = self.origin_or_off()?;
-        let for_whom = self.code(code, now_ms)?;
+        let mut for_whom = self.code(code, now_ms)?;
+        let mut recovered = None;
+        // a link for nobody in particular and a name that exists: that person gets this passkey.
+        // Who holds such a link may do everything anyway (all persons have the same rights).
+        if for_whom.person_id.is_none() && for_whom.name.is_none() {
+            let person = self
+                .db
+                .person_named(&person_name(label)?)
+                .map_err(storage)?;
+            if let Some(person) = person {
+                for_whom.person_id = Some(person.id);
+                recovered = Some(person.name);
+            }
+        }
         let new_name = match (&for_whom.person_id, &for_whom.name) {
             (Some(_), _) => None,
             (None, Some(name)) => Some(name.clone()),
@@ -336,7 +351,7 @@ impl Service {
         if let Some(name) = &new_name {
             self.name_free(name)?;
         }
-        let label = if for_whom.person_id.is_some() {
+        let label = if for_whom.person_id.is_some() && recovered.is_none() {
             clean_label(Some(label))?
         } else {
             "Passkey".into()
@@ -381,7 +396,7 @@ impl Service {
         }
         Ok(Opened {
             token,
-            label: person.map_or(label, |p| p.name),
+            label: person.map(|p| p.name).or(recovered).unwrap_or(label),
             expires_ms: now_ms + SESSION_IDLE_MS,
         })
     }

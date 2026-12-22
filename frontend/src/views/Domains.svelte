@@ -17,6 +17,7 @@
   let failed = $state('');
   let busy = $state('');
   let removing = $state<string | null>(null);
+  let asking = $state<string | null>(null);
 
   const states: Record<string, [string, string]> = {
     active: ['Aktiv', 'bg-success-bg text-success'],
@@ -41,10 +42,14 @@
   function add(e: SubmitEvent) {
     e.preventDefault();
     const domain = name.trim().toLowerCase().replace(/^[a-z]+:\/\//, '').replace(/[/?#].*$/, '');
-    act('add', async () => {
-      await api('PUT', path(domain));
-      name = '';
-    });
+    // the first domain changes where forms are served
+    if (load.data!.domains.length) act('add', () => put(domain));
+    else asking = domain;
+  }
+
+  async function put(domain: string) {
+    await api('PUT', path(domain));
+    name = '';
   }
 </script>
 
@@ -77,8 +82,8 @@
       <Card title={d.name}>
         {#snippet actions()}<span class="rounded-full px-2.5 py-0.5 text-sm font-medium {states[d.state]?.[1]}">{states[d.state]?.[0]}</span>{/snippet}
         <p class="mb-2">{d.status_text}</p>
-        {#each d.problems as problem}<p class="mb-2 text-destructive">{problem}</p>{/each}
-        {#each d.notes as note}<p class="mb-2 text-sm text-muted-foreground">{note}</p>{/each}
+        {#each d.problems.filter((text: string) => !d.status_text.includes(text)) as problem}<p class="mb-2 text-destructive">{problem}</p>{/each}
+        {#each d.notes.filter((text: string) => !d.status_text.includes(text)) as note}<p class="mb-2 text-sm text-muted-foreground">{note}</p>{/each}
         {#if d.dns_records.length && !d.active}
           <p class="mb-1 font-medium">Diese Einträge beim Anbieter deiner Domain anlegen (DNS):</p>
           <ul class="mb-3">
@@ -104,6 +109,19 @@
       <p class="text-muted-foreground">Noch keine eigene Domain eingetragen. Das ist nur nötig, wenn Torwache unter einer anderen Adresse erreichbar sein soll.</p>
     {/each}
   </div>
+{/if}
+
+{#if asking}
+  <Confirm
+    title="{asking} eintragen?"
+    text="{load.data.notice} Aktiv ist eine neue Domain erst nach bestandener Prüfung."
+    action="Trotzdem eintragen"
+    run={async () => {
+      await put(asking!);
+      await load.reload();
+    }}
+    close={() => (asking = null)}
+  />
 {/if}
 
 {#if removing}

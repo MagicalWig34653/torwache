@@ -65,7 +65,7 @@ guard.flush()?; guard.prune(now_ms)?;                            // regelmäßig
 Der `Store` verbraucht Tokens genau einmal (`consume`) und hält die Zahlen (`add`, `counts`, `forget_counts`): je Zeile
 Einbindung, Name, `hour` oder `day`, Beginn und Anzahl; gleiche Zeilen addieren sich. Was je Stunde und Tag gezählt,
 summiert und wie lange behalten wird, entscheidet der Kern. `statistics` liefert je Einbindung `passed` (angenommen,
-ausgeschaltete Wege eingeschlossen), `rejected` (abgewiesen, auch ohne Token), `totals` und `series`.
+ausgeschaltete Wege eingeschlossen), `rejected` (abgewiesen mit jedem Grund, auch ohne Token und schon beim Lösen), `totals` und `series`.
 
 ## Verwaltung
 
@@ -142,7 +142,7 @@ docker compose -f stack.yml exec torwache torwache recovery-link
 ```
 
 Danach das neue
-Gerät einrichten und den verlorenen Passkey entfernen. Token, API und MCP erreichen diesen Weg nicht. Jeder Link, jeder neue und
+Gerät einrichten, dabei den bisherigen Namen eingeben (dann kommt der Passkey zum eigenen Zugang), und den verlorenen Passkey entfernen. Token, API und MCP erreichen diesen Weg nicht. Jeder Link, jeder neue und
 jeder entfernte Passkey steht im Verlauf der Zugänge. Eine Sitzung ist ein Cookie (`HttpOnly`, `SameSite=Strict`, bei `https` auch `Secure`),
 sie endet nach 8 Stunden ohne Nutzung, spätestens nach 7 Tagen, und wird beim Abmelden oder beim Entfernen des Passkeys
 sofort beendet. Eine Sitzung darf nur schreiben, wenn die Anfrage von der Verwaltungsseite kommt (`Origin`); MCP

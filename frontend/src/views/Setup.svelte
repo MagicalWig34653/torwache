@@ -9,7 +9,7 @@
 
   let { done }: { done: () => void } = $props();
   const code = new URLSearchParams(route.query).get('code') ?? '';
-  let step = $state<{ options: any; kind: 'first' | 'invite' | 'passkey'; name: string | null } | null>(null);
+  let step = $state<{ options: any; kind: 'first' | 'recovery' | 'invite' | 'passkey'; name: string | null } | null>(null);
   let error = $state('');
   let busy = $state(false);
   let label = $state('');
@@ -40,18 +40,19 @@
 
 <main class="mx-auto grid min-h-dvh max-w-sm content-center gap-5 p-6">
   <h1 class="text-2xl font-bold">
-    {step?.kind === 'passkey' ? 'Weiteren Passkey anlegen' : 'Zugang einrichten'}
+    {step?.kind === 'passkey' ? 'Weiteren Passkey anlegen' : step?.kind === 'recovery' ? 'Neuen Passkey einrichten' : 'Zugang einrichten'}
   </h1>
   {#if step}
     <p class="text-muted-foreground">
       {#if step.kind === 'first'}Du richtest den ersten Zugang zu Torwache ein.
+      {:else if step.kind === 'recovery'}Mit deinem bisherigen Namen kommt der neue Passkey zu deinem Zugang; den verlorenen entfernst du danach unter „Zugänge“. Ein anderer Name legt einen zweiten Zugang an.
       {:else if step.kind === 'invite'}Du bist als <strong>{step.name}</strong> eingeladen.
       {:else}Ein weiterer Passkey für <strong>{step.name}</strong>.{/if}
       Ein Passkey meldet dich mit Fingerabdruck, Gesicht oder Geräte-Code an, ganz ohne Passwort.
     </p>
     <form class="grid gap-3" onsubmit={setUp}>
-      {#if step.kind === 'first'}
-        <div class="grid gap-1"><Label for="label">Dein Name</Label><Input id="label" autocomplete="name" required maxlength={60} bind:value={label} /></div>
+      {#if step.kind === 'first' || step.kind === 'recovery'}
+        <div class="grid gap-1"><Label for="label">{step.kind === 'recovery' ? 'Dein bisheriger Name' : 'Dein Name'}</Label><Input id="label" autocomplete="name" required maxlength={60} bind:value={label} /></div>
       {:else if step.kind === 'passkey'}
         <div class="grid gap-1"><Label for="label">Name für diesen Passkey</Label><Input id="label" required maxlength={60} placeholder="z. B. Handy" bind:value={label} /></div>
       {/if}

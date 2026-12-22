@@ -115,6 +115,7 @@ export const stateNames: Record<string, [string, string]> = {
   secret_missing: ['Geheimer Schlüssel fehlt', 'bad'],
   restricted: ['Eingeschränkt', 'warn'],
   removed: ['Gelöscht', 'quiet'],
+  unreachable: ['Nicht erreichbar', 'bad'], // domains are entered and none is active
 };
 
 /** The same merge as the server: nested objects, `null` stays to remove a value. */
@@ -155,11 +156,12 @@ function said(value: unknown, path = ''): string {
 
 /** One line of the history of the settings. */
 export function sentence(change: any): string {
-  if (change.action === 'create') return change.integration ? 'Angelegt' : 'Standardwerte angelegt';
+  if (change.action === 'create' && change.integration) return 'Angelegt';
   if (change.action === 'remove') return 'Gelöscht';
   const parts = change.fields
     .filter((f: any) => fieldNames[f.path])
     .map((f: any) => `${fieldNames[f.path]} von „${said(f.from, f.path)}“ auf „${said(f.to, f.path)}“`);
   if (parts.length) return parts.join(', ');
+  if (change.action === 'create') return 'Standardwerte angelegt';
   return 'Geheimer Schlüssel erneuert';
 }

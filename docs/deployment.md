@@ -210,7 +210,8 @@ Mit Compose, im Betriebsordner:
 docker compose -f stack.yml exec torwache torwache recovery-link
 ```
 
-Den Link im Browser öffnen, den neuen Passkey einrichten und den verlorenen unter „Zugänge“ entfernen.
+Den Link im Browser öffnen, den bisherigen Namen eingeben, den neuen Passkey einrichten und den verlorenen unter „Zugänge“
+entfernen. Mit einem anderen Namen entsteht ein zweiter Zugang.
 
 ## Image selbst bauen (für Entwickler)
 
@@ -242,7 +243,8 @@ Der Besucher sieht dann nur diese Adresse. Das TLS-Zertifikat macht der Reverse-
 ### 1. Server-Adresse bekanntgeben
 
 Der Dienst muss wissen, worauf die DNS-Einträge zeigen sollen. Trage in die Datei `.env` im Betriebsordner
-(neben `stack.yml`) mindestens eine der ersten beiden Zeilen ein:
+(neben `stack.yml`) mindestens eine der ersten beiden Zeilen ein (bei der Einrichtung geht das mit
+`./setup.sh --public-host …` oder `--public-ips …`):
 
 ```sh
 TORWACHE_PUBLIC_HOST=torwache.example.org

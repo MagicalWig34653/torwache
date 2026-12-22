@@ -155,13 +155,14 @@ mkdir /fresh
 cp -a stack.yml torwache.toml ./*.sh /fresh/
 cd /fresh
 TORWACHE_IMAGE_REPO=torwache ./setup.sh --mode swarm --host fresh.example.org \
-    --admin-url https://admin.example.org --public-url https://check.example.org --tag local --no-pull --yes
+    --admin-url https://admin.example.org --public-url https://check.example.org --public-host check.example.org --tag local --no-pull --yes
 id=$(docker ps -q --filter label=com.docker.swarm.service.name=guard_torwache)
 # the page is on for the reverse proxy, without editing anything by hand
 docker exec "$id" wget -qO- http://torwache:8081/admin/v1/auth/info | grep '"password_login":false'
 # the documented way back after a lost passkey, as written in README.md and docs/deployment.md
 docker exec "$(docker ps -q --filter label=com.docker.swarm.service.name=guard_torwache)" torwache recovery-link |
     grep '^https://admin.example.org/'
+grep '^TORWACHE_PUBLIC_HOST=check.example.org$' .env
 SCRIPT
 accept fresh.example.org
 echo "Swarm: takeover, backup, restore, update, rollback, failed rollback and fresh setup passed"

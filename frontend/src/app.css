@@ -94,7 +94,7 @@ body {
 
 select {
   height: 2.5rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--input-line);
   border-radius: 8px;
   background: var(--surface);
   color: var(--text);

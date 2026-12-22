@@ -319,6 +319,8 @@ Nachtrag nach Abnahme f-c5bd31bb: Der Servername aus `TORWACHE_PUBLIC_HOST` wird
 
 Nachtrag 2026-12-22 (Karte 2699EF73): Scheitert die A- oder AAAA-Abfrage zum Servernamen, gilt die Liste der Server-Adressen dieser Familie als unvollständig: eine nicht gefundene Adresse ist dann weder richtig noch falsch (`inconclusive`). Nachweisliche Fehler der anderen Familie zählen weiter; NOERROR ohne Antwort ist weiter „keine Adresse“. Ergänzt nach Abnahme f-1aaef3fa: Hat die Domain keinen A-Eintrag und ist wegen der gescheiterten A-Abfrage keine IPv4 des Servers bekannt, ist die Prüfung ebenfalls unvollständig. Grund: Eine einzelne verlorene Abfrage hat eine funktionierende Domain abgeschaltet und zum Löschen richtiger Einträge geraten.
 
+Nachtrag 2026-12-22 (Karte 9832BE14): Hat der eingestellte Servername weder A noch AAAA (NOERROR ohne Antwort), nennt die Meldung genau das und verlangt nicht, `TORWACHE_PUBLIC_HOST` einzustellen. Grund: Der Wert ist gesetzt, der Betreiber hätte am falschen Ort gesucht. Die aktive Domain wird in diesem Fall weiter abgeschaltet (kein DNS-Ausfall, sondern ein echter Fehler).
+
 ## 2026-12-22: „Was ist neu“ kommt aus `CHANGELOG.md` im Image
 Entscheidung: `CHANGELOG.md` (deutsch, für Betreiber) liegt im Image; `update.sh` zeigt vor der Rückfrage die Zeilen, die das laufende Image nicht kennt.
 Grund: Wie bei der Vorlage newsletter-rs gehört die Liste zum Image, nicht zu den Betriebsdateien, die schon weiter sein können.
@@ -385,3 +387,10 @@ Grenze: Wer den User-Agent ändert, mit sichtbarem Fenster fährt oder ein eigen
 
 Entscheidung: `problem` baut den deutschen Text aus der gespeicherten Zeile (`is_host_name`, `is_sitekey`, dieselben Prüfungen wie beim Speichern) statt die englische Prüfmeldung einzusetzen, und nennt die Einbindung im Text und im Weg zum Beheben. Zustand und Prüfung bleiben unverändert; API-Fehler und Log bleiben englisch.
 Grund: Beim Durchlauf für die Abnahme stand im deutschen Hinweis ein englischer Satz, dazu „Die Standardwerte enthält“ und `<Name>` als Platzhalter.
+
+## 2026-12-22: Nachbesserungen aus der Abnahme der Verwaltungsseite (f-1fca3433)
+Entscheidung:
+1. `rejected` ist die Summe aller gezählten Gründe der Art „abgewiesen“, auch die beim Lösen (`too_early`, `bad_solution`) und bei fremder Herkunft (`bad_origin`), nicht mehr `verification - ok`.
+2. Ein Einrichtungs-Link ohne Person (Rückweg) mit einem vorhandenen Namen gibt dieser Person einen weiteren Passkey. Wer einen solchen Link hat, darf ohnehin alles (kein Rechtemodell für Personen).
+3. Eigene Domains: Die Sperre ab der ersten Domain bleibt (Karte 43942973). Die Verwaltungsseite fragt davor nach und zeigt auf der Übersicht, wenn keine Domain aktiv ist. `GET /admin/v1/domains` trägt `notice` auch ohne Domain.
+Grund: Zahlen und Gründe widersprachen sich; der Rückweg verlangte einen zweiten Zugang; eine ungeprüfte Domain nahm Formulare unbemerkt vom Netz.

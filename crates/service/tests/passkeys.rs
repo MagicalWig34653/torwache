@@ -847,3 +847,48 @@ fn my_passkeys(p: &Program, session: &str) -> common::program::Reply {
     }
     a
 }
+
+#[test]
+fn a_recovery_link_gives_the_own_name_one_more_passkey() {
+    let e = Env::new(CONFIG);
+    let mut p = start(&e);
+    let mut lost = authenticator(1);
+    enroll_first(&mut p, &mut lost, "Alex");
+
+    let out = recovery_link(&e, ORIGIN);
+    assert!(out.status.success(), "{out:?}");
+    let said = String::from_utf8(out.stdout).unwrap();
+    let code = said
+        .split_once("code=")
+        .unwrap()
+        .1
+        .lines()
+        .next()
+        .unwrap()
+        .trim()
+        .to_string();
+
+    let options = request(
+        &p,
+        "POST",
+        "/admin/v1/auth/register/options",
+        &[],
+        json!({"code": code}),
+    );
+    assert_eq!(options.json()["kind"], "recovery", "{}", options.text);
+
+    let mut found = authenticator(2);
+    let a = register(&p, &mut found, &code, "Alex");
+    assert_eq!(a.status, 200, "{}", a.text);
+    let list = request(
+        &p,
+        "GET",
+        "/admin/v1/people",
+        &with_cookie(&cookie(&a), None),
+        Value::Null,
+    )
+    .json();
+    let people = list["people"].as_array().unwrap();
+    assert_eq!(people.len(), 1, "{list}");
+    assert_eq!(people[0]["passkeys"].as_array().unwrap().len(), 2, "{list}");
+}

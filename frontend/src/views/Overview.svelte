@@ -19,8 +19,11 @@
 
   let range = $state.raw(ranges[1]);
   const load = new Load(async () => {
-    const [ways, stats, lists] = await Promise.all([api('GET', '/admin/v1/integrations'), api('GET', statsPath(range)), api('GET', '/admin/v1/ip-lists')]);
-    return { ways: ways.integrations as any[], stats, range, listsBehind: (lists.ip_lists as any[]).some((l) => l.state !== 'ok') };
+    const [ways, stats, lists, domains] = await Promise.all(
+      ['/admin/v1/integrations', statsPath(range), '/admin/v1/ip-lists', '/admin/v1/domains'].map((path) => api('GET', path)),
+    );
+    const blocked = domains.domains.length > 0 && !domains.domains.some((d: any) => d.active);
+    return { ways: ways.integrations as any[], stats, range, blocked, ownHost: domains.server.public_host as string | null, listsBehind: (lists.ip_lists as any[]).some((l) => l.state !== 'ok') };
   });
   $effect(() => {
     range;
@@ -38,6 +41,8 @@
       .map(([name]) => ({ name, title: name, removed: true, state: 'removed', values: null }));
     return [...known, ...gone].map((w) => ({
       ...w,
+      // no address the forms use is answered any more
+      state: load.data!.blocked && !load.data!.ownHost && !w.removed ? 'unreachable' : w.state,
       passed: load.data!.stats.integrations[w.name]?.passed ?? 0,
       rejected: load.data!.stats.integrations[w.name]?.rejected ?? 0,
     }));
@@ -96,6 +101,7 @@
     step(async () => {
       const answer = await api('PATCH', `/admin/v1/integrations/${name}`, body());
       creating = null;
+      load.reload(); // the list behind the key already shows the new way in
       made = { secret: answer.secret, sitekey: answer.integration.sitekey, name };
     });
 </script>
@@ -125,6 +131,14 @@
   </p>
 {/if}
 
+{#if load.data?.blocked}
+  <p class="mb-4 rounded-lg border border-destructive p-3 text-destructive">
+    <strong>Keine eingetragene Domain ist aktiv.</strong>
+    {load.data.ownHost ? `Formulare bekommen die Prüfung nur noch unter ${load.data.ownHost}.` : 'Formulare bekommen die Prüfung gerade nicht.'}
+    <a href="/domains" use:link class="ml-1 font-semibold underline">Zu den Domains</a>
+  </p>
+{/if}
+
 {#each surging as s (s.name)}
   <p class="mb-4 rounded-lg border border-border bg-warning-bg p-3 text-warning">
     <strong>Ungewöhnlich viel Verkehr bei „{s.title}“: {number(s.challenges)} Aufgaben in einer Stunde, sonst höchstens {number(s.usual)}.</strong>
@@ -134,7 +148,7 @@
 {/each}
 
 {#if !load.data}
-  {#if !load.error}<Skeleton />{/if}
+  {#if !load.error}<Skeleton overview />{/if}
 {:else if rows.length === 0}
   <Card>
     <div class="py-6 text-center">
@@ -154,7 +168,7 @@
       ] as [label, value, note]}
         <div class="rounded-xl border border-border bg-card p-4">
           <p class="text-sm text-muted-foreground">{label}</p>
-          <p class="text-2xl font-bold" data-testid={label === 'Erschwert' ? 'raised' : undefined}>{number(value as number)}</p>
+          <p class="text-2xl font-bold" data-testid="tile-{label}">{number(value as number)}</p>
           <p class="text-sm text-muted-foreground">{note}</p>
         </div>
       {/each}

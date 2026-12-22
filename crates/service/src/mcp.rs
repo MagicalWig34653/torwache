@@ -394,8 +394,8 @@ pub(crate) async fn handle(
                 return error(id, -32602, "there is no such tool");
             };
             if tool.writes && !actor.may_write {
-                let text = "this key may only read: a person can change that on the management \
-                            page under \"Zugänge\"";
+                let text = "this key may only read: on the management page under \"Zugänge\" a \
+                            person can revoke it and connect a new one that may change";
                 return result(
                     id,
                     json!({"content": [{"type": "text", "text": text}], "isError": true}),

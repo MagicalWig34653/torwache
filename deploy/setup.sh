@@ -9,6 +9,8 @@
 #   --proxies LISTE      Adressen oder Netze des Reverse Proxys (TORWACHE_PROXIES), kommagetrennt
 #   --admin-url URL      Verwaltungsseite einschalten, z. B. https://verwaltung.example.org (genau wie im Browser)
 #   --public-url URL     öffentliche Adresse des Dienstes für die Einbau-Anleitung
+#   --public-host NAME   öffentlicher Name des Servers für eigene Domains (CNAME-Ziel)
+#   --public-ips LISTE   öffentliche IP-Adressen des Servers für eigene Domains, kommagetrennt
 #   --tag TAG            Stand des Images (Standard: latest)
 #   --restore ORDNER     neuer Server: Schlüssel und Daten aus einer Sicherung (backup.sh) übernehmen
 #   --no-pull            Image nicht laden (lokal gebaut)
@@ -20,10 +22,10 @@ cd "$ROOT"
 # shellcheck source=deploy/lib.sh
 . "$ROOT/lib.sh"
 
-HOST='' MODE_ARG='' STACK_ARG='' PROXIES='' ADMIN_URL='' PUBLIC_URL='' TAG=latest RESTORE='' NO_PULL=0
+HOST='' MODE_ARG='' STACK_ARG='' PROXIES='' ADMIN_URL='' PUBLIC_URL='' PUBLIC_HOST='' PUBLIC_IPS='' TAG=latest RESTORE='' NO_PULL=0
 while [ $# -gt 0 ]; do
     case "$1" in
-        --host | --mode | --stack | --proxies | --admin-url | --public-url | --tag | --restore)
+        --host | --mode | --stack | --proxies | --admin-url | --public-url | --public-host | --public-ips | --tag | --restore)
             [ $# -ge 2 ] || fail "Wert fehlt für $1"
             case "$1" in
                 --host) HOST=$2 ;;
@@ -32,6 +34,8 @@ while [ $# -gt 0 ]; do
                 --proxies) PROXIES=$2 ;;
                 --admin-url) ADMIN_URL=${2%/} ;;
                 --public-url) PUBLIC_URL=${2%/} ;;
+                --public-host) PUBLIC_HOST=$2 ;;
+                --public-ips) PUBLIC_IPS=$2 ;;
                 --tag) TAG=$2 ;;
                 --restore) RESTORE=$2 ;;
             esac
@@ -158,6 +162,8 @@ if [ -n "$ADMIN_URL" ]; then
     env_set TORWACHE_ADMIN_ADDRESS 0.0.0.0:8081
 fi
 [ -z "$PUBLIC_URL" ] || env_set TORWACHE_PUBLIC_URL "$PUBLIC_URL"
+[ -z "$PUBLIC_HOST" ] || env_set TORWACHE_PUBLIC_HOST "$PUBLIC_HOST"
+[ -z "$PUBLIC_IPS" ] || env_set TORWACHE_PUBLIC_IPS "$PUBLIC_IPS"
 repo_setting=$(image_repo)
 [ "$repo_setting" = "$DEFAULT_REPO" ] || env_set TORWACHE_IMAGE_REPO "$repo_setting"
 

@@ -461,7 +461,7 @@ fn one_failed_lookup_of_the_server_name_keeps_an_active_domain() {
     p.admin("PUT", &path, Value::Null);
     assert_eq!(check()["state"], "active");
 
-    for (kind, fault) in [(1, Fault::Lost), (28, Fault::ServFail)] {
+    for (kind, fault) in [(1, Fault::Lost), (28, Fault::Lost), (28, Fault::ServFail)] {
         dns.fault(HOST, kind, Some(fault));
         let a = check();
         assert_eq!(a["state"], "active", "type {kind}: {a}");
@@ -498,4 +498,63 @@ fn one_failed_lookup_of_the_server_name_keeps_an_active_domain() {
     let said = a["status_text"].as_str().unwrap();
     assert!(said.contains("keine IPv6-Adresse"), "{said}");
     assert_eq!(via(&p, DOMAIN, "/turnstile/v0/api.js").status, 421);
+}
+
+#[test]
+fn a_server_name_without_addresses_is_named_and_not_asked_to_be_set() {
+    let dns = FakeDns::start();
+    dns.addresses(HOST, &[], &[]);
+    dns.cname(DOMAIN, HOST);
+    let e = Env::new(CONFIG);
+    let server = dns.address.to_string();
+    let p = Program::start_with(
+        &e,
+        "",
+        &[
+            ("TORWACHE_DNS_SERVER", &server),
+            ("TORWACHE_PUBLIC_HOST", HOST),
+        ],
+    );
+    let path = format!("/admin/v1/domains/{DOMAIN}");
+    p.admin("PUT", &path, Value::Null);
+    let a = p
+        .admin("POST", &format!("{path}/check"), Value::Null)
+        .json();
+    assert_eq!(a["state"], "failed", "{a}");
+    let said = a["status_text"].as_str().unwrap();
+    assert!(
+        said.contains(HOST) && said.contains("keinen A- und keinen AAAA-Eintrag"),
+        "{said}"
+    );
+    assert!(!said.contains("TORWACHE_PUBLIC_HOST"), "{said}");
+}
+
+#[test]
+fn the_texts_for_people_name_no_settings_and_ask_only_for_records_that_are_shown() {
+    let dns = FakeDns::start();
+    let server = dns.address.to_string();
+    let e = Env::new(CONFIG);
+    // the server does not know its own address
+    let p = Program::start_with(&e, "", &[("TORWACHE_DNS_SERVER", &server)]);
+
+    let list = p.admin("GET", "/admin/v1/domains", Value::Null).json();
+    assert!(
+        list["notice"].as_str().unwrap().contains("nur noch unter"),
+        "{list}"
+    );
+
+    let path = format!("/admin/v1/domains/{DOMAIN}");
+    let a = p.admin("PUT", &path, Value::Null).json();
+    assert_eq!(a["dns_records"], json!([]));
+    let said = a["status_text"].as_str().unwrap();
+    assert!(!said.contains("Lege die DNS-Einträge an"), "{said}");
+    assert!(said.contains("kennt seine eigene Adresse"), "{said}");
+
+    let a = p
+        .admin("POST", &format!("{path}/check"), Value::Null)
+        .json();
+    assert!(
+        !a["status_text"].as_str().unwrap().contains("TORWACHE_"),
+        "{a}"
+    );
 }

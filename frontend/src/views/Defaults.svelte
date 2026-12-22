@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { guardLeaving } from '$lib/router.svelte';
   import { api } from '$lib/api';
   import { Load } from '$lib/load.svelte';
   import { differences, Draft } from '$lib/draft.svelte';
@@ -22,6 +23,7 @@
   load.reload();
 
   const draft = new Draft(() => '/admin/v1/defaults');
+  $effect(() => guardLeaving(() => draft.dirty));
   // a list that is not set up on the server cannot be switched on
   const marked = (values: any) => ({
     ...values,

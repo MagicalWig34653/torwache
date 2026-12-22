@@ -3,9 +3,13 @@
 Für Betreiber: neue Einträge oben, eine Zeile je Änderung. `./update.sh` zeigt vor der Rückfrage die Zeilen,
 die das laufende Image noch nicht kennt.
 
+- 22.12.2026: „Abgewiesen“ in der Statistik (auch API und MCP) zählt jetzt alle Gründe, auch „zu schnell“ und „falsche Lösung“; die Zahl kann dadurch höher sein als vorher.
+- 22.12.2026: `recovery-link`: Mit dem bisherigen Namen kommt der neue Passkey zum eigenen Zugang.
+- 22.12.2026: Eigene Domains: `./setup.sh --public-host` oder `--public-ips` gibt dem Server seine Adresse; die Verwaltungsseite fragt vor der ersten Domain nach.
 - 22.12.2026: Verwaltungsseite im Browser: Eingangswege mit Vorschau, Schlüssel, Statistik, Zugänge. Einschalten
   mit `./setup.sh --admin-url` oder `TORWACHE_ADMIN_ORIGIN` in `.env`.
 - 22.12.2026: Passkey verloren? Der Befehl dafür steht in `docs/deployment.md`.
+- 22.12.2026: Hat der Servername keinen A- oder AAAA-Eintrag, sagt die Domain-Prüfung genau das, statt `TORWACHE_PUBLIC_HOST` zu verlangen.
 - 22.12.2026: Der Hinweis zu einem früher gespeicherten falschen Host oder Sitekey (Feld `problem`) ist ganz deutsch und nennt die Einbindung.
 - 22.12.2026: Nur bei `raise`: Schickt eine IP-Liste insgesamt sehr viele Anfragen, wird die Prüfung für ihre Adressen noch schwerer (4 statt 2 Bit).
 - 22.12.2026: Das Widget meldet auch ein Chrome ohne Fenster, das sein Automatisierungs-Merkmal versteckt (nur ein Hinweis).
