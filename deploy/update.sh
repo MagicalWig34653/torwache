@@ -42,6 +42,7 @@ main() {
 
     need_docker
     load_env
+    ADOPTING=0
     installed || take_over
 
     if [ $((ROLLBACK + REDEPLOY)) = 0 ] && [ -z "${TORWACHE_UPDATE_RESTARTED:-}" ]; then
@@ -57,7 +58,7 @@ main() {
             TORWACHE_UPDATE_RESTARTED=1 exec sh "$ROOT/update.sh" "$@"
         fi
     fi
-    load_env
+    [ "$ADOPTING" = 1 ] || load_env
     if [ "$MODE" = swarm ]; then need_manager; else need_compose; fi
 
     CURRENT=$IMAGE
@@ -80,7 +81,7 @@ main() {
         wanted="$(image_repo):${TAG:-latest}"
         step "Image $wanted"
         if [ "$DRY" = 1 ]; then
-            would "Image laden; ist es neu, sichern und den Dienst ersetzen"
+            would "Image laden; ist es neu gegenüber $(short_image "$CURRENT"), \"Was ist neu\" zeigen, sichern und den Dienst ersetzen"
             return 0
         fi
         if [ "$NO_PULL" = 0 ]; then
@@ -170,7 +171,9 @@ take_over() {
     note "Läuft: $(short_image "$running")"
     if [ "$DRY" = 1 ]; then
         would ".env und settings.local.toml anlegen"
-        exit 0
+        # nothing is written: the rest of the dry run works with these values
+        IMAGE=$running ADOPTING=1
+        return 0
     fi
     [ -f settings.local.toml ] || cp torwache.toml settings.local.toml
     env_set TORWACHE_MODE "$MODE"
