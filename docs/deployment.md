@@ -164,7 +164,13 @@ nicht ändern; ein neuer Schlüssel braucht einen neuen Namen unter `secrets`.
 
 ## Verwaltungsseite öffnen
 
-In `.env` eintragen, dann `./update.sh`:
+Beim Einrichten gleich mitgeben, dann ist nichts von Hand zu ändern:
+
+```sh
+./setup.sh --host www.example.org --admin-url https://verwaltung.example.org --public-url https://check.example.org
+```
+
+Nachträglich in `.env` eintragen, dann `./update.sh --redeploy`:
 
 ```sh
 TORWACHE_ADMIN_ADDRESS=0.0.0.0:8081
@@ -176,6 +182,24 @@ Im Proxy eine **eigene** Adresse mit HTTPS auf `torwache:8081` legen, am besten 
 erreichbar. Nie denselben Namen wie den öffentlichen Dienst verwenden. Der erste Einrichtungslink steht im Log
 (`docker compose logs torwache`, gültig 15 Minuten; Neustart macht einen neuen). Ohne `TORWACHE_ADMIN_ORIGIN` ist
 die Oberfläche aus.
+Im Swarm heißt der Befehl für das Log `docker service logs guard_torwache` (`guard` ist der Stack-Name).
+
+## Passkey verloren
+
+Wer auf der Maschine des Dienstes einen Befehl ausführen kann, macht einen neuen Einrichtungslink (15 Minuten,
+einmal). Im Swarm auf dem Server, auf dem der Dienst läuft (`guard` ist der Stack-Name):
+
+```sh
+docker exec "$(docker ps -q --filter label=com.docker.swarm.service.name=guard_torwache)" torwache recovery-link
+```
+
+Mit Compose, im Betriebsordner:
+
+```sh
+docker compose -f stack.yml exec torwache torwache recovery-link
+```
+
+Den Link im Browser öffnen, den neuen Passkey einrichten und den verlorenen unter „Zugänge“ entfernen.
 
 ## Image selbst bauen (für Entwickler)
 

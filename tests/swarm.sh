@@ -36,7 +36,8 @@ for name in torwache_key admin_token contact_secret; do
 done
 docker swarm init --advertise-addr eth0 >/dev/null
 docker node update --label-add torwache=true "$(docker info -f '{{.Swarm.NodeID}}')"
-docker stack deploy --resolve-image never -c stack.yml guard
+TORWACHE_ADMIN_ORIGIN=https://admin.example.org TORWACHE_PUBLIC_URL=https://check.example.org \
+    docker stack deploy --resolve-image never -c stack.yml guard
 for attempt in $(seq 1 60); do
     id=$(docker ps -q --filter label=com.docker.swarm.service.name=guard_torwache --filter health=healthy)
     if [ -n "$id" ]; then
@@ -62,6 +63,8 @@ docker tag torwache:local torwache:next
 ./update.sh --tag local --no-pull --yes
 grep -x 'TORWACHE_MODE=swarm' .env
 grep -x 'TORWACHE_STACK=guard' .env
+grep -x 'TORWACHE_ADMIN_ORIGIN=https://admin.example.org' .env
+grep -x 'TORWACHE_PUBLIC_URL=https://check.example.org' .env
 ./backup.sh
 id=$(docker ps -q --filter label=com.docker.swarm.service.name=guard_torwache --filter health=healthy)
 docker exec -i "$id" sh -s -- changed.example.org < set-host.sh
@@ -89,7 +92,14 @@ docker volume rm guard_data >/dev/null
 mkdir /fresh
 cp -a stack.yml torwache.toml ./*.sh /fresh/
 cd /fresh
-TORWACHE_IMAGE_REPO=torwache ./setup.sh --mode swarm --host fresh.example.org --tag local --no-pull --yes
+TORWACHE_IMAGE_REPO=torwache ./setup.sh --mode swarm --host fresh.example.org \
+    --admin-url https://admin.example.org --public-url https://check.example.org --tag local --no-pull --yes
+id=$(docker ps -q --filter label=com.docker.swarm.service.name=guard_torwache)
+# the page is on for the reverse proxy, without editing anything by hand
+docker exec "$id" wget -qO- http://torwache:8081/admin/v1/auth/info | grep '"password_login":false'
+# the documented way back after a lost passkey, as written in README.md and docs/deployment.md
+docker exec "$(docker ps -q --filter label=com.docker.swarm.service.name=guard_torwache)" torwache recovery-link |
+    grep '^https://admin.example.org/'
 SCRIPT
 accept fresh.example.org
 echo "Swarm: takeover, backup, restore, update, rollback and fresh setup passed"

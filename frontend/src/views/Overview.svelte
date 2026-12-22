@@ -19,8 +19,8 @@
 
   let range = $state.raw(ranges[1]);
   const load = new Load(async () => {
-    const [ways, stats] = await Promise.all([api('GET', '/admin/v1/integrations'), api('GET', statsPath(range))]);
-    return { ways: ways.integrations as any[], stats, range };
+    const [ways, stats, lists] = await Promise.all([api('GET', '/admin/v1/integrations'), api('GET', statsPath(range)), api('GET', '/admin/v1/ip-lists')]);
+    return { ways: ways.integrations as any[], stats, range, listsBehind: (lists.ip_lists as any[]).some((l) => l.state !== 'ok') };
   });
   $effect(() => {
     range;
@@ -110,6 +110,13 @@
 
 {#if load.error}
   <div class="mb-4"><LoadError message={load.error} retry={() => load.reload()} /></div>
+{/if}
+
+{#if load.data?.listsBehind}
+  <p class="mb-4 rounded-lg border border-border bg-warning-bg p-3 text-warning">
+    <strong>Nicht alle IP-Listen sind aktuell.</strong> Der Schutz läuft weiter, nur ohne den neuen Stand.
+    <a href="/ip-lists" use:link class="ml-1 font-semibold underline">Zu den IP-Listen</a>
+  </p>
 {/if}
 
 {#if !load.data}

@@ -305,6 +305,20 @@ fn an_agent_does_the_same_over_mcp() {
     call(&p, "delete_integration", json!({"name": "shop"})).unwrap();
     assert!(call(&p, "get_integration", json!({"name": "shop"})).is_err());
 
+    // the names of before keep working (not listed): one way to create or change, and the others
+    let old = json!({"name": "shop", "settings": shop(&e)});
+    assert_eq!(
+        call(&p, "set_integration", old.clone()).unwrap()["saved"],
+        true
+    );
+    assert_eq!(call(&p, "set_integration", old).unwrap()["saved"], true);
+    let settings = json!({"settings": {"pow": {"bits": 11}}});
+    assert_eq!(call(&p, "set_defaults", settings).unwrap()["saved"], true);
+    let numbers = call(&p, "get_statistics", json!({"integration": "shop"})).unwrap();
+    assert!(numbers["integrations"]["shop"].is_object(), "{numbers}");
+    call(&p, "remove_integration", json!({"name": "shop"})).unwrap();
+    assert!(call(&p, "get_integration", json!({"name": "shop"})).is_err());
+
     // protocol errors
     for (message, code) in [
         (

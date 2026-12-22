@@ -267,6 +267,15 @@ test("loading, a failing server, an old link and a way in that is not there", as
   await page.getByRole("button", { name: "Erneut versuchen" }).click();
   await expect(page.getByRole("heading", { name: "Noch kein Eingangsweg" })).toBeVisible();
 
+  // a list that did not load is said on the first page, with the way to it
+  await page.route("**/admin/v1/ip-lists", (route) => route.fulfill({ json: { ip_lists: [{ name: "tor", state: "failed", age_hours: null, entries: 0, hits: 0 }] } }));
+  await page.goto(host.page);
+  await expect(page.getByText("Nicht alle IP-Listen sind aktuell")).toBeVisible();
+  await shot(page, "18b-lists-failed");
+  await page.getByRole("link", { name: "Zu den IP-Listen" }).click();
+  await expect(page.getByRole("heading", { name: "IP-Listen" })).toBeVisible();
+  await page.unroute("**/admin/v1/ip-lists");
+
   await page.goto(host.page + "/integrations/nope");
   await expect(page.getByRole("heading", { name: "Diesen Eingangsweg gibt es nicht" })).toBeVisible();
 

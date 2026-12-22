@@ -214,6 +214,8 @@ fn an_assistant_key_reads_or_also_changes_and_can_be_taken_away() {
     let a = tool(&p, &key(&reader), "update_defaults", change.clone());
     assert_eq!(a.json()["result"]["isError"], true, "{}", a.text);
     assert!(a.text.contains("only read"), "{}", a.text);
+    let old = tool(&p, &key(&reader), "set_defaults", change.clone());
+    assert!(old.text.contains("only read"), "{}", old.text);
     let a = tool(&p, &key(&writer), "update_defaults", change);
     assert_ne!(a.json()["result"]["isError"], true, "{}", a.text);
     let changes = p

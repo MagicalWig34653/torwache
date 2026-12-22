@@ -266,6 +266,34 @@ static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
     ]
 });
 
+/// The names of before the management page: they still work, but are not listed, so every
+/// function is offered once. `set_integration` creates or changes.
+fn tool(name: &str) -> Option<&'static Tool> {
+    let name = match name {
+        "set_integration" => return Some(&SET_INTEGRATION),
+        "remove_integration" => "delete_integration",
+        "set_defaults" => "update_defaults",
+        "get_statistics" => "get_stats",
+        other => other,
+    };
+    TOOLS.iter().find(|t| t.name == name)
+}
+
+static SET_INTEGRATION: LazyLock<Tool> = LazyLock::new(|| Tool {
+    name: "set_integration",
+    description: "Creates or changes an integration.",
+    properties: json!({}),
+    required: &[],
+    writes: true,
+    run: |service, actor, given| {
+        let a: SetIntegration = arguments(given)?;
+        if a.name.is_empty() {
+            return Err(Failure::Invalid("name must not be empty".into()));
+        }
+        service.set_integration(&a.name, &a.settings, a.dry_run, &actor.author("mcp"))
+    },
+});
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Named {
@@ -360,7 +388,7 @@ pub(crate) async fn handle(
         ),
         "tools/call" => {
             let name = params["name"].as_str().unwrap_or_default();
-            let Some(tool) = TOOLS.iter().find(|t| t.name == name) else {
+            let Some(tool) = tool(name) else {
                 return error(id, -32602, "there is no such tool");
             };
             if tool.writes && !actor.may_write {

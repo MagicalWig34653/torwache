@@ -87,7 +87,7 @@ einem Proxy: [docs/deployment.md](docs/deployment.md#verwaltungsseite-öffnen).
 
 Auf `TORWACHE_ADMIN_ADDRESS`, jede Anfrage mit `Authorization: Bearer <Admin-Token oder Assistenten-Schlüssel>` oder
 (nur API, nicht MCP) mit der Sitzung einer Anmeldung, siehe unten. Einbindungen, Vorgaben, Statistik und Verlauf gibt es in API und MCP
-gleich; die Verwaltungsseite nutzt dieselbe API. Zugänge gibt es nicht per MCP (siehe unten).
+gleich; die Verwaltungsseite nutzt dieselbe API. Zugänge gibt es nicht per MCP (siehe unten). Die früheren Werkzeugnamen `set_integration`, `remove_integration`, `set_defaults` und `get_statistics` funktionieren weiter, stehen aber nicht in der Werkzeugliste.
 
 | API | MCP-Werkzeug (`POST /mcp`) | Wirkung |
 |---|---|---|
@@ -131,8 +131,17 @@ niemand einen Passkey hat, schreibt der Dienst bei jedem Start einen Einrichtung
 wer ihn öffnet, richtet in 15 Minuten einmal einen Passkey ein und ist danach angemeldet. Weitere Geräte und Personen
 richtet eine angemeldete Person mit einem weiteren Link ein. Das Admin-Token gibt keinen Zugang: Es erreicht diese
 Wege nicht (403), und MCP kennt sie nicht. Der letzte Passkey lässt sich nicht entfernen. **Passkey verloren?** Wer auf der Maschine des Dienstes einen Befehl
-ausführen kann, macht einen neuen Link: `docker compose exec torwache torwache recovery-link` (mit denselben
-`TORWACHE_DB_FILE` und `TORWACHE_ADMIN_ORIGIN` wie der Dienst; er gibt die Adresse aus, 15 Minuten, einmal). Danach das neue
+ausführen kann, macht einen neuen Link (gültig 15 Minuten, einmal; die Befehle stehen auch in
+[docs/deployment.md](docs/deployment.md#passkey-verloren)):
+
+```sh
+# Swarm (guard ist der Stack-Name)
+docker exec "$(docker ps -q --filter label=com.docker.swarm.service.name=guard_torwache)" torwache recovery-link
+# Compose, im Betriebsordner
+docker compose -f stack.yml exec torwache torwache recovery-link
+```
+
+Danach das neue
 Gerät einrichten und den verlorenen Passkey entfernen. Token, API und MCP erreichen diesen Weg nicht. Jeder Link, jeder neue und
 jeder entfernte Passkey steht im Verlauf der Zugänge. Eine Sitzung ist ein Cookie (`HttpOnly`, `SameSite=Strict`, bei `https` auch `Secure`),
 sie endet nach 8 Stunden ohne Nutzung, spätestens nach 7 Tagen, und wird beim Abmelden oder beim Entfernen des Passkeys
