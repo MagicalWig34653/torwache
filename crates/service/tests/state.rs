@@ -147,6 +147,11 @@ fn an_unknown_mcp_tool_is_an_error_and_every_listed_tool_is_known() {
             "set_integration",
             "remove_integration",
             "set_defaults",
+            "list_domains",
+            "add_domain",
+            "check_domain",
+            "remove_domain",
+            "get_embed_code",
             "get_statistics"
         ]
     );

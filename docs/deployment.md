@@ -185,3 +185,65 @@ Die Skripte prüfen `tests/operations.sh` (Compose) und `tests/swarm.sh` (privil
 Docker-in-Docker-Container; der Docker-Host selbst tritt keinem Swarm bei). Ein Betriebsordner aus dem
 Arbeitsstand entsteht mit `deploy/branch/export.sh ../guard`; mit
 `TORWACHE_IMAGE_REPO=torwache ./setup.sh --tag local --no-pull …` nutzt er das lokale Image.
+
+## Eigene Domain (extern erreichbar)
+
+Torwache kann unter der Adresse eines Betreibers oder Kunden laufen, zum Beispiel `check.kunde.example`.
+Der Besucher sieht dann nur diese Adresse. Das TLS-Zertifikat macht der Reverse-Proxy davor, nicht Torwache.
+
+### 1. Server-Adresse bekanntgeben
+
+Der Dienst muss wissen, worauf die DNS-Einträge zeigen sollen. Im Stack setzen (mindestens eines von beiden):
+
+- `TORWACHE_PUBLIC_HOST`: der Name deines Servers, auf den ein CNAME zeigen darf (z. B. `torwache.example.org`).
+- `TORWACHE_PUBLIC_IPS`: die öffentlichen Adressen des Servers, mit Komma getrennt, IPv4 und IPv6
+  (z. B. `203.0.113.10,2001:db8::10`). Hat der Server keine IPv6-Adresse, nur IPv4 eintragen.
+- Optional `TORWACHE_DNS_SERVER`: der Name-Server für die Prüfung (Standard: der erste aus `/etc/resolv.conf`).
+
+### 2. Domain eintragen und DNS einrichten
+
+Über die Verwaltungs-API oder MCP (`add_domain`):
+
+```sh
+curl -X PUT -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8081/admin/v1/domains/check.kunde.example
+```
+
+Die Antwort nennt unter `dns_records`, was beim DNS-Anbieter anzulegen ist:
+
+- **Bevorzugt ein CNAME**: `check.kunde.example  CNAME  torwache.example.org`. Ändert sich die Server-Adresse,
+  ändert nur der Betreiber den Eintrag seines Servernamens.
+- **Oder A und AAAA** direkt auf die Adressen des Servers. Für eine Hauptdomain ohne Unterdomain (`kunde.example`)
+  ist kein CNAME erlaubt, dort geht nur A/AAAA.
+- Gibt es einen AAAA-Eintrag, muss er auf **diesen** Server zeigen. Eine abweichende IPv6-Adresse führt
+  Besucher mit IPv6 zu einem anderen Server und gilt deshalb als Fehler. Ohne AAAA-Eintrag ist alles in Ordnung.
+
+### 3. Prüfen
+
+`POST /admin/v1/domains/check.kunde.example/check` oder MCP `check_domain`. Die Antwort sagt in Klartext
+(`status_text`), ob die Domain **aktiv** ist oder was abweicht (nicht gefunden, CNAME-Kreis, falsche IPv4, abweichende
+IPv6, DNS-Server nicht erreichbar). Erst nach bestandener Prüfung bedient Torwache die Domain. Eine spätere Prüfung, die
+nicht mehr besteht, schaltet sie wieder ab. DNS-Änderungen brauchen manchmal einige Minuten: dann erneut prüfen.
+
+Sobald mindestens eine Domain eingetragen ist, antworten Widget-Skript und Browser-Wege (`/turnstile/v0/api.js`,
+`/v1/challenge`, `/v1/solve`) nur noch unter aktiven Domains (sonst `421`). `/healthz`, `/v1/verify` und `siteverify`
+hängen nicht am Host-Namen, die Aufrufe der Server der Gastsysteme laufen also weiter. Ohne eingetragene Domain
+bleibt alles wie bisher. `GET /admin/v1/integrations/<name>/embed?domain=check.kunde.example` oder MCP
+`get_embed_code` liefert den Einbau-Code mit der gewählten Domain.
+
+### 4. Reverse-Proxy (Zoraxy) und TLS
+
+1. In Zoraxy unter *HTTP Proxy* einen neuen Proxy-Host anlegen: Domain `check.kunde.example`, Ziel
+   `torwache:8080` (bzw. `http://<Server>:8080`), Ziel-Protokoll HTTP.
+2. TLS: in Zoraxy für diese Domain ein Zertifikat holen (Let's Encrypt, HTTP-Challenge verlangt, dass die Domain
+   schon auf den Server zeigt, also erst DNS, dann Zertifikat) und HTTPS erzwingen.
+3. Der Proxy muss den `Host`-Header unverändert weitergeben (Standard) und `X-Forwarded-For` mit der echten
+   Besucheradresse setzen, eingehende Werte also ersetzen.
+4. Port 8081 (Verwaltung) nie über den Proxy veröffentlichen.
+
+### 5. Echte Besucheradresse (auch IPv6)
+
+Trage in `TORWACHE_PROXIES` die Adresse oder das Netz ein, **von dem aus der Proxy den Dienst anspricht**
+(z. B. das Docker-Netz `172.18.0.0/16` oder bei IPv6 `fd00::/8`), nicht die Adressen der Besucher. Besucher mit IPv6
+kommen als `X-Forwarded-For: 2001:db8:aa::5` an und werden einzeln gezählt, auch wenn der Proxy selbst über IPv4
+spricht. Erscheint im Log die Warnung „X-Forwarded-For from … is ignored“, fehlt der Proxy in der Liste.
+Prüfen: zwei Besucher mit verschiedenen Adressen dürfen sich keine Rate teilen.

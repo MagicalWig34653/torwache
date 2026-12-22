@@ -2,6 +2,7 @@
 
 #![allow(dead_code)] // every test file uses only a part
 
+pub mod dns;
 pub mod program;
 
 use std::net::IpAddr;

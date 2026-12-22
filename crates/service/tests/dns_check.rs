@@ -1,0 +1,216 @@
+//! The DNS check of an external domain with a simulated resolver: no real DNS query is made.
+
+use std::collections::BTreeMap;
+use std::net::IpAddr;
+
+use service::dns::{DnsError, Record, RecordKind, Resolver};
+use service::domains::{Target, check};
+
+type Answer = Result<Vec<Record>, DnsError>;
+
+#[derive(Default)]
+struct Fake(BTreeMap<(String, RecordKind), Answer>);
+
+impl Fake {
+    fn with(mut self, name: &str, kind: RecordKind, answer: Answer) -> Self {
+        self.0.insert((name.into(), kind), answer);
+        self
+    }
+
+    /// Both lookups of a name with the same chain, then its own addresses.
+    fn name(self, name: &str, chain: &[(&str, &str)], a: &[&str], aaaa: &[&str]) -> Self {
+        let cnames = || {
+            chain.iter().map(|(from, to)| Record::Cname {
+                from: (*from).into(),
+                to: (*to).into(),
+            })
+        };
+        let mut for_a: Vec<Record> = cnames().collect();
+        for_a.extend(a.iter().map(|x| Record::A(x.parse().unwrap())));
+        let mut for_aaaa: Vec<Record> = cnames().collect();
+        for_aaaa.extend(aaaa.iter().map(|x| Record::Aaaa(x.parse().unwrap())));
+        self.with(name, RecordKind::A, Ok(for_a))
+            .with(name, RecordKind::Aaaa, Ok(for_aaaa))
+    }
+}
+
+impl Resolver for Fake {
+    fn lookup(&self, name: &str, kind: RecordKind) -> Answer {
+        self.0
+            .get(&(name.to_string(), kind))
+            .cloned()
+            .unwrap_or(Err(DnsError::NoSuchDomain))
+    }
+}
+
+fn target() -> Target {
+    let ips: Vec<IpAddr> = vec![
+        "203.0.113.10".parse().unwrap(),
+        "2001:db8::10".parse().unwrap(),
+    ];
+    Target::new(Some("torwache.example.org".into()), ips)
+}
+
+const DOMAIN: &str = "check.kunde.example";
+
+fn text(report: &service::domains::Report) -> String {
+    report.problems.join(" | ")
+}
+
+#[test]
+fn a_cname_chain_to_the_server_passes() {
+    let chain = [
+        (DOMAIN, "edge.cdn.example"),
+        ("edge.cdn.example", "torwache.example.org"),
+    ];
+    let dns = Fake::default().name(DOMAIN, &chain, &["203.0.113.10"], &["2001:db8::10"]);
+    let report = check(&dns, DOMAIN, &target());
+    assert!(report.passed, "{}", text(&report));
+    assert_eq!(
+        report.cname_chain,
+        [
+            "check.kunde.example",
+            "edge.cdn.example",
+            "torwache.example.org"
+        ]
+    );
+    assert_eq!(
+        report.a,
+        ["203.0.113.10".parse::<std::net::Ipv4Addr>().unwrap()]
+    );
+}
+
+#[test]
+fn a_and_aaaa_records_to_the_server_pass_and_a_missing_aaaa_is_only_a_note() {
+    let dns = Fake::default().name(DOMAIN, &[], &["203.0.113.10"], &["2001:db8::10"]);
+    assert!(check(&dns, DOMAIN, &target()).passed);
+
+    let dns = Fake::default().name(DOMAIN, &[], &["203.0.113.10"], &[]);
+    let report = check(&dns, DOMAIN, &target());
+    assert!(report.passed, "{}", text(&report));
+    assert!(
+        report.notes.iter().any(|n| n.contains("AAAA")),
+        "{:?}",
+        report.notes
+    );
+}
+
+#[test]
+fn a_different_ipv6_is_named_as_an_error() {
+    let dns = Fake::default().name(DOMAIN, &[], &["203.0.113.10"], &["2001:db8::99"]);
+    let report = check(&dns, DOMAIN, &target());
+    assert!(!report.passed);
+    let problem = text(&report);
+    assert!(problem.contains("2001:db8::99"), "{problem}");
+    assert!(problem.contains("AAAA"), "{problem}");
+    assert!(problem.contains("IPv6"), "{problem}");
+}
+
+#[test]
+fn an_aaaa_record_is_an_error_if_the_server_has_no_ipv6() {
+    let only_v4 = Target::new(None, vec!["203.0.113.10".parse().unwrap()]);
+    let dns = Fake::default().name(DOMAIN, &[], &["203.0.113.10"], &["2001:db8::99"]);
+    let report = check(&dns, DOMAIN, &only_v4);
+    assert!(!report.passed);
+    assert!(text(&report).contains("keine IPv6"), "{}", text(&report));
+}
+
+#[test]
+fn a_wrong_or_missing_ipv4_is_an_error() {
+    let dns = Fake::default().name(DOMAIN, &[], &["198.51.100.7"], &["2001:db8::10"]);
+    let report = check(&dns, DOMAIN, &target());
+    assert!(!report.passed);
+    assert!(text(&report).contains("198.51.100.7"), "{}", text(&report));
+
+    let dns = Fake::default().name(DOMAIN, &[], &[], &["2001:db8::10"]);
+    let report = check(&dns, DOMAIN, &target());
+    assert!(!report.passed);
+    assert!(text(&report).contains("A-Eintrag"), "{}", text(&report));
+}
+
+#[test]
+fn an_unknown_domain_a_loop_and_a_dead_resolver_each_get_their_own_words() {
+    let report = check(&Fake::default(), DOMAIN, &target());
+    assert!(!report.passed);
+    assert!(text(&report).contains("noch kein"), "{}", text(&report));
+
+    let looped = [(DOMAIN, "a.example"), ("a.example", DOMAIN)];
+    let dns = Fake::default().name(DOMAIN, &looped, &[], &[]);
+    let report = check(&dns, DOMAIN, &target());
+    assert!(!report.passed);
+    assert!(text(&report).contains("Kreis"), "{}", text(&report));
+
+    let down = Fake::default()
+        .with(
+            DOMAIN,
+            RecordKind::A,
+            Err(DnsError::Failed("timeout".into())),
+        )
+        .with(
+            DOMAIN,
+            RecordKind::Aaaa,
+            Err(DnsError::Failed("timeout".into())),
+        );
+    let report = check(&down, DOMAIN, &target());
+    assert!(!report.passed);
+    assert!(
+        text(&report).contains("nicht erreichbar"),
+        "{}",
+        text(&report)
+    );
+}
+
+#[test]
+fn a_chain_that_ends_nowhere_has_no_address() {
+    let chain = [(DOMAIN, "gone.cdn.example")];
+    let dns = Fake::default().name(DOMAIN, &chain, &[], &[]);
+    let report = check(&dns, DOMAIN, &target());
+    assert!(!report.passed);
+    assert!(text(&report).contains("keine Adresse"), "{}", text(&report));
+}
+
+#[test]
+fn without_configured_addresses_the_server_address_comes_from_its_host_name() {
+    let by_name = Target::new(Some("torwache.example.org".into()), vec![]);
+    let dns = Fake::default()
+        .name(
+            "torwache.example.org",
+            &[],
+            &["203.0.113.10"],
+            &["2001:db8::10"],
+        )
+        .name(
+            DOMAIN,
+            &[(DOMAIN, "torwache.example.org")],
+            &["203.0.113.10"],
+            &["2001:db8::10"],
+        );
+    let report = check(&dns, DOMAIN, &by_name);
+    assert!(report.passed, "{}", text(&report));
+
+    let nothing = Target::new(None, vec![]);
+    let report = check(&dns, DOMAIN, &nothing);
+    assert!(!report.passed);
+    assert!(
+        text(&report).contains("öffentliche Adresse"),
+        "{}",
+        text(&report)
+    );
+}
+
+#[test]
+fn the_needed_records_are_named_for_a_cname_and_for_a_and_aaaa() {
+    let all = target().records(DOMAIN);
+    let line = |r: &service::domains::NeededRecord| format!("{} {} {}", r.kind, r.name, r.value);
+    let lines: Vec<String> = all.iter().map(line).collect();
+    assert_eq!(
+        lines,
+        [
+            "CNAME check.kunde.example torwache.example.org",
+            "A check.kunde.example 203.0.113.10",
+            "AAAA check.kunde.example 2001:db8::10",
+        ]
+    );
+    assert!(all[0].alternative_to.is_none());
+    assert_eq!(all[1].alternative_to, Some("CNAME"));
+}

@@ -221,8 +221,14 @@ pub fn send(
 ) -> Reply {
     let mut s = TcpStream::connect(to).unwrap();
     s.set_read_timeout(Some(DEADLINE)).unwrap();
+    // a test may name the host a visitor asked for, as a reverse proxy passes it on
+    let host = if headers.iter().any(|(n, _)| n.eq_ignore_ascii_case("host")) {
+        String::new()
+    } else {
+        format!("Host: {to}\r\n")
+    };
     let mut text = format!(
-        "{method} {path} HTTP/1.1\r\nHost: {to}\r\nConnection: close\r\n\
+        "{method} {path} HTTP/1.1\r\n{host}Connection: close\r\n\
          Content-Type: application/json\r\nContent-Length: {}\r\n",
         body.len()
     );

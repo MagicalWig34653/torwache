@@ -53,6 +53,13 @@ pub fn router(service: Arc<Service>, token: TokenDigest) -> Router {
                 .patch(set_integration)
                 .delete(remove_integration),
         )
+        .route("/admin/v1/integrations/{name}/embed", get(embed))
+        .route("/admin/v1/domains", get(domains))
+        .route(
+            "/admin/v1/domains/{name}",
+            get(domain).put(add_domain).delete(remove_domain),
+        )
+        .route("/admin/v1/domains/{name}/check", post(check_domain))
         .route("/admin/v1/defaults", patch(set_defaults))
         .route("/admin/v1/stats", get(statistics))
         .route("/mcp", post(mcp::handle))
@@ -169,6 +176,53 @@ async fn set_defaults(
         run(service, move |s| {
             let dry_run = dry_run_of(query.as_deref())?;
             s.set_defaults(&patch_of(&body)?, dry_run)
+        })
+        .await,
+    )
+}
+
+async fn domains(State(service): State<Arc<Service>>) -> Response {
+    respond(run(service, |s| s.list_domains()).await)
+}
+
+async fn domain(State(service): State<Arc<Service>>, UrlPath(name): UrlPath<String>) -> Response {
+    respond(run(service, move |s| s.domain(&name)).await)
+}
+
+async fn add_domain(
+    State(service): State<Arc<Service>>,
+    UrlPath(name): UrlPath<String>,
+) -> Response {
+    respond(run(service, move |s| s.add_domain(&name, http::now_ms())).await)
+}
+
+async fn check_domain(
+    State(service): State<Arc<Service>>,
+    UrlPath(name): UrlPath<String>,
+) -> Response {
+    respond(run(service, move |s| s.check_domain(&name, http::now_ms())).await)
+}
+
+async fn remove_domain(
+    State(service): State<Arc<Service>>,
+    UrlPath(name): UrlPath<String>,
+) -> Response {
+    respond(run(service, move |s| s.remove_domain(&name)).await)
+}
+
+#[derive(serde::Deserialize)]
+struct EmbedQuery {
+    domain: Option<String>,
+}
+
+async fn embed(
+    State(service): State<Arc<Service>>,
+    UrlPath(name): UrlPath<String>,
+    Query(query): Query<EmbedQuery>,
+) -> Response {
+    respond(
+        run(service, move |s| {
+            s.embed_code(&name, query.domain.as_deref())
         })
         .await,
     )
