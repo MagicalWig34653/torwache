@@ -56,7 +56,7 @@ pub fn b64(bytes: &[u8]) -> String {
     B64.encode(bytes)
 }
 
-fn unb64(text: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn unb64(text: &str) -> Result<Vec<u8>, String> {
     B64.decode(text).map_err(|_| "not base64url".to_string())
 }
 

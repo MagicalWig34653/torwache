@@ -134,7 +134,7 @@ fn download(agent: &ureq::Agent, url: &str) -> Result<String, String> {
     body.read_to_string().map_err(fail)
 }
 
-fn update(service: &Service, source: &Source) -> Result<usize, String> {
+pub(crate) fn update(service: &Service, source: &Source) -> Result<usize, String> {
     // a redirect could leave https, so none is followed
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(FETCH_TIMEOUT))
@@ -152,6 +152,7 @@ fn update(service: &Service, source: &Source) -> Result<usize, String> {
 
 /// Fetches every list when it is due, in its own thread; after a failure again in an hour.
 pub fn keep_fresh(service: Arc<Service>, sources: Vec<Source>) {
+    service.remember_sources(&sources);
     if sources.is_empty() {
         return;
     }

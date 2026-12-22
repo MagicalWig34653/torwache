@@ -31,6 +31,8 @@ struct Tool {
     description: &'static str,
     properties: Value,
     required: &'static [&'static str],
+    /// Changes something: a key that may only read is refused.
+    writes: bool,
     run: fn(&Service, &Actor, Value) -> Result<Value, Failure>,
 }
 
@@ -45,6 +47,23 @@ impl Tool {
     }
 }
 
+fn create(service: &Service, actor: &Actor, given: Value) -> Result<Value, Failure> {
+    let a: SetIntegration = arguments(given)?;
+    if service.integration(&a.name).is_ok() {
+        return Err(Failure::Invalid(format!(
+            "there is an integration \"{}\" already, change it with update_integration",
+            a.name
+        )));
+    }
+    service.set_integration(&a.name, &a.settings, a.dry_run, &actor.author("mcp"))
+}
+
+fn update(service: &Service, actor: &Actor, given: Value) -> Result<Value, Failure> {
+    let a: SetIntegration = arguments(given)?;
+    service.integration(&a.name)?;
+    service.set_integration(&a.name, &a.settings, a.dry_run, &actor.author("mcp"))
+}
+
 /// Every tool, built once. A name that is not here is an error, not a default.
 static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
     let name = json!({"type": "string", "description": "Name of the integration."});
@@ -57,6 +76,7 @@ static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
                           from, the defaults and the IP lists.",
             properties: json!({}),
             required: &[],
+            writes: false,
             run: |service, _, given| {
                 let Nothing {} = arguments(given)?;
                 service.overview(http::now_ms())
@@ -67,40 +87,71 @@ static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
             description: "One integration with every value that applies and where it comes from.",
             properties: json!({"name": name}),
             required: &["name"],
+            writes: false,
             run: |service, _, given| service.integration(&arguments::<Named>(given)?.name),
         },
         Tool {
-            name: "set_integration",
-            description: "Creates an integration or changes it, at once for new visitors. A new \
-                          one needs hosts and secret_file.",
+            name: "create_integration",
+            description: "Creates an integration (needs hosts). Without secret_file the answer \
+                          holds its new secret, which is never shown again.",
             properties: json!({"name": name, "settings": settings, "dry_run": dry_run}),
             required: &["name", "settings"],
-            run: |service, actor, given| {
-                let a: SetIntegration = arguments(given)?;
-                service.set_integration(&a.name, &a.settings, a.dry_run, &actor.author("mcp"))
-            },
+            writes: true,
+            run: create,
         },
         Tool {
-            name: "remove_integration",
+            name: "update_integration",
+            description: "Changes an integration, at once for new visitors.",
+            properties: json!({"name": name, "settings": settings, "dry_run": dry_run}),
+            required: &["name", "settings"],
+            writes: true,
+            run: update,
+        },
+        Tool {
+            name: "delete_integration",
             description: "Removes an integration; its forms are unknown from then on.",
             properties: json!({"name": name}),
             required: &["name"],
+            writes: true,
             run: |service, actor, given| {
                 service.remove_integration(&arguments::<Named>(given)?.name, &actor.author("mcp"))
             },
         },
         Tool {
-            name: "set_defaults",
+            name: "rotate_integration_secret",
+            description: "Makes a new secret for an integration; the old one stops working. The \
+                          answer holds it, it is never shown again.",
+            properties: json!({"name": name}),
+            required: &["name"],
+            writes: true,
+            run: |service, actor, given| {
+                service.rotate_secret(&arguments::<Named>(given)?.name, &actor.author("mcp"))
+            },
+        },
+        Tool {
+            name: "get_defaults",
+            description: "The values of every integration that says nothing else.",
+            properties: json!({}),
+            required: &[],
+            writes: false,
+            run: |service, _, given| {
+                let Nothing {} = arguments(given)?;
+                service.defaults()
+            },
+        },
+        Tool {
+            name: "update_defaults",
             description: "Changes the values of every integration that says nothing else.",
             properties: json!({"settings": settings, "dry_run": dry_run}),
             required: &["settings"],
+            writes: true,
             run: |service, actor, given| {
                 let a: SetDefaults = arguments(given)?;
                 service.set_defaults(&a.settings, a.dry_run, &actor.author("mcp"))
             },
         },
         Tool {
-            name: "get_statistics",
+            name: "get_stats",
             description: "Sums and history per integration: challenges, solutions, accepted and \
                           rejected tokens, raised difficulty.",
             properties: json!({
@@ -110,16 +161,44 @@ static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
                 "resolution": {"type": "string", "enum": ["hour", "day"]},
             }),
             required: &[],
+            writes: false,
             run: |service, _, given| {
                 service.statistics(&arguments::<StatisticsQuery>(given)?, http::now_ms())
             },
         },
         Tool {
             name: "list_changes",
-            description: "What was changed in the settings, newest first: who, when, by which way and field by field from what to what (null: inherited).",
-            properties: json!({"integration": name, "limit": {"type": "integer", "description": "1 to 500, default 50."}}),
+            description: "What was changed in the settings, newest first: who, when, by which \
+                          way and field by field from what to what (null: inherited).",
+            properties: json!({
+                "integration": name,
+                "limit": {"type": "integer", "description": "1 to 500, default 50."},
+            }),
             required: &[],
+            writes: false,
             run: |service, _, given| service.changes(&arguments::<ChangesQuery>(given)?),
+        },
+        Tool {
+            name: "get_ip_lists",
+            description: "Every IP list with state, age, size and matches in the last 7 days.",
+            properties: json!({}),
+            required: &[],
+            writes: false,
+            run: |service, _, given| {
+                let Nothing {} = arguments(given)?;
+                service.ip_list_report(http::now_ms())
+            },
+        },
+        Tool {
+            name: "refresh_ip_lists",
+            description: "Fetches every IP list now; a failed one keeps what it had.",
+            properties: json!({}),
+            required: &[],
+            writes: true,
+            run: |service, _, given| {
+                let Nothing {} = arguments(given)?;
+                service.refresh_ip_lists(http::now_ms())
+            },
         },
     ]
 });
@@ -214,6 +293,14 @@ pub(crate) async fn handle(
             let Some(tool) = TOOLS.iter().find(|t| t.name == name) else {
                 return error(id, -32602, "there is no such tool");
             };
+            if tool.writes && !actor.may_write {
+                let text = "this key may only read: a person can change that on the management \
+                            page under \"Zugänge\"";
+                return result(
+                    id,
+                    json!({"content": [{"type": "text", "text": text}], "isError": true}),
+                );
+            }
             let run = tool.run;
             let given = match params.get_mut("arguments").map(Value::take) {
                 None | Some(Value::Null) => json!({}),

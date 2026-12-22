@@ -15,7 +15,7 @@ use verification::{Count, Reason, Resolution, Store};
 pub mod access;
 
 /// Version of the layout below, kept in `user_version`.
-const VERSION: i64 = 3;
+const VERSION: i64 = 4;
 
 const LAYOUT: &str = "
 CREATE TABLE meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
@@ -70,6 +70,58 @@ CREATE TABLE setup_codes (
     expires_ms INTEGER NOT NULL
 ) WITHOUT ROWID;
 ";
+
+/// What version 4 added: persons (a passkey belongs to one), sessions by password, the keys of
+/// AI assistants, switches and the secrets of integrations (encrypted, see `secrets`).
+const PEOPLE: &str = "
+CREATE TABLE persons (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    password TEXT,
+    created_ms INTEGER NOT NULL
+) WITHOUT ROWID;
+ALTER TABLE passkeys ADD COLUMN person_id TEXT NOT NULL DEFAULT '';
+-- every passkey so far was a person of its own, named like it
+INSERT INTO persons (id, name, created_ms)
+    SELECT id,
+           CASE WHEN (SELECT count(*) FROM passkeys o WHERE lower(o.label) = lower(p.label)) > 1
+                THEN p.label || ' ' || substr(p.id, 1, 4) ELSE p.label END,
+           created_ms
+    FROM passkeys p;
+UPDATE passkeys SET person_id = id;
+DROP TABLE sessions;
+CREATE TABLE sessions (
+    token_hash TEXT PRIMARY KEY,
+    person_id TEXT NOT NULL,
+    passkey_id TEXT,
+    created_ms INTEGER NOT NULL,
+    seen_ms INTEGER NOT NULL
+) WITHOUT ROWID;
+DROP TABLE setup_codes;
+CREATE TABLE setup_codes (
+    code_hash TEXT PRIMARY KEY,
+    expires_ms INTEGER NOT NULL,
+    person_id TEXT,
+    name TEXT
+) WITHOUT ROWID;
+CREATE TABLE options (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
+CREATE TABLE secrets (name TEXT PRIMARY KEY, sealed BLOB NOT NULL) WITHOUT ROWID;
+CREATE TABLE agent_keys (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    key_hash TEXT NOT NULL UNIQUE,
+    may_write INTEGER NOT NULL,
+    created_ms INTEGER NOT NULL,
+    last_used_ms INTEGER
+) WITHOUT ROWID;
+";
+
+/// What happens to the stored secret of a section when it is saved.
+pub enum SecretChange {
+    Keep,
+    Set(Vec<u8>),
+    Remove,
+}
 
 /// The name under which changes of who may sign in are kept in `changes`: no integration can
 /// have it, and the history of the settings never shows it.
@@ -287,6 +339,7 @@ fn create(
     transaction.execute_batch(LAYOUT).map_err(text)?;
     transaction.execute_batch(HISTORY).map_err(text)?;
     transaction.execute_batch(ACCESS).map_err(text)?;
+    transaction.execute_batch(PEOPLE).map_err(text)?;
     transaction
         .execute(
             "INSERT INTO meta VALUES ('not_before_ms', ?1)",
@@ -316,7 +369,10 @@ fn upgrade(connection: &mut Connection, from: i64) -> rusqlite::Result<()> {
     if from < 2 {
         transaction.execute_batch(HISTORY)?;
     }
-    transaction.execute_batch(ACCESS)?;
+    if from < 3 {
+        transaction.execute_batch(ACCESS)?;
+    }
+    transaction.execute_batch(PEOPLE)?;
     transaction.pragma_update(None, "user_version", VERSION)?;
     transaction.commit()
 }
@@ -350,7 +406,7 @@ impl Db {
             .map_err(|e| fail(&e))?;
         match version {
             0 => create(&mut connection, now_ms, initial)?,
-            1 | 2 => upgrade(&mut connection, version).map_err(|e| fail(&e))?,
+            1..VERSION => upgrade(&mut connection, version).map_err(|e| fail(&e))?,
             VERSION => {}
             _ => return Err(fail(&"written by a newer version of torwache")),
         }
@@ -402,6 +458,7 @@ impl Db {
         &self,
         name: &str,
         body: Option<&Value>,
+        secret: &SecretChange,
         author: &Author,
         now_ms: u64,
     ) -> Result<(), String> {
@@ -426,6 +483,17 @@ impl Db {
             None => transaction.execute("DELETE FROM sections WHERE name = ?1", [name]),
         }
         .map_err(text)?;
+        match secret {
+            SecretChange::Keep => Ok(0),
+            SecretChange::Set(sealed) => transaction.execute(
+                "INSERT OR REPLACE INTO secrets VALUES (?1, ?2)",
+                params![name, sealed],
+            ),
+            SecretChange::Remove => {
+                transaction.execute("DELETE FROM secrets WHERE name = ?1", [name])
+            }
+        }
+        .map_err(text)?;
         record(
             &transaction,
             now_ms,
@@ -436,6 +504,20 @@ impl Db {
         )
         .map_err(text)?;
         transaction.commit().map_err(text)
+    }
+
+    /// The encrypted secrets the service made, by integration.
+    pub fn secrets(&self) -> Result<BTreeMap<String, Vec<u8>>, String> {
+        let state = self.lock();
+        let text = |e: rusqlite::Error| format!("database: {e}");
+        let mut statement = state
+            .connection
+            .prepare("SELECT name, sealed FROM secrets")
+            .map_err(text)?;
+        let rows = statement
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .map_err(text)?;
+        rows.collect::<Result<_, _>>().map_err(text)
     }
 
     /// The history of the settings, newest first; of one section if `name` is given (empty: the

@@ -21,7 +21,7 @@ torwache    start the service
 Integrations and statistics are managed over the API and MCP on the management address, see
 README.md. SIGTERM stops the service.
 Environment: TORWACHE_ADDRESS, TORWACHE_ADMIN_ADDRESS, TORWACHE_ADMIN_TOKEN_FILE,
-TORWACHE_ADMIN_ORIGIN, TORWACHE_CONFIG (taken over once into a new database), TORWACHE_DB_FILE, TORWACHE_KEY_FILE,
+TORWACHE_ADMIN_ORIGIN, TORWACHE_PUBLIC_URL, TORWACHE_CONFIG (taken over once into a new database), TORWACHE_DB_FILE, TORWACHE_KEY_FILE,
 TORWACHE_PROXIES, TORWACHE_LIST_DIR, TORWACHE_LIST_TOR, TORWACHE_LIST_SPAMHAUS_DROP,
 TORWACHE_LIST_DATACENTER";
 
@@ -94,6 +94,10 @@ async fn start() -> Result<(), String> {
         "" => {}
         origin => service = service.with_admin_origin(origin)?,
     }
+    match env_or("TORWACHE_PUBLIC_URL", "").trim() {
+        "" => {}
+        url => service = service.with_public_url(url),
+    }
     let service = Arc::new(service);
     warn(&service);
     if let Some(link) = service
@@ -112,18 +116,15 @@ async fn start() -> Result<(), String> {
     let mut interrupt = listen_for(SignalKind::interrupt())?;
 
     let (api, api_address) = listen(&env_or("TORWACHE_ADDRESS", "0.0.0.0:8080")).await?;
-    let management = match token {
-        Some(token) => {
-            let address = env_or("TORWACHE_ADMIN_ADDRESS", "127.0.0.1:8081");
-            Some((listen(&address).await?, token))
-        }
-        None => {
-            eprintln!(
-                "No admin token at {}: management API and MCP are off.",
-                token_file.display()
-            );
-            None
-        }
+    let management = if token.is_some() || service.admin_origin().is_some() {
+        let address = env_or("TORWACHE_ADMIN_ADDRESS", "127.0.0.1:8081");
+        Some(listen(&address).await?)
+    } else {
+        eprintln!(
+            "No admin token at {} and no TORWACHE_ADMIN_ORIGIN: management is off.",
+            token_file.display()
+        );
+        None
     };
 
     let (stopper, stop) = watch::channel(false);
@@ -136,7 +137,7 @@ async fn start() -> Result<(), String> {
     let mut ready = format!("torwache listening on {api_address}");
     let mut servers = tokio::task::JoinSet::new();
     servers.spawn(api.into_future());
-    if let Some(((listener, address), token)) = management {
+    if let Some((listener, address)) = management {
         ready.push_str(&format!(", management on {address}"));
         let server = axum::serve(listener, admin::router(service.clone(), token))
             .with_graceful_shutdown(until_stop(stop));
