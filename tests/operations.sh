@@ -66,6 +66,13 @@ test -f .env && test -d secrets && test -f settings.local.toml
 test "$(git status --porcelain)" = "" || die "setup left untracked or changed files: $(git status --porcelain)"
 grep -q "^TORWACHE_IMAGE=$repo@sha256:" .env || die "image not pinned: $(cat .env)"
 accept() { python3 -I "$source_dir/tests/accept.py" "$1" -- docker compose -f stack.yml exec -T torwache; }
+# the operator reads this: no Docker chatter, no English state words
+lacks "$root/setup.log" 'level=warning'
+lacks "$root/setup.log" 'healthy'
+has "$root/setup.log" 'Dienst: läuft'
+./restore.sh >"$root/no-backup.log" 2>&1 && die "restore without a backup folder"
+has "$root/no-backup.log" 'noch keine Sicherung'
+lacks "$root/no-backup.log" '[*]'
 accept forms.example.org
 ./healthcheck.sh >"$root/health.log"
 has "$root/health.log" 'contact'

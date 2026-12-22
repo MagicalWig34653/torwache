@@ -71,6 +71,9 @@ compose() {
         docker compose -f "$ROOT/stack.yml" "$@"
     fi
 }
+quiet() { # COMMAND...: Docker's progress and notes only matter when it fails
+    out=$("$@" 2>&1) || { printf '%s\n' "$out" >&2; return 1; }
+}
 stack_deploy() {
     if [ -f "$ROOT/stack.override.yml" ]; then
         docker stack deploy --resolve-image never -c "$ROOT/stack.yml" -c "$ROOT/stack.override.yml" "$STACK"
@@ -116,13 +119,13 @@ wait_healthy() { # waits for a healthy container with the wanted image
 deploy_service() { # [force]
     load_env
     if [ "$MODE" = swarm ]; then
-        stack_deploy >/dev/null || return 1
-        if [ "${1:-}" = force ]; then docker service update -q --force "$(service_name)" >/dev/null || return 1; fi
+        quiet stack_deploy || return 1
+        if [ "${1:-}" = force ]; then quiet docker service update -q --force "$(service_name)" || return 1; fi
         sleep 3
     elif [ "${1:-}" = force ]; then
-        compose up -d --pull never --force-recreate || return 1
+        quiet compose up -d --pull never --force-recreate || return 1
     else
-        compose up -d --pull never || return 1
+        quiet compose up -d --pull never || return 1
     fi
     wait_healthy || return 1
     env_set TORWACHE_DEPLOYED "$(files_fingerprint)"
@@ -180,7 +183,12 @@ health_report() {
     id=$(container_id)
     [ -n "$id" ] || { say "Der Dienst läuft auf diesem Rechner nicht."; return 1; }
     state=$(container_state "$id")
-    say "Container: $state ($(short_image "$(docker inspect -f '{{.Config.Image}}' "$id")"))"
+    case "$state" in
+        healthy) words='läuft' ;;
+        starting) words='startet noch' ;;
+        *) words='meldet sich nicht gesund' ;;
+    esac
+    say "Dienst: $words ($(short_image "$(docker inspect -f '{{.Config.Image}}' "$id")"))"
     [ "$state" = healthy ] || return 1
     json=$(docker exec "$id" wget -qO- http://127.0.0.1:8080/healthz) || { say "/healthz antwortet nicht."; return 1; }
     bad=0
@@ -217,7 +225,7 @@ data_volume() {
 }
 stop_service() {
     if [ "$MODE" = swarm ]; then
-        docker service scale "$(service_name)=0" >/dev/null || return 1
+        quiet docker service scale "$(service_name)=0" || return 1
         n=0
         while [ -n "$(container_id)" ]; do
             n=$((n + 1))
@@ -229,7 +237,7 @@ stop_service() {
     fi
 }
 start_service() {
-    if [ "$MODE" = swarm ]; then docker service scale "$(service_name)=1" >/dev/null
+    if [ "$MODE" = swarm ]; then quiet docker service scale "$(service_name)=1"
     else compose start torwache >/dev/null 2>&1; fi
 }
 have_data() {
