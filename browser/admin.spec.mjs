@@ -31,7 +31,7 @@ async function service() {
       TORWACHE_ADDRESS: "127.0.0.1:0", TORWACHE_ADMIN_ADDRESS: `127.0.0.1:${port}`,
       TORWACHE_ADMIN_TOKEN_FILE: join(dir, "admin_token"), TORWACHE_ADMIN_ORIGIN: page,
       TORWACHE_LIST_TOR: "off", TORWACHE_LIST_SPAMHAUS_DROP: "off", TORWACHE_LIST_DATACENTER: "off",
-      TORWACHE_DNS_SERVER: "127.0.0.1:9",
+      TORWACHE_DNS_SERVER: "127.0.0.1:9", TORWACHE_PUBLIC_URL: "https://check.example.org",
     },
   });
   writeFileSync(join(dir, "config"), "");
@@ -76,9 +76,13 @@ async function shot(page, name) {
     for (const scheme of ["light", "dark"]) {
       await page.emulateMedia({ colorScheme: scheme });
       await expect(page.getByTestId("loading")).toHaveCount(0);
-      // a dialog stays in view; a page is shown in full
-      const dialog = await page.locator("dialog[open]").count();
-      await page.screenshot({ path: `${shots}/${name}-${width}-${scheme}.png`, fullPage: !dialog, animations: "disabled" });
+      // a dialog stays in view; a page is shown in full, with the fixed menu at its end
+      if (!(await page.locator("dialog[open]").count())) {
+        const full = await page.evaluate(() => document.documentElement.scrollHeight);
+        await page.setViewportSize({ width, height: Math.max(height, full) });
+      }
+      await page.screenshot({ path: `${shots}/${name}-${width}-${scheme}.png`, animations: "disabled" });
+      await page.setViewportSize({ width, height });
     }
   }
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -221,6 +225,7 @@ test("defaults, IP lists, domains, access, sign out and in again", async ({ page
   await page.getByLabel("Neues Passwort (mindestens 12 Zeichen)").fill("a long example password");
   await page.getByRole("button", { name: "Speichern" }).click();
   await expect(page.getByRole("status")).toContainText("gespeichert");
+  await expect(page.getByText("noch nie benutzt")).toBeVisible();
   await shot(page, "14-access");
 
   await page.getByRole("button", { name: "Widerrufen" }).click();
