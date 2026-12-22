@@ -40,7 +40,7 @@ Im Ordner liegen danach `.env` (Betriebsart, Image-Stand, Proxy), `secrets/` (dr
 `settings.local.toml` (die Startwerte der Website). Git kennt diese Dateien nicht, `update.sh` rührt sie
 beim Holen nicht an. `secrets/torwache_key` und `secrets/admin_token` gehören nur dir.
 
-Compose meldet dabei, dass `version` veraltet ist und die `deploy`-Angaben nur im Swarm gelten. Beides ist
+Bei eigenen `docker compose`-Befehlen meldet Compose, dass `version` veraltet ist und die `deploy`-Angaben nur im Swarm gelten. Beides ist
 so gewollt, weil derselbe Stack für Swarm gilt.
 
 ## Aktualisieren
