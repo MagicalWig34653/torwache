@@ -1,0 +1,12 @@
+# Was ist neu
+
+Für Betreiber: neue Einträge oben, eine Zeile je Änderung. `./update.sh` zeigt vor der Rückfrage die Zeilen,
+die das laufende Image noch nicht kennt.
+
+- 22.12.2026: Verwaltungsseite im Browser: Eingangswege mit Vorschau, Schlüssel, Statistik, Zugänge. Einschalten
+  mit `./setup.sh --admin-url` oder `TORWACHE_ADMIN_ORIGIN` in `.env`.
+- 22.12.2026: Passkey verloren? Der Befehl dafür steht in `docs/deployment.md`.
+- 22.12.2026: `update.sh` zeigt vor der Rückfrage, was die neue Version bringt.
+- 22.12.2026: Eigene Domains: eintragen, DNS-Einträge ansehen und prüfen; ausgeliefert werden nur aktive.
+- 22.12.2026: Anmeldung mit Passkey über die Verwaltung, als Vorarbeit für die Oberfläche im Browser.
+- 22.12.2026: Einrichten, Aktualisieren, Sichern und Prüfen mit Skripten im Branch `deploy`.

@@ -1,6 +1,7 @@
 **
 !Cargo.toml
 !Cargo.lock
+!CHANGELOG.md
 !crates/
 !crates/*/Cargo.toml
 !crates/*/src/
