@@ -326,6 +326,8 @@ Nachtrag nach Abnahme f-c5bd31bb: Der Servername aus `TORWACHE_PUBLIC_HOST` wird
 
 Nachtrag 2026-12-22 (Karte 2699EF73): Scheitert die A- oder AAAA-Abfrage zum Servernamen, gilt die Liste der Server-Adressen dieser Familie als unvollständig: eine nicht gefundene Adresse ist dann weder richtig noch falsch (`inconclusive`). Nachweisliche Fehler der anderen Familie zählen weiter; NOERROR ohne Antwort ist weiter „keine Adresse“. Ergänzt nach Abnahme f-1aaef3fa: Hat die Domain keinen A-Eintrag und ist wegen der gescheiterten A-Abfrage keine IPv4 des Servers bekannt, ist die Prüfung ebenfalls unvollständig. Grund: Eine einzelne verlorene Abfrage hat eine funktionierende Domain abgeschaltet und zum Löschen richtiger Einträge geraten.
 
+Nachtrag 2026-12-22 (Karte 9832BE14): Hat der eingestellte Servername weder A noch AAAA (NOERROR ohne Antwort), nennt die Meldung genau das und verlangt nicht, `TORWACHE_PUBLIC_HOST` einzustellen. Grund: Der Wert ist gesetzt, der Betreiber hätte am falschen Ort gesucht. Die aktive Domain wird in diesem Fall weiter abgeschaltet (kein DNS-Ausfall, sondern ein echter Fehler).
+
 ## 2026-12-22: „Was ist neu“ kommt aus `CHANGELOG.md` im Image
 Entscheidung: `CHANGELOG.md` (deutsch, für Betreiber) liegt im Image; `update.sh` zeigt vor der Rückfrage die Zeilen, die das laufende Image nicht kennt.
 Grund: Wie bei der Vorlage newsletter-rs gehört die Liste zum Image, nicht zu den Betriebsdateien, die schon weiter sein können.

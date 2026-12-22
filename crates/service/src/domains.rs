@@ -163,10 +163,16 @@ pub fn check(resolver: &dyn Resolver, domain: &str, target: &Target) -> Report {
             .or(failed6)
             .map(|why| DnsError::Failed(why.to_string()))
             .or_else(|| errors.iter().flatten().next().cloned());
-        if let (Some(host), Some(error)) = (target.host(), host_error) {
+        if let Some(host) = target.host() {
             // the settings are there; the DNS could not tell where the server is
-            match error {
-                DnsError::Failed(why) => {
+            match host_error {
+                // the name exists but has no address
+                None => report.problems.push(format!(
+                    "Der Servername {host} hat keinen A- und keinen AAAA-Eintrag, darum ist nicht \
+                     bekannt, worauf die Domain zeigen soll. Der Betreiber des Servers legt für \
+                     {host} einen A- oder AAAA-Eintrag an oder stellt TORWACHE_PUBLIC_IPS ein."
+                )),
+                Some(DnsError::Failed(why)) => {
                     report.inconclusive = true;
                     report.problems.push(format!(
                         "Die Prüfung ließ sich nicht abschließen: Der DNS-Server ist nicht \
@@ -174,7 +180,7 @@ pub fn check(resolver: &dyn Resolver, domain: &str, target: &Target) -> Report {
                          nachschlagen. Das liegt nicht an deinen Einträgen. Prüfe später noch einmal."
                     ));
                 }
-                DnsError::NoSuchDomain => report.problems.push(format!(
+                Some(DnsError::NoSuchDomain) => report.problems.push(format!(
                     "Der Servername {host} hat selbst keinen DNS-Eintrag, darum ist nicht bekannt, \
                      worauf die Domain zeigen soll. Der Betreiber des Servers legt für {host} einen \
                      A- und AAAA-Eintrag an oder stellt TORWACHE_PUBLIC_IPS ein."
