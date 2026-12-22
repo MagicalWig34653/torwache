@@ -9,6 +9,10 @@
   let created = 0;
   const refreshAfter = 240000;
   const delays = [2000, 5000, 15000];
+  // A request that hangs is given up after a minute. The whole attempt may take four: without a
+  // JIT the hardest challenge computes for minutes on a slow device, and it stays valid for five.
+  const requestLimit = 60000;
+  const attemptLimit = 240000;
 
   const messages = {
     de: {
@@ -164,13 +168,23 @@
   }
 
   async function post(path, data, signal) {
-    const response = await fetch(new URL(path, api), {
-      method: "POST", credentials: "omit", signal,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(data),
-    });
-    if (!response.ok) throw Error("Verification unavailable");
-    return response.json();
+    const request = new AbortController();
+    const stop = () => request.abort();
+    signal.addEventListener("abort", stop);
+    const timeout = setTimeout(stop, requestLimit);
+    try {
+      signal.throwIfAborted();
+      const response = await fetch(new URL(path, api), {
+        method: "POST", credentials: "omit", signal: request.signal,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      if (!response.ok) throw Error("Verification unavailable");
+      return await response.json();
+    } finally {
+      clearTimeout(timeout);
+      signal.removeEventListener("abort", stop);
+    }
   }
 
   async function solve(sitekey, action, signal) {
@@ -257,7 +271,7 @@
       clearTimeout(timer);
       const controller = new AbortController();
       active = controller;
-      const timeout = setTimeout(() => controller.abort(), 60000);
+      const timeout = setTimeout(() => controller.abort(), attemptLimit);
       const pending = setTimeout(() => {
         if (!status.textContent) announce("running");
       }, 1000);

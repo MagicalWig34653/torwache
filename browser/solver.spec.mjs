@@ -7,12 +7,14 @@ import { createServer } from "node:http";
 // The real widget solves a fixed challenge; only the two API answers are made up. They come from
 // this server, because request interception breaks blob workers in WebKit.
 const widget = readFileSync(new URL("../crates/verification/widget/api.js", import.meta.url));
-let server, url, task, started, solved;
+let server, url, task, started, solved, challenges, silent;
 test.beforeAll(async () => {
   server = createServer(async (req, res) => {
     const reply = (type, body) => { res.writeHead(200, {"Content-Type": type}); res.end(body); };
     if (req.url === "/api.js") return reply("text/javascript; charset=utf-8", widget);
     if (req.url === "/v1/challenge") {
+      challenges++;
+      if (silent) return;
       started = Date.now();
       return reply("application/json", JSON.stringify(task));
     }
@@ -27,7 +29,11 @@ test.beforeAll(async () => {
   await once(server, "listening");
   url = "http://127.0.0.1:" + server.address().port + "/";
 });
-test.afterAll(() => server.close());
+test.beforeEach(() => { challenges = 0; silent = false; });
+test.afterAll(() => {
+  server.closeAllConnections();
+  server.close();
+});
 
 const zeroBits = (challenge, nonce) =>
   Math.clz32(createHash("sha256").update(challenge + ":" + nonce).digest().readUInt32BE(0));
@@ -35,12 +41,16 @@ function firstNonce(challenge, bits) {
   for (let n = 0; ; n++) if (zeroBits(challenge, n) >= bits) return n;
 }
 
-async function solveWithWidget(page, challenge, bits) {
-  task = {challenge, bits, min_age_ms: 0};
-  const result = new Promise(resolve => solved = resolve);
+async function renderWidget(page) {
   await page.goto(url);
   await page.addScriptTag({url: "/api.js"});
   await page.evaluate(() => window.turnstile.render("#box", {sitekey: "sk_test"}));
+}
+
+async function solveWithWidget(page, challenge, bits) {
+  task = {challenge, bits, min_age_ms: 0};
+  const result = new Promise(resolve => solved = resolve);
+  await renderWidget(page);
   return result;
 }
 
@@ -86,16 +96,44 @@ test("finds the first nonce for every block alignment", async ({page}) => {
 });
 
 // Fairness budget: two more bits are four times the work, so a browser should hash about four times
-// as fast as before. Chromium and Firefox are far above that, WebKit is at about four; the limit
-// leaves room for the noise of a shared runner. The solver before this one reached one.
-test("hashes at least three times as fast as one Web Crypto call per nonce", async ({page}) => {
+// as fast as before. Chromium and Firefox are far above that, WebKit on macOS is at about four.
+// The solver before this one reached one.
+test("hashes about four times as fast as one Web Crypto call per nonce", async ({page}) => {
   test.setTimeout(180000);
   const {challenge, nonce} = sample();
   const solved = await solveWithWidget(page, challenge, 20);
   const before = await webCryptoMs(page, challenge, nonce);
   expect(solved.nonce).toBe(nonce);
   console.log(`${test.info().project.name}: ${nonce} hashes, widget ${solved.ms} ms, Web Crypto ${before.toFixed(0)} ms, ${(before / solved.ms).toFixed(1)}x`);
-  expect(solved.ms * 3).toBeLessThan(before);
+  // The shared CI runner is far above four; a loaded Mac varies around it in WebKit.
+  expect(solved.ms * (process.env.CI ? 4 : 3)).toBeLessThan(before);
+});
+
+const status = page => page.locator("#box [role=status]");
+
+// Without a JIT the hardest challenge (four times as much work as before) takes four times as
+// long. The widget waits that much longer, so no more of these attempts fail than before.
+test("does not cut off a long computation after one minute", async ({page}) => {
+  task = {challenge: "c".repeat(280), bits: 40, min_age_ms: 0};
+  await page.clock.install();
+  await renderWidget(page);
+  await expect.poll(() => challenges).toBe(1);
+  // the answer to the challenge request starts the worker
+  await page.waitForTimeout(500);
+  await page.clock.fastForward(230000);
+  await expect(status(page)).toHaveText("Sicherheitsprüfung läuft …");
+  expect(challenges).toBe(1);
+  await page.clock.fastForward(11000);
+  await expect(status(page)).toContainText("klappt gerade nicht");
+});
+
+test("still gives up an unanswered request after one minute", async ({page}) => {
+  silent = true;
+  await page.clock.install();
+  await renderWidget(page);
+  await expect.poll(() => challenges).toBe(1);
+  await page.clock.fastForward(61000);
+  await expect(status(page)).toContainText("klappt gerade nicht");
 });
 
 // Lockdown modes switch the JIT off: hashing in script is then slower than Web Crypto.

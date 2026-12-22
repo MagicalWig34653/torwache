@@ -116,7 +116,7 @@ export function report({standard, strict, form, bots}) {
 Jedes weitere Bit verdoppelt den Aufwand im Schnitt. „Gebremst“ heißt, dass die Aufgabe schwerer wurde.</p>
 <h2>Bot-Klassen</h2>
 <p>Die Zahl nennt, wie viele Anmeldungen durchkamen. Ab der 40. Anfrage einer Adresse in fünf Minuten wird die Aufgabe schwerer,
-ab der 128. weist der Dienst ab. Im strengeren Profil erschweren auch Listentreffer die Aufgabe.</p>
+ab der 128. noch schwerer. Abgewiesen wird über die Menge niemand. Im strengeren Profil erschweren auch Listentreffer die Aufgabe.</p>
 ${table("bots", "Bot-Klasse", rows(bots.standard, bots.strict, botLabels, botCell))}
 <h2>Browser auf der Testseite</h2>
 <p>Mittlerer von drei Messwerten, in Klammern der kleinste und größte. Die Rechenzeit schwankt stark, weil jede Aufgabe
