@@ -152,7 +152,11 @@ fn an_unknown_mcp_tool_is_an_error_and_every_listed_tool_is_known() {
             "check_domain",
             "remove_domain",
             "get_embed_code",
-            "get_statistics"
+            "get_statistics",
+            "get_defaults",
+            "get_ip_lists",
+            "refresh_ip_lists",
+            "list_changes"
         ]
     );
     for name in names {

@@ -332,6 +332,11 @@ fn statistics_with_history_come_from_the_core() {
     assert_eq!(signup.totals["used"], 1);
     assert_eq!(signup.totals["bad_signature"], 1);
     assert_eq!(signup.active, Some(true));
+    // every name that appears comes with its text, so a screen never shows a code
+    for name in all.integrations.values().flat_map(|i| i.totals.keys()) {
+        assert!(all.names.contains_key(name.as_str()), "{name}");
+    }
+    assert_eq!(all.names["used"].text_de, "Schon benutzt");
     let hours: Vec<_> = signup
         .series
         .iter()

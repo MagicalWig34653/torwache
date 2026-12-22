@@ -203,3 +203,50 @@ fn a_wrong_host_or_sitekey_stored_earlier_only_warns_at_the_start() {
     assert_eq!(a.status, 200, "{}", a.text);
     assert_eq!(p.ask("sk_contact_0001", ORIGIN_CONTACT, &[]).status, 200);
 }
+
+#[test]
+fn a_database_of_the_first_layout_gets_a_history_and_keeps_everything() {
+    let e = Env::new(CONFIG);
+    let path = e.path("torwache.db");
+    {
+        let old = rusqlite::Connection::open(&path).unwrap();
+        old.execute_batch(
+            "CREATE TABLE meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
+             CREATE TABLE used (id TEXT PRIMARY KEY, until_ms INTEGER NOT NULL) WITHOUT ROWID;
+             CREATE TABLE sections (name TEXT PRIMARY KEY, body TEXT NOT NULL);
+             CREATE TABLE numbers (
+                 resolution TEXT NOT NULL, time_ms INTEGER NOT NULL, integration TEXT NOT NULL,
+                 name TEXT NOT NULL, count INTEGER NOT NULL,
+                 PRIMARY KEY (resolution, time_ms, integration, name)) WITHOUT ROWID;
+             INSERT INTO meta VALUES ('not_before_ms', 1);
+             INSERT INTO used VALUES ('a', 9999999999999);
+             INSERT INTO sections VALUES ('shop', '{\"hosts\": [\"shop.example.org\"]}');
+             PRAGMA user_version = 1;",
+        )
+        .unwrap();
+    }
+    let db = open(&e, 10, T);
+    assert_eq!(take(&db, "a", T + 1, T + 3000), Err(Reason::Used));
+    assert!(db.sections().unwrap().contains_key("shop"));
+    assert!(db.changes(None, 10).unwrap().is_empty());
+}
+
+#[test]
+fn a_database_of_layout_3_learns_who_made_a_setup_link() {
+    let e = Env::new(CONFIG);
+    drop(open(&e, 10, T));
+    {
+        // what version 3 looked like: setup codes without `made_by`
+        let old = rusqlite::Connection::open(e.path("torwache.db")).unwrap();
+        old.execute_batch("ALTER TABLE setup_codes DROP COLUMN made_by; PRAGMA user_version = 3;")
+            .unwrap();
+    }
+    let db = open(&e, 10, T);
+    let author = service::db::Author {
+        actor: "operator".into(),
+        via: "cli",
+    };
+    db.add_setup_code("digest", T + 900_000, &author, T)
+        .unwrap();
+    assert!(db.setup_code_valid("digest", T + 1).unwrap());
+}
