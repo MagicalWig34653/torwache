@@ -304,7 +304,7 @@ test("the done message is switched in the settings, for all forms and for one, a
     return line.evaluate((e) => e.style.width === "1px" && e.style.position === "absolute");
   };
   const bar = page.getByRole("region", { name: "Ungespeicherte Änderungen" });
-  const choice = page.getByLabel("Hinweis nach der Prüfung");
+  const choice = page.getByLabel("Hinweis nach der Prüfung", { exact: true });
   const save = async () => {
     await bar.getByRole("button", { name: "Speichern" }).click();
     await expect(bar).toHaveCount(0);
