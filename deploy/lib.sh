@@ -72,7 +72,7 @@ compose() {
     fi
 }
 quiet() { # COMMAND...: Docker's progress and notes only matter when it fails
-    out=$("$@" 2>&1) || { printf '%s\n' "$out" >&2; return 1; }
+    out=$("$@" 2>&1) || { printf '%s\n' "$out" | grep -v 'level=warning' >&2 || true; return 1; }
 }
 stack_deploy() {
     if [ -f "$ROOT/stack.override.yml" ]; then
@@ -120,7 +120,7 @@ deploy_service() { # [force]
     load_env
     if [ "$MODE" = swarm ]; then
         quiet stack_deploy || return 1
-        if [ "${1:-}" = force ]; then quiet docker service update -q --force "$(service_name)" || return 1; fi
+        if [ "${1:-}" = force ]; then quiet docker service update -q --detach --force "$(service_name)" || return 1; fi
         sleep 3
     elif [ "${1:-}" = force ]; then
         quiet compose up -d --pull never --force-recreate || return 1
@@ -189,6 +189,7 @@ whats_new() { # NEW_IMAGE CURRENT_IMAGE: entries the running version does not kn
     notes=$(mktemp -d)
     changelog_of "$1" "$notes/new"
     changelog_of "$2" "$notes/current"
+    echo '#' >>"$notes/current" # BusyBox grep drops every line when the pattern file is empty
     grep '^- ' "$notes/new" | grep -v -x -F -f "$notes/current" >"$notes/added" || true
     if [ -s "$notes/added" ]; then
         say "Was ist neu:"
@@ -260,7 +261,8 @@ stop_service() {
     fi
 }
 start_service() {
-    if [ "$MODE" = swarm ]; then quiet docker service scale "$(service_name)=1"
+    # --detach: Docker would otherwise wait without end for an image that cannot start (wait_healthy has a limit)
+    if [ "$MODE" = swarm ]; then quiet docker service scale --detach "$(service_name)=1"
     else compose start torwache >/dev/null 2>&1; fi
 }
 have_data() {

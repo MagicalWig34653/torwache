@@ -80,7 +80,69 @@ grep -x 'TORWACHE_IMAGE=torwache:local' .env
 SCRIPT
 accept forms.example.org
 
-# 3: empty server
+# "Was ist neu" with BusyBox tools, coming from an image without release notes
+inside sh -es <<'SCRIPT'
+cd /op
+printf 'FROM torwache:local\nUSER 0\nRUN rm /usr/share/torwache/CHANGELOG.md\n' | docker build -q -t torwache:nolog - >/dev/null
+ROOT=/op
+. ./lib.sh
+whats_new torwache:local torwache:nolog | tee /new.log
+grep -x 'Was ist neu:' /new.log
+SCRIPT
+
+# 3: rollback across a database change. The older image refuses the newer database and crash-loops;
+# the two commands named for that case must finish, so every one runs under a time limit.
+inside sh -es <<'SCRIPT'
+cd /op
+export TORWACHE_IMAGE_REPO=torwache
+# a "newer" image: while it stops, it marks the database (SQLite user_version) as written by a newer version
+mkdir /newer
+cd /newer
+cat >newer.sh <<'NEWER'
+#!/bin/sh
+# it reads its own database: put the real version back while it runs
+db=/var/lib/torwache/torwache.db
+own=/var/lib/torwache/newer.version
+[ ! -f "$own" ] || dd if="$own" of="$db" bs=1 seek=60 conv=notrunc 2>/dev/null
+torwache &
+pid=$!
+trap 'kill $pid; wait $pid; dd if=$db of=$own bs=1 skip=60 count=4 2>/dev/null; printf "\000\000\003\347" | dd of=$db bs=1 seek=60 conv=notrunc 2>/dev/null; exit 0' TERM
+wait $pid
+NEWER
+printf 'FROM torwache:local\nCOPY --chmod=755 newer.sh /newer.sh\nENTRYPOINT ["/newer.sh"]\n' >Dockerfile
+docker build -q -t torwache:newer . >/dev/null
+docker tag torwache:newer torwache:latest
+cd /op
+broken_rollback() {
+    timeout 150 ./update.sh --tag newer --no-pull --yes
+    before=$(sed -n 's/^TORWACHE_LAST_BACKUP=//p' .env)
+    if timeout 150 ./update.sh --rollback --yes >/rollback.log 2>&1; then
+        echo "the older image must refuse the newer database"
+        exit 1
+    fi
+    cat /rollback.log
+    grep -F "./restore.sh $before" /rollback.log
+}
+finished() { # COMMAND...
+    timeout 150 "$@" || { echo "did not finish after a failed rollback: $* (status $?)"; docker service ps guard_torwache; exit 1; }
+}
+broken_rollback
+finished ./restore.sh "$before" --yes
+grep -x 'TORWACHE_IMAGE=torwache:local' .env
+./healthcheck.sh
+# the second way the message names: forward again
+broken_rollback
+finished ./update.sh --no-pull --yes
+./healthcheck.sh
+# and a plain restart of the broken image reports instead of waiting for it forever
+if timeout 150 ./update.sh --rollback --yes >/rollback.log 2>&1; then exit 1; fi
+if timeout 150 ./update.sh --redeploy --skip-backup --yes >/redeploy.log 2>&1; then exit 1; else test $? = 1; fi
+finished ./restore.sh "$before" --yes
+./healthcheck.sh
+SCRIPT
+accept forms.example.org
+
+# 4: empty server
 inside sh -es <<'SCRIPT'
 cd /op
 docker stack rm guard >/dev/null
@@ -92,4 +154,4 @@ cd /fresh
 TORWACHE_IMAGE_REPO=torwache ./setup.sh --mode swarm --host fresh.example.org --tag local --no-pull --yes
 SCRIPT
 accept fresh.example.org
-echo "Swarm: takeover, backup, restore, update, rollback and fresh setup passed"
+echo "Swarm: takeover, backup, restore, update, rollback, failed rollback and fresh setup passed"
