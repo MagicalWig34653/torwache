@@ -399,7 +399,7 @@ fn check_form(s: &Section, place: &str) -> Result<(), ConfigError> {
 
 /// A host name as in the `Origin` of a browser: labels of letters, digits and hyphens, separated
 /// by single dots (no scheme, port, path, wildcard or trailing dot).
-fn is_host_name(host: &str) -> bool {
+pub fn is_host_name(host: &str) -> bool {
     host.len() <= 253
         && host.split('.').all(|label| {
             (1..=63).contains(&label.len())

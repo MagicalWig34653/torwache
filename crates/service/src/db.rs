@@ -12,6 +12,8 @@ use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde_json::Value;
 use verification::{Count, Reason, Resolution, Store};
 
+use crate::domains::DomainRow;
+
 /// Version of the layout below, kept in `user_version`.
 const VERSION: i64 = 1;
 
@@ -235,6 +237,18 @@ impl Db {
             VERSION => {}
             _ => return Err(fail(&"written by a newer version of torwache")),
         }
+        // added later than the first layout: older files get it here, and older programs ignore it
+        connection
+            .execute_batch(
+                "CREATE TABLE IF NOT EXISTS domains (
+                    name TEXT PRIMARY KEY,
+                    active INTEGER NOT NULL,
+                    added_ms INTEGER NOT NULL,
+                    checked_ms INTEGER,
+                    result TEXT NOT NULL
+                );",
+            )
+            .map_err(|e| fail(&e))?;
         let number = |sql: &str| {
             connection
                 .query_row(sql, [], |row| row.get::<_, i64>(0))
@@ -276,6 +290,56 @@ impl Db {
             Ok((name, body))
         })
         .collect()
+    }
+
+    /// The entered external domains.
+    pub fn domains(&self) -> Result<Vec<DomainRow>, String> {
+        let state = self.lock();
+        let text = |e: rusqlite::Error| format!("database: {e}");
+        let mut statement = state
+            .connection
+            .prepare("SELECT name, active, added_ms, checked_ms, result FROM domains ORDER BY name")
+            .map_err(text)?;
+        let rows = statement
+            .query_map([], |row| {
+                let result: String = row.get(4)?;
+                Ok(DomainRow {
+                    name: row.get(0)?,
+                    active: row.get::<_, i64>(1)? != 0,
+                    added_ms: u64::try_from(row.get::<_, i64>(2)?).unwrap_or_default(),
+                    checked_ms: row
+                        .get::<_, Option<i64>>(3)?
+                        .map(|v| u64::try_from(v).unwrap_or_default()),
+                    result: serde_json::from_str(&result).unwrap_or(Value::Null),
+                })
+            })
+            .map_err(text)?;
+        rows.collect::<Result<_, _>>().map_err(text)
+    }
+
+    pub fn save_domain(&self, row: &DomainRow) -> Result<(), String> {
+        self.lock()
+            .connection
+            .execute(
+                "INSERT OR REPLACE INTO domains VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![
+                    row.name,
+                    row.active,
+                    signed(row.added_ms),
+                    row.checked_ms.map(signed),
+                    row.result.to_string()
+                ],
+            )
+            .map(|_| ())
+            .map_err(|e| format!("database: {e}"))
+    }
+
+    pub fn remove_domain(&self, name: &str) -> Result<(), String> {
+        self.lock()
+            .connection
+            .execute("DELETE FROM domains WHERE name = ?1", [name])
+            .map(|_| ())
+            .map_err(|e| format!("database: {e}"))
     }
 
     /// Writes one section, or removes it.
