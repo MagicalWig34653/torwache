@@ -362,3 +362,5 @@ kein Zuschlag.
 Grund: Ohne fremde Netzdaten ist nur die Summe je Einbindung sichtbar, und die trifft bei einem Zuschlag alle Besucher,
 auch bei einer echten Aktion („IP-Listen zuerst nur zählen“, gleiche Abwägung). Nicht erreichbar: Versand unter der Schwelle,
 langsames Anwachsen, Wellen über vier Tage, Botnetze über Privatanschlüsse.
+
+- 22.12.2026: Die Betriebsskripte starten und erneuern den Swarm-Dienst mit `--detach` und warten nur selbst, mit Zeitgrenze (`wait_healthy`). Grund: ohne `--detach` wartet Docker bei einem Image, das nicht startet, ohne Ende; nach gescheitertem Rückweg hingen `restore.sh` und `update.sh`.

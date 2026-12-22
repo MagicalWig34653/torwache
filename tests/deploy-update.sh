@@ -3,6 +3,11 @@
 set -eu
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
+
+# a failed Docker command shows its output, without Compose's English notes
+# shellcheck disable=SC1091,SC2016
+out=$(ROOT=deploy sh -c '. deploy/lib.sh; quiet sh -c "echo level=warning msg=remove it; echo real error; exit 1"' 2>&1) && exit 1
+test "$out" = "real error"
 git init -q --bare "$dir/remote"
 git init -q -b main "$dir/main"
 git archive "$(git write-tree)" deploy docs tests > "$dir/source.tar"
