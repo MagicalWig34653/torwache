@@ -92,6 +92,14 @@ fn a_fault_in_the_other_family_is_still_named_when_one_server_lookup_fails() {
 }
 
 #[test]
+fn without_an_a_record_a_failed_server_a_lookup_does_not_pass_the_domain() {
+    // whether the server needs an A record is exactly what the failed lookup would have told
+    let (dns, target) = server_with_a_failing_lookup(DOMAIN, &[], RecordKind::A);
+    let report = check(&dns, DOMAIN, &target);
+    assert!(!report.passed && report.inconclusive, "{}", text(&report));
+}
+
+#[test]
 fn a_cname_chain_to_the_server_passes() {
     let chain = [
         (DOMAIN, "edge.cdn.example"),
