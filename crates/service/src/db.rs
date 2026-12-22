@@ -374,7 +374,13 @@ impl Db {
                     added_ms INTEGER NOT NULL,
                     checked_ms INTEGER,
                     result TEXT NOT NULL
-                );",
+                );
+                -- the rate never refuses, so its upper threshold got a new name; the history
+                -- keeps what was written at the time
+                UPDATE sections SET body = json_remove(
+                    json_set(body, '$.rate.slow_at', json_extract(body, '$.rate.reject_at')),
+                    '$.rate.reject_at')
+                WHERE json_type(body, '$.rate.reject_at') IS NOT NULL;",
             )
             .map_err(|e| fail(&e))?;
         let number = |sql: &str| {

@@ -5,6 +5,9 @@ die Aufgabe selbst rechnet und die Mindestzeit abwartet, kommt durch.** Das stre
 teurer, verhindert es aber nicht. Ein einzelner Massenversender wird nach 127 Anmeldungen in fünf Minuten gestoppt.
 Besucher am selben Anschluss sind dann mit ausgesperrt.
 
+**Nachtrag 22.12.2026:** Die Aussperrung (Schwäche 3) ist behoben. Die Rate lehnt nicht mehr ab, sie erschwert nur; die Zahlen unten
+zeigen den Stand vom 21.12. (siehe `docs/entscheidungen.md`, „Die Rate bremst, sie sperrt nicht“).
+
 ## Selbst ausführen
 
 Auf macOS oder Linux mit Rust stable, Node 24 und npm im Repository starten.

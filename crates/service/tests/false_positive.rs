@@ -20,10 +20,49 @@ secret_file = "/run/secrets/contact_secret"
 hosts = ["www.example.org"]
 "#;
 
+/// The address floods the service with requests of its own: an honest visitor behind it still gets
+/// a challenge, solves it and is accepted.
+fn visitor_next_to_a_bulk_sender(place: &str, toml: &str) {
+    let e = Env::new(&toml.replace("/run/secrets", "{dir}"));
+    let integrations = settings::load(toml, ALL_LISTS).unwrap();
+    for i in integrations.values() {
+        let secret = i.secret_file.as_ref().unwrap().file_name().unwrap();
+        e.write(secret.to_str().unwrap(), SECRET_CONTACT);
+    }
+    let s = e.service_with_lists(T);
+    for i in integrations.values() {
+        let origin = format!("https://{}", i.hosts.value[0]);
+        let request = Request {
+            sitekey: &i.sitekey,
+            action: "contact",
+            automation: false,
+        };
+        let challenge = |now| s.challenge(&request, Some(&origin), ip(VISITOR), now);
+        for n in 0..2000 {
+            challenge(T + n).unwrap_or_else(|e| panic!("{place}: bulk {n} rejected: {e:?}"));
+        }
+        let c = challenge(T + 3000)
+            .unwrap_or_else(|e| panic!("{place}: visitor next to the bulk sender rejected: {e:?}"));
+        // hard enough to brake, small enough for a phone within the widget's attempt
+        assert!(c.bits <= i.pow_bits.value + 6, "{place}: {} bits", c.bits);
+        let token = s
+            .solve(
+                &c.challenge,
+                compute(&c.challenge, c.bits),
+                ip(VISITOR),
+                T + 8000,
+            )
+            .unwrap();
+        s.verify(SECRET_CONTACT, &token, "contact", T + 9000)
+            .unwrap_or_else(|e| panic!("{place}: visitor's submission rejected: {e:?}"));
+    }
+}
+
 /// 20 visitors behind one IP, forms open for 15 minutes: renewal after 4 minutes, submission at
 /// any time (also shortly before expiry), changes in between. Once without a restart (the rate
 /// counts over the whole time), once with restarts between solving and submitting.
 fn run(place: &str, toml: &str) {
+    visitor_next_to_a_bulk_sender(place, toml);
     visitors_behind_one_ip(place, toml, false);
     visitors_behind_one_ip(place, toml, true);
 }

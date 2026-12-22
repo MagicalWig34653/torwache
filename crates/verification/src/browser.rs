@@ -8,19 +8,17 @@ use serde_json::json;
 
 use crate::{Guard, Rejection, Request};
 
-/// Status, JSON body and, with 429, the seconds for `Retry-After`.
+/// Status and JSON body.
 #[derive(Debug, PartialEq, Eq)]
 pub struct BrowserAnswer {
     pub status: u16,
     pub body: String,
-    pub retry_after_s: Option<u64>,
 }
 
 fn reason(status: u16, code: &str) -> BrowserAnswer {
     BrowserAnswer {
         status,
         body: json!({ "reason": code }).to_string(),
-        retry_after_s: None,
     }
 }
 
@@ -61,15 +59,10 @@ impl Guard {
                 body:
                     json!({ "challenge": i.challenge, "bits": i.bits, "min_age_ms": i.min_age_ms })
                         .to_string(),
-                retry_after_s: None,
             },
             Err(Rejection::UnknownSitekey) => reason(400, "bad_sitekey"),
             Err(Rejection::BadOrigin) => reason(403, "bad_origin"),
             Err(Rejection::BadRequest) => reason(400, "bad_request"),
-            Err(Rejection::Rate { retry_after_s }) => BrowserAnswer {
-                retry_after_s: Some(retry_after_s),
-                ..reason(429, "rate_limited")
-            },
         }
     }
 
@@ -82,7 +75,6 @@ impl Guard {
             Ok(token) => BrowserAnswer {
                 status: 200,
                 body: json!({ "token": token }).to_string(),
-                retry_after_s: None,
             },
             Err(r) => reason(400, r.code()),
         }

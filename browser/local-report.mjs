@@ -27,7 +27,6 @@ const reasonLabels = {
   used: "schon verwendet",
   wrong_action: "falsches Formular",
   bad_secret: "falsche Website",
-  rate_limited: "zu viele Anfragen",
 };
 
 const baseBits = {standard:16, strict:17};

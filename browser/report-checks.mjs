@@ -14,18 +14,18 @@ const results = (standard, strict = standard) => ({
 test("bot classes state the outcome, the reason in words and the cost per signup", () => {
   const output = report(results([
     row("native"),
-    row("one_address", {attempts:200, accepted:127, bits:[16,18], reasons:{rate_limited:73}}),
+    row("one_address", {attempts:200, accepted:200, bits:[16,20]}),
     row("no_script", {...refused, reasons:{bad_signature:20}}),
     row("replay", {accepted:0, reasons:{used:20}}),
   ]));
   assert.match(output, /Eigenes Programm ohne Browser.*durchgekommen · 20&nbsp;von&nbsp;20.*16 Bit · 12,3 ms CPU je Anmeldung/);
-  assert.match(output, /Massenversand.*gebremst, teils abgewehrt · 127&nbsp;von&nbsp;200.*16 bis 18 Bit.*73 × zu viele Anfragen/);
+  assert.match(output, /Massenversand.*gebremst, durchgekommen · 200&nbsp;von&nbsp;200.*16 bis 20 Bit/);
   assert.match(output, /ohne JavaScript.*abgewehrt · 0&nbsp;von&nbsp;20.*20 × ohne gültige Prüfung/);
   assert.match(output, /wiederverwendet.*>abgewehrt · 0&nbsp;von&nbsp;20.*20 × schon verwendet/);
 });
 
 test("refused visitors are false positives, not a success", () => {
-  const output = report(results([row("visitors_shared_line", {...refused, attempts:10, reasons:{rate_limited:10}})]));
+  const output = report(results([row("visitors_shared_line", {...refused, attempts:10, reasons:{used:10}})]));
   assert.match(output, /zu Unrecht abgewiesen · 0&nbsp;von&nbsp;10/);
   assert.doesNotMatch(output, /abgewehrt/);
 });

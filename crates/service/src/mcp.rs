@@ -21,7 +21,7 @@ const VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
 const SETTINGS: &str = "Only the fields to change (JSON merge patch): hosts (list of host \
 names), secret_file (path of the file with the secret of the operator's server), sitekey, \
 active (\"on\"|\"off\"), min_age {mode \"on\"|\"off\", seconds 0.5-5}, pow {bits 10-22}, rate \
-{mode, window_s, raise_at, reject_at}, automation {mode \"off\"|\"count\"|\"raise\", \
+{mode, window_s, raise_at, slow_at}, automation {mode \"off\"|\"count\"|\"raise\", \
 extra_bits 1-6}, ip_lists {tor, spamhaus_drop, datacenter: like automation}, exempt_ips (list \
 of addresses or networks). null removes a value, so that the inherited one applies.";
 
