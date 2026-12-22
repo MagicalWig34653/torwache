@@ -13,6 +13,8 @@
   import Card from '$lib/components/Card.svelte';
   import Chart from '$lib/components/Chart.svelte';
   import Dialog from '$lib/components/Dialog.svelte';
+  import DomainWarning from '$lib/components/DomainWarning.svelte';
+  import { domainBlock } from '$lib/domains';
   import LoadError from '$lib/components/LoadError.svelte';
   import Secret from '$lib/components/Secret.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
@@ -22,8 +24,7 @@
     const [ways, stats, lists, domains] = await Promise.all(
       ['/admin/v1/integrations', statsPath(range), '/admin/v1/ip-lists', '/admin/v1/domains'].map((path) => api('GET', path)),
     );
-    const blocked = domains.domains.length > 0 && !domains.domains.some((d: any) => d.active);
-    return { ways: ways.integrations as any[], stats, range, blocked, ownHost: domains.server.public_host as string | null, listsBehind: (lists.ip_lists as any[]).some((l) => l.state !== 'ok') };
+    return { ways: ways.integrations as any[], stats, range, ...domainBlock(domains), listsBehind: (lists.ip_lists as any[]).some((l) => l.state !== 'ok') };
   });
   $effect(() => {
     range;
@@ -41,8 +42,7 @@
       .map(([name]) => ({ name, title: name, removed: true, state: 'removed', values: null }));
     return [...known, ...gone].map((w) => ({
       ...w,
-      // no address the forms use is answered any more
-      state: load.data!.blocked && !load.data!.ownHost && !w.removed ? 'unreachable' : w.state,
+      state: load.data!.unreachable && !w.removed ? 'unreachable' : w.state,
       passed: load.data!.stats.integrations[w.name]?.passed ?? 0,
       rejected: load.data!.stats.integrations[w.name]?.rejected ?? 0,
     }));
@@ -131,13 +131,7 @@
   </p>
 {/if}
 
-{#if load.data?.blocked}
-  <p class="mb-4 rounded-lg border border-destructive p-3 text-destructive">
-    <strong>Keine eingetragene Domain ist aktiv.</strong>
-    {load.data.ownHost ? `Formulare bekommen die Prüfung nur noch unter ${load.data.ownHost}.` : 'Formulare bekommen die Prüfung gerade nicht.'}
-    <a href="/domains" use:link class="ml-1 font-semibold underline">Zu den Domains</a>
-  </p>
-{/if}
+{#if load.data?.blocked}<DomainWarning ownHost={load.data.ownHost} />{/if}
 
 {#each surging as s (s.name)}
   <p class="mb-4 rounded-lg border border-border bg-warning-bg p-3 text-warning">

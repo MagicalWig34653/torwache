@@ -269,6 +269,7 @@ test("defaults, IP lists, domains, access, sign out and in again", async ({ page
   await page.getByRole("button", { name: "Speichern" }).click();
   await expect(page.getByLabel("Versuche je Adresse")).toHaveValue("strict");
   await expect(page.getByText(/Versuche bis schwerer von „Standardwert“ auf „20“/)).toBeVisible();
+  await expect(page.getByRole("option", { name: "1 Sekunde", exact: true })).toHaveCount(1);
   await shot(page, "10-defaults");
 
   await nav.getByRole("link", { name: "IP-Listen" }).click();
@@ -310,6 +311,13 @@ test("defaults, IP lists, domains, access, sign out and in again", async ({ page
   await expect(page.getByText("Nicht erreichbar")).toBeVisible();
   await expect(page.getByText("Geschützt")).toHaveCount(0);
   await shot(page, "12c-overview-domain-blocks");
+  // the page of the way in says the same
+  await page.getByRole("link", { name: "Kontaktformular" }).click();
+  await expect(page.getByRole("heading", { name: "Kontaktformular" })).toBeVisible();
+  await expect(page.getByText("Keine eingetragene Domain ist aktiv")).toBeVisible();
+  await expect(page.getByText("Nicht erreichbar")).toBeVisible();
+  await expect(page.getByText("Geschützt", { exact: true })).toHaveCount(0);
+  await shot(page, "12d-way-domain-blocks");
   expect(await way("DELETE")).toBe(200);
   await nav.getByRole("link", { name: "Domains" }).click();
   await page.getByRole("button", { name: "Entfernen" }).click();

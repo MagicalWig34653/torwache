@@ -17,7 +17,7 @@ export type Check = {
   options: (values: any) => Option[];
 };
 
-const seconds = (s: number) => `${s.toLocaleString('de-DE')} Sekunden`;
+const seconds = (s: number) => `${s.toLocaleString('de-DE')} ${s === 1 ? 'Sekunde' : 'Sekunden'}`;
 const effort: Record<number, string> = {
   14: 'Leicht (kaum messbar)',
   16: 'Normal (etwa 1 s)',

@@ -17,6 +17,8 @@
   import Checks from '$lib/components/Checks.svelte';
   import Confirm from '$lib/components/Confirm.svelte';
   import Dialog from '$lib/components/Dialog.svelte';
+  import DomainWarning from '$lib/components/DomainWarning.svelte';
+  import { domainBlock } from '$lib/domains';
   import Install from '$lib/components/Install.svelte';
   import LoadError from '$lib/components/LoadError.svelte';
   import SaveBar from '$lib/components/SaveBar.svelte';
@@ -31,11 +33,12 @@
   const load = new Load(async () => {
     try {
       const way = await api('GET', path());
-      const [stats, history] = await Promise.all([
+      const [stats, history, domains] = await Promise.all([
         api('GET', statsPath(week, name)),
         api('GET', `/admin/v1/changes?integration=${encodeURIComponent(name)}&limit=50`),
+        api('GET', '/admin/v1/domains'),
       ]);
-      return { way, stats: stats.integrations[name], history: history.changes as any[] };
+      return { way, stats: stats.integrations[name], history: history.changes as any[], ...domainBlock(domains) };
     } catch (e) {
       missing = e instanceof ApiError && e.status === 404;
       throw e;
@@ -99,11 +102,13 @@
       <p class="break-all text-muted-foreground">{shown.values.hosts.value.join(', ')}</p>
     </div>
     <div class="flex items-center gap-3">
-      <Badge state={way.state} />
+      <Badge state={load.data.unreachable ? 'unreachable' : way.state} />
       <span aria-hidden="true">Aktiv</span>
       <Switch label="Schutz aktiv" checked={shown.values.active.value === 'on'} change={(on) => draft.edit({ active: on ? 'on' : 'off' })} />
     </div>
   </div>
+
+  {#if load.data.blocked}<DomainWarning ownHost={load.data.ownHost} />{/if}
 
   {#if way.state !== 'ok'}
     <p class="mb-4 rounded-xl border border-warning bg-warning-bg p-4 text-warning">
