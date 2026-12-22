@@ -388,3 +388,8 @@ Grund: Beim Durchlauf für die Abnahme stand im deutschen Hinweis ein englischer
 
 Entscheidung: Führt die CNAME-Kette über `TORWACHE_PUBLIC_HOST`, werden die Adressen am Ende nicht mehr mit denen des Servers verglichen. Scheitert eine Abfrage zum Servernamen, bleibt es bei „nicht abgeschlossen“ (Karte 2699EF73).
 Grund: Antwortet der Servername wechselnd (Round Robin, neue Adresse bei DynDNS), lehnte die Prüfung einen richtigen CNAME als „anderer Server“ ab und riet zu genau diesem CNAME; im Lauf gegen echtes DNS gesehen (`www.github.com` auf `github.com`).
+
+## 2026-12-22: „Sicherheitsprüfung abgeschlossen“ in den Einstellungen abschaltbar (Karte 4E74AE45)
+Entscheidung: Neue Einstellung `done_message = "on"|"off"` in `[defaults]` und je Einbindung, Standard `on`, änderbar per Datei (neue Datenbank), API und MCP. Bei `off` sagt die Antwort auf `challenge` `done_message: false` (sonst fehlt das Feld), und das Widget verhält sich wie bei `hide-complete`; `data-status` bzw. `status` am Formular geht vor. Ersetzt für die Darstellung den Satz vom 21.12., sie gehöre nur zur Seite.
+Grund: Lino will die Zeile überall abschalten können, ohne eingebauten Code zu ändern. Ein An/Aus-Schalter statt der drei Werte von `data-status`, weil nur der Abschluss verlangt ist. Eine Verwaltungsseite bekommt die eigenständige Torwache hier nicht (PR 56 offen; der Schalter für Menschen kommt auf die Torwache-Seite im Newsletter-System).
+Grenze: Ein älteres Image kennt den Schlüssel nicht und startet mit gespeichertem Wert nicht; vor einem Rückweg mit `null` zurücknehmen.
