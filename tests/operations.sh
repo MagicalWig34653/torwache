@@ -280,6 +280,7 @@ git -C "$pub" push -qf "$root/github.git" "$next:refs/heads/deploy"
 git pull -q --ff-only
 ./update.sh --yes >"$root/adopt.log" 2>&1 || { cat "$root/adopt.log"; die "takeover"; }
 has .env 'TORWACHE_MODE=compose'
+has "$root/adopt.log" 'Gleiches Image'
 accept old.example.org
 publish v3
 ./update.sh --yes >"$root/adopt-update.log" 2>&1 || { cat "$root/adopt-update.log"; die "update after takeover"; }
