@@ -143,7 +143,7 @@ fn the_exemption_list_exempts_from_rate_and_signals() {
         assert_eq!(c.map(|c| c.bits), Ok(10));
     }
     assert_eq!(partner(&s, "198.51.100.1", T).map(|c| c.bits), Ok(12));
-    assert!(partner(&s, "198.51.100.1", T).is_err());
+    assert_eq!(partner(&s, "198.51.100.1", T).map(|c| c.bits), Ok(14));
 }
 
 #[test]

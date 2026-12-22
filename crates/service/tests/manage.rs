@@ -69,7 +69,7 @@ fn an_operator_manages_integrations_and_statistics_and_both_survive_a_restart() 
         json!({"value": 10, "from": "defaults"})
     );
     assert_eq!(
-        contact["values"]["rate"]["reject_at"],
+        contact["values"]["rate"]["slow_at"],
         json!({"value": 128, "from": "built_in"})
     );
     assert_eq!(list["defaults"]["pow"]["bits"], 10);
@@ -616,7 +616,7 @@ fn every_change_is_kept_with_who_when_and_what() {
     let a = p.admin(
         "PATCH",
         "/admin/v1/integrations/contact",
-        json!({"rate": {"reject_at": 50}}),
+        json!({"rate": {"slow_at": 50}}),
     );
     assert_eq!(a.status, 200, "{}", a.text);
     // a rejected change leaves nothing behind either
@@ -628,7 +628,7 @@ fn every_change_is_kept_with_who_when_and_what() {
     call(
         &p,
         "set_integration",
-        json!({"name": "contact", "settings": {"rate": {"reject_at": null}}}),
+        json!({"name": "contact", "settings": {"rate": {"slow_at": null}}}),
     )
     .unwrap();
     p.admin("PATCH", "/admin/v1/defaults", json!({"pow": {"bits": 11}}));
@@ -664,11 +664,11 @@ fn every_change_is_kept_with_who_when_and_what() {
     // what changed, field by field; `null` is "inherited"
     assert_eq!(
         all[3]["fields"],
-        json!([{"path": "rate.reject_at", "from": null, "to": 50}])
+        json!([{"path": "rate.slow_at", "from": null, "to": 50}])
     );
     assert_eq!(
         all[2]["fields"],
-        json!([{"path": "rate.reject_at", "from": 50, "to": null}])
+        json!([{"path": "rate.slow_at", "from": 50, "to": null}])
     );
     assert_eq!(
         all[1]["fields"],

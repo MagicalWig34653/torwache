@@ -17,7 +17,7 @@ use crate::domains::DomainRow;
 pub mod access;
 
 /// Version of the layout below, kept in `user_version`.
-const VERSION: i64 = 4;
+const VERSION: i64 = 5;
 
 const LAYOUT: &str = "
 CREATE TABLE meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
@@ -317,7 +317,16 @@ fn create(
     transaction.commit().map_err(text)
 }
 
-/// From an older layout: what was added since starts empty, nothing else changes.
+/// What version 5 changed: the rate never refuses, so its upper threshold `reject_at` became
+/// `slow_at`. The history keeps what was written at the time.
+const SLOW_AT: &str = "
+UPDATE sections
+SET body = json_remove(
+    json_set(body, '$.rate.slow_at', json_extract(body, '$.rate.reject_at')), '$.rate.reject_at')
+WHERE json_type(body, '$.rate.reject_at') IS NOT NULL;
+";
+
+/// From an older layout: what was added since starts empty, renamed settings keep their value.
 fn upgrade(connection: &mut Connection, from: i64) -> rusqlite::Result<()> {
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
     if from < 2 {
@@ -327,6 +336,9 @@ fn upgrade(connection: &mut Connection, from: i64) -> rusqlite::Result<()> {
         transaction.execute_batch(ACCESS)?;
     } else if from < 4 {
         transaction.execute_batch(ACCESS_MADE_BY)?;
+    }
+    if from < 5 {
+        transaction.execute_batch(SLOW_AT)?;
     }
     transaction.pragma_update(None, "user_version", VERSION)?;
     transaction.commit()
@@ -361,7 +373,7 @@ impl Db {
             .map_err(|e| fail(&e))?;
         match version {
             0 => create(&mut connection, now_ms, initial)?,
-            1..=3 => upgrade(&mut connection, version).map_err(|e| fail(&e))?,
+            1..=4 => upgrade(&mut connection, version).map_err(|e| fail(&e))?,
             VERSION => {}
             _ => return Err(fail(&"written by a newer version of torwache")),
         }

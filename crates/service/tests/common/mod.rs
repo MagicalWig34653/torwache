@@ -46,7 +46,7 @@ automation = { mode = "raise" }
 sitekey = "sk_partner_0002"
 secret_file = "{dir}/partner_secret"
 hosts = ["partner.example.org"]
-rate = { raise_at = 120, reject_at = 400 }
+rate = { raise_at = 120, slow_at = 400 }
 exempt_ips = ["192.0.2.0/24"]
 "#;
 

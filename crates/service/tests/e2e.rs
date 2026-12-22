@@ -169,14 +169,14 @@ fn rate_per_visitor_ip_only_from_configured_proxies() {
 
     // without a configured proxy only the connection counts
     let p = Program::start(&e, "");
-    let from = |chain: &str| p.challenge(Some(chain)).status;
+    let from = |chain: &str| p.challenge(Some(chain)).json()["bits"].as_u64().unwrap();
     assert_eq!(
         [
             from("203.0.113.1"),
             from("203.0.113.2"),
             from("203.0.113.3")
         ],
-        [200, 200, 429]
+        [10, 12, 14]
     );
 }
 

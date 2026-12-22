@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use verification::settings::{self, IpList};
 use verification::{
-    Count, Guard, Reason, Rejection, Request, Resolution, Settings, SigningKey, StatisticsError,
+    Count, Guard, Reason, Request, Resolution, Settings, SigningKey, StatisticsError,
     StatisticsQuery, Store,
 };
 
@@ -23,14 +23,14 @@ sitekey = "sk_signup"
 secret_file = "unused-by-the-host"
 hosts = ["www.example.org"]
 ip_lists = { tor = "raise" }
-rate = { raise_at = 2, reject_at = 3 }
+rate = { raise_at = 2, slow_at = 3 }
 
 [integration.quiet]
 active = "off"
 sitekey = "sk_quiet"
 secret_file = "unused-by-the-host"
 hosts = ["quiet.example.org"]
-rate = { raise_at = 1, reject_at = 1 }
+rate = { raise_at = 1, slow_at = 1 }
 "#;
 
 #[derive(Default, Clone)]
@@ -194,7 +194,7 @@ fn rate_and_ip_lists_live_in_the_core() {
     assert_eq!(from("5.200.0.9").unwrap().bits, 12, "tor raises");
     assert_eq!(from("198.51.100.1").unwrap().bits, 10);
     assert_eq!(from("198.51.100.1").unwrap().bits, 12, "rate raises");
-    assert!(matches!(from("198.51.100.1"), Err(Rejection::Rate { .. })));
+    assert_eq!(from("198.51.100.1").unwrap().bits, 14, "rate slows");
 }
 
 #[test]

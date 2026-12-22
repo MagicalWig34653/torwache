@@ -9,7 +9,7 @@ const CONFIG: &str = r#"
 [defaults]
 min_age      = { mode = "on", seconds = 1.5 }
 pow          = { bits = 16 }
-rate         = { mode = "on", window_s = 300, raise_at = 40, reject_at = 128 }
+rate         = { mode = "on", window_s = 300, raise_at = 40, slow_at = 128 }
 automation   = { mode = "count" }
 ip_lists     = { tor = "count", spamhaus_drop = "count", datacenter = "count" }
 
