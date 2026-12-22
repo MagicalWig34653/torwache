@@ -136,6 +136,11 @@ nur diese Einbindung nimmt nichts an (`secret_missing`).
 Grund (`used`, `expired`, `too_early`, `bad_secret`, `bad_origin` …) und Erschwernisse je Mechanismus
 (`rate_raised`, `rate_slowed`, `automation_raised`, `tor_raised` …). Geschrieben wird alle zehn Sekunden und beim Beenden.
 
+**Ungewöhnlich viel Betrieb:** Hat eine Einbindung in dieser oder der letzten Stunde mindestens 100 Aufgaben und mindestens
+dreimal so viele wie in ihrer üblichen Spitzenstunde, nennt die Statistik das unter `surge` (Beginn der Stunde, Aufgaben,
+üblicher Wert) und das Log einmal je Stunde. Es wird nichts erschwert. So fällt Versand über viele Adressen auf, den die
+Rate je Adresse nicht sieht; langsam verteilten Versand unter der Schwelle erkennt Torwache nicht.
+
 ## Widget und Wechsel von Turnstile
 
 Für eine bestehende Seite wie [das Kontaktformular](browser/contact.html) ändern sich im Browser nur die
@@ -243,6 +248,13 @@ Release-Stand, startet die Testseite und den eigenen Dienst und schickt zwölf B
 Besucher dagegen, je einmal mit Standardwerten und strenger.
 [Bot-Simulation mit Ergebnissen, Schwächen und Grenzen](berichte/torwache-bottest-2026-12-21/).
 
+## Hinweis auf Automatisierung
+
+Das Widget meldet `automation`, wenn der Browser `navigator.webdriver` setzt oder sich selbst `HeadlessChrome` nennt
+(auch wenn ein Startparameter das erste versteckt). **Das ist ein Hinweis, kein Schutz:** Er ist eine Selbstauskunft.
+Ein eigenes Programm, ein Chromium mit sichtbarem Fenster oder mit geändertem User-Agent wird nicht erkannt. Im
+Standard wird er nur gezählt (`automation = { mode = "count" }`).
+
 ## IP-Listen
 
 Der Dienst lädt die Listen selbst (Tor stündlich, die anderen täglich) und behält sie nur auf seinem Volume. Eine neue
@@ -254,12 +266,20 @@ Fassung gilt erst nach der Prüfung, sonst bleibt die letzte gute; nach 7 Tagen 
 |---|---|
 | `"off"` | nicht ausgewertet, nicht gezählt |
 | `"count"` (Standard) | nur gezählt |
-| `"raise"` | gezählt, die Aufgabe bekommt 2 Bit mehr |
+| `"raise"` | gezählt, die Aufgabe bekommt `extra_bits` (Standard 2) mehr; sehr viele Anfragen der ganzen Liste: 4 Bit |
+
+**Flut aus einer Liste:** Wer auf viele Adressen verteilt sendet, bleibt unter der Rate je Adresse. Bei `raise` zählt
+darum auch die Liste als Ganzes: ab `rate.slow_at` (128) Aufgaben je `rate.window_s` (5 Minuten) und Einbindung kosten
+ihre Adressen 4 Bit mehr statt 2 (16-fache statt 4-fache Arbeit), Zähler `tor_slowed` usw. Das trifft in dieser Zeit
+auch echte Besucher von derselben Liste, abgewiesen wird niemand. Mit `rate.mode = "off"` entfällt das.
+
+**Grenze:** Listen halten niemanden auf, der die Aufgabe rechnet; sie machen es nur teurer. Im Standard `count` ändert
+ein Treffer nichts.
 
 Eigene Adressen (z. B. das Büro) stehen in `exempt_ips`; für sie zählt keine Liste und keine Rate. Wird eine Liste
 mit `off` nicht geladen, lässt sie sich nicht einschalten.
 
-Die [Zahlen](#verwaltung) enthalten je Einbindung `tor_hit` (Aufgaben von der Liste), `tor_raised` (davon erschwert)
+Die [Zahlen](#verwaltung) enthalten je Einbindung `tor_hit` (Aufgaben von der Liste), `tor_raised` (davon erschwert), `tor_slowed` (wegen Flut stark erschwert)
 und `tor_solve_hit` (Lösungen von der Liste), ebenso für `spamhaus_drop` und `datacenter`. Spamhaus DROP: © The Spamhaus Project SLU;
 die ©-Zeile mit Datum bleibt in der abgelegten Datei. Weitere Quellen und Bedingungen: [NOTICE](NOTICE).
 

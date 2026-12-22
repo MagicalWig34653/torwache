@@ -95,7 +95,7 @@ Grundsatz: Was der Browser über sich selbst meldet, kann ein Angreifer fälsche
 | Mindestalter (Zeit zwischen Ausgabe und Lösung, z. B. 1,5 s) | taugt begrenzt | vom Server gemessen; Warten kann jeder, begrenzt aber den Durchsatz je Sitzung | blockiert |
 | Proof-of-Work (SHA-256, Start etwa 2^18 Versuche) | Bremse, kein Beweis | native Rechner sind um Größenordnungen schneller als Handys; FCaptcha selbst nennt ihn eher Zeit- als Kostenschranke | blockiert |
 | Rate je IP, steigende Schwierigkeit | taugt | vom Server gesehen; Vorsicht bei geteilten IPs (Mobilfunk, Firmen-WLAN), darum erst erschweren, dann bremsen | erschwert/bremst |
-| `navigator.webdriver` | billiger Hinweis | fängt nur nachlässige Automation | nur zählen |
+| `navigator.webdriver` und `HeadlessChrome` im User-Agent (seit 22.12.) | billiger Hinweis | Selbstauskunft, fängt nur nachlässige Automation | nur zählen |
 | Spuren des Debug-Protokolls (CDP), Headless-Merkmale | brüchig | Wettrüsten mit jeder Browser-Version, ohne laufende Pflege wertlos | nein |
 | Maus-, Touch-, Scroll-, Tippverhalten | überwiegend Theater für uns | selbst gemeldet; Schwellen brauchen viele echte Menschen als Vergleich; trifft Tastatur-, Screenreader- und motorisch eingeschränkte Nutzer | nein |
 | Canvas-, WebGL-, Audio-, Schriften-Fingerabdruck | Theater und Datenschutzlast | identifiziert Geräte, erkennt keine Menschen | nein, auch später nicht |
@@ -173,7 +173,7 @@ legt zwei Einbindungen an. Abschnitt 4 und 5 beschreiben die **Standardwerte**; 
 | Signatur, Ablauf, Einmaligkeit, Bindung an Website und Aktion | Grundlage | **fest an** | keine; ohne sie gibt es kein Token |
 | Mindestalter | prüft hart | `on`, `off` | `seconds` = 1,5 (Bereich 0,5 bis 5) |
 | Proof-of-Work | Bremse | immer an | `bits` = 18 (Bereich 10 bis 22) |
-| Rate je IP | Bremse | `on`, `off` | `window_s` = 300, `raise_at` = 40 (+2 Bit), `slow_at` = 128 (+4 Bit) |
+| Rate je IP | Bremse | `on`, `off` | `window_s` = 300, `raise_at` = 40 (+2 Bit), `slow_at` = 128 (+4 Bit); ab 4 × `slow_at` in einer Stunde ebenfalls +4 Bit |
 | Automationsmerker (`navigator.webdriver`) | weiches Signal | `off`, `count`, `raise` | `extra_bits` = 2; Standardmodus `count` |
 | IP-Liste Tor | weiches Signal | `off`, `count`, `raise` | `extra_bits` = 2; Standardmodus `count` |
 | IP-Liste Spamhaus DROP | weiches Signal | `off`, `count`, `raise` | wie oben |
@@ -185,6 +185,7 @@ legt zwei Einbindungen an. Abschnitt 4 und 5 beschreiben die **Standardwerte**; 
 - **Zählen** heißt: Treffer erhöhen nur einen Zähler (je Einbindung und Mechanismus, ohne IP).
 - **Erschweren** heißt: Die Aufgabe bekommt `extra_bits` mehr; mehrere weiche Treffer wirken nicht addiert, es gilt der größte Zuschlag.
   Zusammen mit der Rate ist der Gesamtzuschlag auf 6 Bits begrenzt, und kein Zuschlag führt über 22 Bit.
+  Seit 22.12.2026: Kommen von einer erschwerenden IP-Liste insgesamt `rate.slow_at` Aufgaben je Fenster, gilt für ihre Adressen 4 Bits.
 - **Sperren durch eine IP-Liste gibt es nicht** (Entscheidung 8). Ablehnen können nur Mindestalter und Rate, wie in Version 1.
 
 ### Standardwerte und Vererbung
@@ -304,9 +305,19 @@ Ausnahmen, in denen das nicht gilt, stehen unten.
 
 **Erneuerung und Rate je IP:** Erneuert wird nur bei sichtbarem Tab und begonnenem Formular, höchstens eine Aufgabe je 4 Minuten und offenem
 Formular (dazu die Wiederholungen nach Fehlern). Grenzen je IP und 5 Minuten: ab 40 Aufgaben 2 Bit mehr, ab 128 Aufgaben
-4 Bit mehr (etwa die 16-fache Arbeit). **Abgelehnt wird über die Rate niemand:** Hinter einer Adresse können Menschen und ein Massenversender
+4 Bit mehr (etwa die 16-fache Arbeit). Dasselbe gilt ab 4 × `slow_at` (512) Aufgaben je IP in einer Stunde, sonst
+zahlte ein Versender, der knapp unter 128 je 5 Minuten bleibt, nie den hohen Preis; die IP bleibt dafür höchstens eine
+Stunde im Speicher. **Abgelehnt wird über die Rate niemand:** Hinter einer Adresse können Menschen und ein Massenversender
 zugleich sitzen (Firmen- und Mobilfunknetze). 20 Personen in einem gemeinsamen WLAN brauchen etwa 25 bis 40 Aufgaben; höchstens rechnen sie etwas
-länger. Sendet über dieselbe Adresse jemand massenhaft, rechnen auch sie die schwere Aufgabe (auf schwachen Geräten einige Sekunden), kommen aber durch.
+länger. Sendet über dieselbe Adresse jemand massenhaft, rechnen auch sie die schwere Aufgabe (auf schwachen Geräten einige Sekunden, bis zu eine Stunde lang), kommen aber durch.
+
+**Verteilter Versand:** Viele Adressen mit je wenigen Aufgaben bleiben unter jeder Grenze je IP. Sichtbar ist nur die Summe
+je Einbindung: Eine Stunde mit mindestens 100 Aufgaben und mindestens dem Dreifachen der üblichen Spitzenstunde (Median der
+Tagesspitzen der letzten 7 Tage, ab einem Tag Verlauf) steht als `surge` in der Statistik und einmal im Log. Das meldet nur,
+es erschwert nichts, denn eine Welle kann auch eine Aktion mit echten Menschen sein, und braucht keine IP-Adressen.
+**Nicht erreichbar** bleibt: Versand unter dieser Schwelle, ein langsames Anwachsen oder eine Welle, die länger als vier
+Tage dauert (sie wird selbst zum Üblichen), und die Zuordnung, welche Anfragen der Welle von Bots stammen. Botnetze über
+Privatanschlüsse erkennt Torwache ohne fremde Netzdaten nicht.
 
 ### Was Besucher erleben
 

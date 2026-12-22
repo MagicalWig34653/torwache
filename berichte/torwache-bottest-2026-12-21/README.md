@@ -9,6 +9,27 @@ Besucher am selben Anschluss sind dann mit ausgesperrt.
 zeigen den Stand vom 21.12. (siehe `docs/entscheidungen.md`, „Die Rate bremst, sie sperrt nicht“).
 Die Rechenaufgabe ist seither viermal so schwer (Schwäche 1, „Vierfache Rechenarbeit“).
 
+**Nachtrag 2 vom 22.12.2026** (Karten 304ABAF8 und F77A2CEB; Messung auf Loopback, Mac mit Apple-Chip):
+
+- Schwäche 6: Ein Versender mit 127 je fünf Minuten rechnete nach dem ersten Nachtrag im Mittel nur das 3,1-Fache
+  (39 einfach, 88 vierfach je Fenster). Jetzt gilt ab der 512. Aufgabe einer Stunde das 16-Fache: je Stunde
+  im Mittel das 11,7-Fache (Test mit gestellter Uhr in `kernel.rs`). Gesperrt wird weiterhin niemand.
+- Schwäche 2: Verteilter Versand steht als `surge` in Statistik und Log, ab 100 Aufgaben je Stunde und dem Dreifachen
+  der üblichen Spitze. Nur eine Meldung; die 200 Anmeldungen aus 200 Adressen kommen weiter alle durch (16 Bit, 22 ms
+  CPU je Anmeldung). Darunter bleibt er unsichtbar (bis 99 je Stunde, also rund 2.400 am Tag, in jedem Fall).
+- Massenversender mit 200 Anmeldungen: 16 bis 20 Bit, im Mittel 165 ms CPU. Ehrliche Besucher an seinem Anschluss:
+  10 von 10 angenommen, 20 Bit, 207 ms; am eigenen Anschluss 30 von 30, 16 Bit, 19 ms.
+
+**Nachtrag 3 vom 22.12.2026** (Schwächen 4 und 5, Karten AF2A7CFC und 14938AD6):
+
+| Messung (lokal, Loopback) | vorher | nachher |
+| --- | --- | --- |
+| Chromium ohne Fenster mit verstecktem `navigator.webdriver`, strengeres Profil | 17 Bit, nicht erkannt | 19 Bit, erkannt |
+| 200 Anmeldungen von 200 Tor-Adressen, strengeres Profil | alle 19 Bit, alle durch, 127 ms CPU je Anmeldung | 19 bis 21 Bit, alle durch, 349 ms |
+| Dieselben 200, Standard | 16 Bit, alle durch | unverändert |
+
+Wer den User-Agent ändert oder ein eigenes Programm schreibt, bleibt unerkannt; Listentreffer halten niemanden auf.
+
 ## Selbst ausführen
 
 Auf macOS oder Linux mit Rust stable, Node 24 und npm im Repository starten.

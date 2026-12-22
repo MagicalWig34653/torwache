@@ -324,7 +324,9 @@ Grund: Kunden sollen Torwache unter eigener Adresse nutzen; TLS bleibt beim Reve
 
 Nachtrag nach Abnahme f-c5bd31bb: Der Servername aus `TORWACHE_PUBLIC_HOST` wird immer bedient; die Antwort beim Eintragen trägt `notice` (ab der ersten Eingabe nur noch aktive Domains). Eine Prüfung, die den DNS-Server nicht erreicht (`Report::inconclusive`), schaltet eine aktive Domain nicht ab und merkt sich nur den Hinweis. NXDOMAIN mit CNAME in der Antwort behält die Kette (Meldung „Kette endet bei …“). Die drei Variablen stehen in `deploy/stack.yml` und werden von `update.sh` aus einem laufenden Container übernommen; leere Werte sind „nicht gesetzt“.
 
-Nachtrag 2026-12-22 (Karte 2699EF73): Scheitert die A- oder AAAA-Abfrage zum Servernamen, gilt die Liste der Server-Adressen dieser Familie als unvollständig: eine nicht gefundene Adresse ist dann weder richtig noch falsch (`inconclusive`). Nachweisliche Fehler der anderen Familie zählen weiter; NOERROR ohne Antwort ist weiter „keine Adresse“. Grund: Eine einzelne verlorene Abfrage hat eine funktionierende Domain abgeschaltet und zum Löschen richtiger Einträge geraten.
+Nachtrag 2026-12-22 (Karte 2699EF73): Scheitert die A- oder AAAA-Abfrage zum Servernamen, gilt die Liste der Server-Adressen dieser Familie als unvollständig: eine nicht gefundene Adresse ist dann weder richtig noch falsch (`inconclusive`). Nachweisliche Fehler der anderen Familie zählen weiter; NOERROR ohne Antwort ist weiter „keine Adresse“. Ergänzt nach Abnahme f-1aaef3fa: Hat die Domain keinen A-Eintrag und ist wegen der gescheiterten A-Abfrage keine IPv4 des Servers bekannt, ist die Prüfung ebenfalls unvollständig. Grund: Eine einzelne verlorene Abfrage hat eine funktionierende Domain abgeschaltet und zum Löschen richtiger Einträge geraten.
+
+Nachtrag 2026-12-22 (Karte 9832BE14): Hat der eingestellte Servername weder A noch AAAA (NOERROR ohne Antwort), nennt die Meldung genau das und verlangt nicht, `TORWACHE_PUBLIC_HOST` einzustellen. Grund: Der Wert ist gesetzt, der Betreiber hätte am falschen Ort gesucht. Die aktive Domain wird in diesem Fall weiter abgeschaltet (kein DNS-Ausfall, sondern ein echter Fehler).
 
 ## 2026-12-22: „Was ist neu“ kommt aus `CHANGELOG.md` im Image
 Entscheidung: `CHANGELOG.md` (deutsch, für Betreiber) liegt im Image; `update.sh` zeigt vor der Rückfrage die Zeilen, die das laufende Image nicht kennt.
@@ -345,7 +347,42 @@ Abnahmekriterien (Karte 10111EFA), gemessen nur lokal im Mischverkehr-Test (`bot
 2. Der Massenversender wird gebremst: ab der 128. Aufgabe je 5 Minuten 4 Bit mehr (16-fache Arbeit); 200 Anmeldungen kosten ihn mindestens das Sechsfache von 200 Besuchern an eigenen Anschlüssen.
 3. Die Aufgabe bleibt lösbar: höchstens 6 Bit über der Grundschwierigkeit.
 
+## 2026-12-22: Zweite Schwelle über eine Stunde, Standardwerte bleiben (Karte 304ABAF8)
+Entscheidung: `raise_at` = 40 und `slow_at` = 128 je 300 s bleiben. Zusätzlich gilt ab 4 × `slow_at` Aufgaben je IP in einer
+Stunde derselbe Zuschlag wie ab `slow_at` (4 Bit), ohne eigene Einstellung. Abgelehnt wird weiterhin niemand; die IP bleibt
+höchstens eine Stunde im Speicher (bisher: so lange wie das Fenster, Standard 5 Minuten).
+Grund: Fehlalarm-Budget. Niedrigere Werte träfen Büro und Mobilfunk-NAT (20 Personen in einem WLAN brauchen 25 bis 40
+Aufgaben, KONZEPT.md Abschnitt 7), höhere halfen dem Versender. Wer unter 40 je 5 Minuten bleibt (bis 468 je Stunde), merkt
+nichts; wer in einer Stunde über 512 kommt, rechnet nur länger. Ohne die Stunde zahlte ein Versender mit 127 je Fenster
+(rund 36.000 am Tag) im Mittel nur das 3-Fache statt jetzt des 11,7-Fachen (KONZEPT.md Abschnitt 7, Bericht vom 21.12., Schwäche 6).
+
+## 2026-12-22: Verteilter Versand wird gemeldet, nicht erschwert (Karte F77A2CEB)
+Entscheidung: `surge` je Einbindung: diese oder die letzte Stunde hat mindestens 100 Aufgaben und mindestens das Dreifache
+der üblichen Spitzenstunde (Median der Tagesspitzen aus bis zu 7 Tagen, mindestens ein Tag Verlauf). Berechnet aus den
+vorhandenen Stundenzahlen, ohne IP-Adressen; in Statistik (API und MCP) und einmal je Stunde im Log. Keine Einstellung,
+kein Zuschlag.
+Grund: Ohne fremde Netzdaten ist nur die Summe je Einbindung sichtbar, und die trifft bei einem Zuschlag alle Besucher,
+auch bei einer echten Aktion („IP-Listen zuerst nur zählen“, gleiche Abwägung). Nicht erreichbar: Versand unter der Schwelle,
+langsames Anwachsen, Wellen über vier Tage, Botnetze über Privatanschlüsse.
+
 - 22.12.2026: Die Betriebsskripte starten und erneuern den Swarm-Dienst mit `--detach` und warten nur selbst, mit Zeitgrenze (`wait_healthy`). Grund: ohne `--detach` wartet Docker bei einem Image, das nicht startet, ohne Ende; nach gescheitertem Rückweg hingen `restore.sh` und `update.sh`.
+
+## 2026-12-22: Listen-Flut kostet mehr, Standard bleibt „nur zählen“ (Karte 14938AD6)
+Entscheidung: Bei `raise` zählt jede IP-Liste je Einbindung zusätzlich als Ganzes, im Fenster der Rate; ab `rate.slow_at` (128) bekommen ihre Adressen 4 Bit statt `extra_bits` (Zähler `<liste>_slowed`). Keine neue Einstellung, `rate.mode = "off"` schaltet es mit ab, Ausnahmeliste gilt. Die Standardmodi bleiben `count`, gesperrt wird nie.
+Grund: Verteilt über viele Listen-Adressen greift die Rate je Adresse nicht. Ein einzelner Besucher zahlt wie bisher, erst eine Flut wird teurer. `slow_at` statt `raise_at` (40), weil echte Menschen über gemeinsame Rechenzentrums-Ausgänge (VPN, Privacy-Relays) 40 je 5 Minuten eher erreichen. Den Standard auf `raise` zu stellen, braucht weiterhin Pilotzahlen und eigene Entscheidung (05.12.).
+Verhältnis zu F77A2CEB (verteilter Versand nur melden): Dort träfe ein Zuschlag alle Besucher; hier nur Adressen der Liste und nur, wo `raise` gewählt ist. Die Stunden-Schwelle aus 304ABAF8 gilt nur je Adresse, nicht für Listen.
+Grenze: Die Aufgabe bleibt lösbar, ein rechnender Angreifer kommt durch; unter 128 je Fenster greift die Flut-Stufe nicht. Während einer Flut zahlen auch echte Besucher derselben Liste die 16-fache Arbeit.
+Abnahme (`bot_classes.rs`, lokal): 200 Anmeldungen von 200 Tor-Adressen kommen an, ab der 128. Aufgabe der Liste 4 statt 2 Bit (2.156 statt 800 Arbeitseinheiten); im Standard 16 Bit wie vorher.
+
+## 2026-12-22: Hinweis auf Automatisierung nimmt `HeadlessChrome` dazu (Karte AF2A7CFC)
+Entscheidung: Das Widget meldet `automation` auch, wenn `navigator.userAgent` `HeadlessChrome` enthält. Keine weiteren Browsermerkmale.
+Grund: Ein Startparameter versteckt `navigator.webdriver`, der Name bleibt. Das ist Selbstauskunft per User-Agent (KONZEPT Abschnitt 4, „später, falls gebraucht“), kein Fingerabdruck und kein brüchiges Headless-Merkmal; kein Browser für Menschen nennt sich so, also kein Fehlalarm.
+Grenze: Wer den User-Agent ändert, mit sichtbarem Fenster fährt oder ein eigenes Programm schreibt, bleibt unerkannt; serverseitig ist das nicht prüfbar. Darum nur ein Hinweis, Standard `count`.
+
+## 2026-12-22: Klartext zum falschen Wert ganz deutsch (Karte 2484F177)
+
+Entscheidung: `problem` baut den deutschen Text aus der gespeicherten Zeile (`is_host_name`, `is_sitekey`, dieselben Prüfungen wie beim Speichern) statt die englische Prüfmeldung einzusetzen, und nennt die Einbindung im Text und im Weg zum Beheben. Zustand und Prüfung bleiben unverändert; API-Fehler und Log bleiben englisch.
+Grund: Beim Durchlauf für die Abnahme stand im deutschen Hinweis ein englischer Satz, dazu „Die Standardwerte enthält“ und `<Name>` als Platzhalter.
 
 ## 2026-12-22: Vierfache Rechenarbeit, schnellerer Löser im Widget (Karte 4B399C1C)
 Entscheidung: Die eingebaute Schwierigkeit ist 18 statt 16 Bit (auch in der Beispieldatei). Das Widget rechnet SHA-256 jetzt selbst im Worker (eigener

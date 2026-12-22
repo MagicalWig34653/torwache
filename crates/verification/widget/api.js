@@ -188,7 +188,10 @@
   }
 
   async function solve(sitekey, action, signal) {
-    const task = await post("challenge", { sitekey, action, automation: !!navigator.webdriver }, signal);
+    // A start flag hides `webdriver`, but headless Chromium still names itself; no browser that
+    // people use does. A hint only: whoever writes their own program sends what they like.
+    const automation = !!navigator.webdriver || navigator.userAgent.includes("HeadlessChrome");
+    const task = await post("challenge", { sitekey, action, automation }, signal);
     const [nonce] = await Promise.all([
       compute(task, signal),
       // Allow for timer rounding at the boundary of the server's minimum age.

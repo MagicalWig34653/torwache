@@ -4,8 +4,15 @@ Für Betreiber: neue Einträge oben, eine Zeile je Änderung. `./update.sh` zeig
 die das laufende Image noch nicht kennt.
 
 - 22.12.2026: Die Rechenaufgabe ist vierfach so schwer (18 statt 16 Bit), das Widget rechnet dafür schneller; kein Zuschlag führt über 22 Bit. Wer `pow.bits` gespeichert hat (auch aus der alten Beispieldatei), ändert den Wert über API oder MCP. Ohne JIT (Sperrmodus) dauert die Prüfung länger.
+- 22.12.2026: Hat der Servername keinen A- oder AAAA-Eintrag, sagt die Domain-Prüfung genau das, statt `TORWACHE_PUBLIC_HOST` zu verlangen.
+- 22.12.2026: Der Hinweis zu einem früher gespeicherten falschen Host oder Sitekey (Feld `problem`) ist ganz deutsch und nennt die Einbindung.
+- 22.12.2026: Nur bei `raise`: Schickt eine IP-Liste insgesamt sehr viele Anfragen, wird die Prüfung für ihre Adressen noch schwerer (4 statt 2 Bit).
+- 22.12.2026: Das Widget meldet auch ein Chrome ohne Fenster, das sein Automatisierungs-Merkmal versteckt (nur ein Hinweis).
+- 22.12.2026: Wer von einer Adresse 512 Prüfungen in einer Stunde holt (vierfaches `slow_at`), rechnet schwerer, auch knapp unter der 5-Minuten-Grenze. Die Adresse bleibt dafür bis zu eine Stunde im Speicher.
+- 22.12.2026: Ungewöhnlich viele Prüfungen eines Eingangswegs (verteilter Versand) stehen in Statistik und Log.
 - 22.12.2026: „Was ist neu“ bleibt auf Systemen mit BusyBox nicht mehr leer; keine englischen Compose-Hinweise mehr, wenn das Ersetzen scheitert.
 - 22.12.2026: Im Swarm hängen `restore.sh` und `update.sh` nach einem gescheiterten Rückweg nicht mehr.
+- 22.12.2026: Eine Domain nur mit AAAA-Eintrag wird nicht mehr aktiv, wenn sich die IPv4-Adresse des Servers gerade nicht nachschlagen lässt.
 - 22.12.2026: Scheitert beim Prüfen einer Domain nur eine einzelne DNS-Abfrage zum Servernamen, bleibt die aktive Domain aktiv.
 - 22.12.2026: Scheitert der Rückweg an einer neueren Datenbank, nennt `update.sh` die Sicherung von vor dem Update.
 - 22.12.2026: Viele Anfragen von einer Adresse sperren niemanden mehr aus, die Prüfung wird nur schwerer. Die Einstellung `reject_at` heißt jetzt `slow_at`.

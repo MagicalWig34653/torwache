@@ -8,9 +8,11 @@ use std::net::IpAddr;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard};
 
 use crate::ip_list::{ListError, Loaded};
-use crate::rate::Rates;
+use crate::rate::{Rates, Source};
 use crate::settings::{Integration, IpList, Mode, Signal};
-use crate::statistics::{self, Count, Resolution, Statistics, StatisticsError, StatisticsQuery};
+use crate::statistics::{
+    self, Count, Resolution, Statistics, StatisticsError, StatisticsQuery, Surge,
+};
 use crate::{ChallengeSpec, Confirmation, Reason, SigningKey, Store};
 
 /// Additional bits from `raise_at` on.
@@ -18,6 +20,9 @@ const RATE_EXTRA_BITS: u8 = 2;
 /// Additional bits from `slow_at` on, about 16 times the work. This brakes a bulk sender instead
 /// of refusing the address; more would outlast the widget's attempt on a slow phone.
 const RATE_SLOW_EXTRA_BITS: u8 = 4;
+/// Within one hour, this many times `slow_at` slows an address too: a sender that stays just
+/// under `slow_at` in every window would otherwise never pay the higher price.
+const RATE_HOUR_FACTOR: u32 = 4;
 /// All surcharges together.
 const MAX_EXTRA_BITS: u8 = 6;
 /// No surcharge makes a challenge harder than this: more would let slow devices run into the
@@ -119,18 +124,21 @@ impl Settings {
     }
 }
 
-/// Counter names per list: hit on a challenge, raised difficulty, hit on a solution.
-fn list_counters(list: IpList) -> [&'static str; 3] {
+/// Counter names per list: hit on a challenge, raised difficulty, raised further because the
+/// list as a whole is busy, hit on a solution.
+fn list_counters(list: IpList) -> [&'static str; 4] {
     match list {
-        IpList::Tor => ["tor_hit", "tor_raised", "tor_solve_hit"],
+        IpList::Tor => ["tor_hit", "tor_raised", "tor_slowed", "tor_solve_hit"],
         IpList::SpamhausDrop => [
             "spamhaus_drop_hit",
             "spamhaus_drop_raised",
+            "spamhaus_drop_slowed",
             "spamhaus_drop_solve_hit",
         ],
         IpList::Datacenter => [
             "datacenter_hit",
             "datacenter_raised",
+            "datacenter_slowed",
             "datacenter_solve_hit",
         ],
     }
@@ -340,19 +348,31 @@ impl Guard {
             }
         }
         for (list, signal) in self.list_hits(i, ip, now_ms) {
-            let [hit, raised, _] = list_counters(list);
+            let [hit, raised, slowed, _] = list_counters(list);
             self.count(name, hit, now_ms);
             if signal.mode.value == Mode::Raise {
                 self.count(name, raised, now_ms);
-                extra = extra.max(signal.extra_bits.value);
+                let mut bits = signal.extra_bits.value;
+                // Spread over many listed addresses, a sender stays below the rate of each one.
+                if i.rate_on.value {
+                    let source = Source::List(list);
+                    let number = lock(&self.rates).count(name, source, i.window_s.value, now_ms);
+                    if number.window >= i.slow_at.value {
+                        self.count(name, slowed, now_ms);
+                        bits = bits.max(RATE_SLOW_EXTRA_BITS);
+                    }
+                }
+                extra = extra.max(bits);
             }
         }
         if i.rate_on.value {
-            let number = lock(&self.rates).count(name, ip, i.window_s.value, now_ms);
-            if number >= i.slow_at.value {
+            let number =
+                lock(&self.rates).count(name, Source::Sender(ip), i.window_s.value, now_ms);
+            let hour_limit = i.slow_at.value.saturating_mul(RATE_HOUR_FACTOR);
+            if number.window >= i.slow_at.value || number.hour >= hour_limit {
                 self.count(name, "rate_slowed", now_ms);
                 extra += RATE_SLOW_EXTRA_BITS;
-            } else if number >= i.raise_at.value {
+            } else if number.window >= i.raise_at.value {
                 self.count(name, "rate_raised", now_ms);
                 extra += RATE_EXTRA_BITS;
             }
@@ -431,7 +451,7 @@ impl Guard {
             self.count(name, "solved", now_ms);
             if i.active.value && !is_exempt(i, ip) {
                 for (list, _) in self.list_hits(i, ip, now_ms) {
-                    self.count(name, list_counters(list)[2], now_ms);
+                    self.count(name, list_counters(list)[3], now_ms);
                 }
             }
         }
@@ -582,7 +602,12 @@ impl Guard {
             .iter()
             .map(|(name, i)| (name.clone(), i.active.value))
             .collect();
-        let integrations = statistics::sum(counts, &active, query.integration.as_deref())?;
+        let mut integrations = statistics::sum(counts, &active, query.integration.as_deref())?;
+        // always about now, whatever span was asked for
+        let mut surges = self.surges(now_ms).map_err(StatisticsError::Storage)?;
+        for (name, shown) in &mut integrations {
+            shown.surge = surges.remove(name);
+        }
         let names = integrations
             .values()
             .flat_map(|i| i.totals.keys())
@@ -596,6 +621,15 @@ impl Guard {
             integrations,
             names,
         })
+    }
+
+    /// Integrations with unusually many challenges in this or the last hour, over all addresses
+    /// together. It only tells; nothing is made harder or refused because of it.
+    pub fn surges(&self, now_ms: u64) -> Result<BTreeMap<String, Surge>, String> {
+        self.flush()?;
+        let from = Resolution::Hour.slot(now_ms.saturating_sub(statistics::SURGE_LOOKBACK_MS));
+        let counts = self.store.counts(Resolution::Hour, from, now_ms + 1)?;
+        Ok(statistics::surges(&counts, now_ms))
     }
 
     /// Forgets expired rate windows with the IPs in them, and history that is no longer kept.

@@ -101,25 +101,48 @@ impl Problems {
     }
 }
 
-/// The text (German, for the operator) for a stored value of the wrong form: which value, and how
-/// to change it. `name` is empty for the defaults.
-fn wrong_value_text(name: &str, error: &str) -> String {
-    let detail = manage::plain_place(error.to_string());
-    let detail = detail.split_once(": ").map_or(detail.as_str(), |(_, d)| d);
+/// The text (German, for the operator) for the stored values of the wrong form in one section:
+/// which value, and how to change it. `name` is empty for the defaults.
+fn wrong_value_text(name: &str, section: &Value) -> String {
+    let mut wrong: Vec<String> = section["hosts"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|host| !settings::is_host_name(host))
+        .map(|host| {
+            format!(
+                "hosts: \"{}\" ist kein Hostname (nur den Namen eintragen, ohne https:// und ohne \
+                 Port, zum Beispiel www.example.org)",
+                host.trim()
+            )
+        })
+        .collect();
+    if let Some(sitekey) = section["sitekey"]
+        .as_str()
+        .filter(|sitekey| !settings::is_sitekey(sitekey))
+    {
+        wrong.push(format!(
+            "sitekey \"{}\" darf nur Buchstaben, Ziffern, „_“ und „-“ enthalten \
+             (zum Beispiel sk_example-1)",
+            sitekey.trim()
+        ));
+    }
     let (what, how) = if name.is_empty() {
         (
-            "Die Standardwerte",
-            "PATCH /admin/v1/defaults oder MCP set_defaults",
+            "Die Standardwerte enthalten".to_string(),
+            "PATCH /admin/v1/defaults oder MCP set_defaults".to_string(),
         )
     } else {
         (
-            "Die Einbindung",
-            "PATCH /admin/v1/integrations/<Name> oder MCP set_integration",
+            format!("Die Einbindung „{name}“ enthält"),
+            format!("PATCH /admin/v1/integrations/{name} oder MCP set_integration"),
         )
     };
     format!(
-        "{what} enthält einen früher gespeicherten, falschen Wert ({detail}). Besucher werden \
-         abgewiesen, solange er so bleibt. Beheben: den Wert ändern, per {how}."
+        "{what} einen früher gespeicherten, falschen Wert: {}. Solange er so bleibt, können \
+         Besucher abgewiesen werden. Beheben: den Wert ändern, per {how}.",
+        wrong.join("; ")
     )
 }
 
@@ -140,7 +163,7 @@ fn build(
     strict: impl Fn(&str) -> bool,
     warn: bool,
 ) -> Result<(Settings, Problems), String> {
-    let mut wrong_values: Vec<(String, String)> = Vec::new();
+    let mut wrong_values: Vec<String> = Vec::new();
     let integrations: serde_json::Map<_, _> = sections
         .iter()
         .filter(|(name, _)| !name.is_empty())
@@ -158,7 +181,7 @@ fn build(
         if strict(name) {
             return Err(error);
         }
-        wrong_values.push((name.into(), error.to_string()));
+        wrong_values.push(name.into());
         if warn {
             eprintln!(
                 "warning: {}. Change it over the management API or MCP.",
@@ -170,8 +193,8 @@ fn build(
     .map_err(|e| e.to_string())?;
     let mut problems = Problems::default();
     // a wrong host in the defaults reaches every integration that has no hosts of its own
-    for (from, error) in wrong_values {
-        let text = wrong_value_text(&from, &error);
+    for from in wrong_values {
+        let text = wrong_value_text(&from, &sections[&from]);
         for name in all.keys().filter(|name| {
             if from.is_empty() {
                 sections
@@ -258,6 +281,8 @@ pub struct Service {
     ceremonies: Mutex<auth::Ceremonies>,
     /// Set by "update now"; the thread that keeps the IP lists fresh takes it.
     refresh: AtomicBool,
+    /// Per integration the latest hour whose surge is already in the log.
+    surges_logged: Mutex<BTreeMap<String, u64>>,
 }
 
 impl Deref for Service {
@@ -301,6 +326,7 @@ impl Service {
             lists_dir: paths.lists,
             origin: None,
             ceremonies: Mutex::default(),
+            surges_logged: Mutex::default(),
             refresh: AtomicBool::new(false),
         };
         service.load_domains()?;
@@ -334,12 +360,37 @@ impl Service {
         warnings
     }
 
+    /// For the log: integrations with unusual traffic, each hour once.
+    pub fn surge_warnings(&self, now_ms: u64) -> Vec<String> {
+        let surges = self.guard.surges(now_ms).unwrap_or_else(|e| {
+            eprintln!("{e}");
+            BTreeMap::new()
+        });
+        let mut logged = self
+            .surges_logged
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        surges
+            .into_iter()
+            .filter(|(name, surge)| logged.insert(name.clone(), surge.time) < Some(surge.time))
+            .map(|(name, surge)| {
+                format!(
+                    "warning: [integration.{name}] unusual traffic: {} challenges within one hour, usually at most {}",
+                    surge.challenges, surge.usual
+                )
+            })
+            .collect()
+    }
+
     /// Regular upkeep: forgets what has expired and writes what was counted.
     pub fn maintain(&self, now_ms: u64) {
         if let Err(e) = self.guard.flush().and_then(|()| self.guard.prune(now_ms)) {
             eprintln!("{e}");
         }
         self.db.prune(now_ms);
+        for warning in self.surge_warnings(now_ms) {
+            eprintln!("{warning}");
+        }
     }
 
     /// Asks for every loaded IP list to be fetched now instead of when it is due. The names of
