@@ -323,3 +323,7 @@ Entscheidung: Eine Domain (`check.kunde.example`) wird über API (`/admin/v1/dom
 Grund: Kunden sollen Torwache unter eigener Adresse nutzen; TLS bleibt beim Reverse-Proxy. Unterschiedliche IPv6 würden Besucher still zu einem anderen Server schicken, darum Fehler.
 
 Nachtrag nach Abnahme f-c5bd31bb: Der Servername aus `TORWACHE_PUBLIC_HOST` wird immer bedient; die Antwort beim Eintragen trägt `notice` (ab der ersten Eingabe nur noch aktive Domains). Eine Prüfung, die den DNS-Server nicht erreicht (`Report::inconclusive`), schaltet eine aktive Domain nicht ab und merkt sich nur den Hinweis. NXDOMAIN mit CNAME in der Antwort behält die Kette (Meldung „Kette endet bei …“). Die drei Variablen stehen in `deploy/stack.yml` und werden von `update.sh` aus einem laufenden Container übernommen; leere Werte sind „nicht gesetzt“.
+
+## 2026-12-22: „Was ist neu“ kommt aus `CHANGELOG.md` im Image
+Entscheidung: `CHANGELOG.md` (deutsch, für Betreiber) liegt im Image; `update.sh` zeigt vor der Rückfrage die Zeilen, die das laufende Image nicht kennt.
+Grund: Wie bei der Vorlage newsletter-rs gehört die Liste zum Image, nicht zu den Betriebsdateien, die schon weiter sein können.

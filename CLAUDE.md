@@ -11,6 +11,7 @@ und `docs/entscheidungen.md` (zuerst lesen, neue Entscheidungen dort nachtragen)
 - Test zuerst. Die Vektoren in `testvectors/` gelten für Rust und Widget gemeinsam.
 
 - Code ist nur Englisch (Namen, Schlüssel, Logs, Kommentare); Deutsch nur in Doku und Besuchertexten.
+- Ändert sich für Betreiber etwas, kommt eine Zeile oben in `CHANGELOG.md` (liegt im Image, `update.sh` zeigt sie).
 
 ## Aufbau
 - `crates/verification`: der Kern ohne Netzwerk und Datenbank: Aufgabe, Lösung, Token (`lib.rs`), Ablauf mit

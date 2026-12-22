@@ -28,8 +28,15 @@ lacks() { ! grep -q -- "$2" "$1" || { cat "$1" >&2; die "unexpected '$2' in $1";
 registry=$(docker run -d -p 127.0.0.1::5000 registry:2)
 repo="127.0.0.1:$(docker port "$registry" 5000/tcp | head -1 | sed 's/.*://')/torwache"
 export TORWACHE_IMAGE_REPO="$repo"
+context="$root/image"
+mkdir "$context"
+# the image itself carries the release notes that update.sh shows
+docker run --rm --entrypoint cat "${TORWACHE_TEST_IMAGE:-torwache:local}" /usr/share/torwache/CHANGELOG.md |
+    cmp - "$source_dir/CHANGELOG.md" || die "image without the changelog"
 publish() { # TAG...: a new image (label differs) becomes :TAG and :latest
-    printf 'FROM %s\nLABEL test.version="%s"\n' "${TORWACHE_TEST_IMAGE:-torwache:local}" "$1" | docker build -q -t "$repo:$1" - >/dev/null
+    { echo "- Release $1"; cat "$context/CHANGELOG.md" 2>/dev/null || true; } >"$context/next" && mv "$context/next" "$context/CHANGELOG.md"
+    printf 'FROM %s\nLABEL test.version="%s"\nCOPY CHANGELOG.md /usr/share/torwache/\n' "${TORWACHE_TEST_IMAGE:-torwache:local}" "$1" >"$context/Dockerfile"
+    docker build -q -t "$repo:$1" "$context" >/dev/null
     docker tag "$repo:$1" "$repo:latest"
     for _ in 1 2 3 4 5; do docker push -q "$repo:$1" >/dev/null && break; sleep 1; done
     docker push -q "$repo:latest" >/dev/null
@@ -43,8 +50,9 @@ pub="$root/publisher"
 (
     cd "$pub"
     head -c 3000000 /dev/urandom >big.bin
+    mkdir deploy && echo "source of the operating files" >deploy/stack.yml
     git add . && git commit -qm "Source with pictures" && git tag v0.0.1
-    git checkout -q --orphan deploy && git rm -rqf . && rm -f big.bin && git commit -q --allow-empty -m Start
+    git checkout -q --orphan deploy && git rm -rqf . && rm -rf big.bin deploy && git commit -q --allow-empty -m Start
 )
 "$source_dir/deploy/branch/export.sh" "$root/export"
 publish_files() { # MESSAGE: what the export folder holds becomes the next deploy commit
@@ -96,6 +104,9 @@ test ! -d backups || die "dry run wrote a backup"
 test "$(git rev-parse HEAD)" = "$(git -C "$pub" rev-parse deploy)" || die "files not updated"
 test "$(grep -c 'starte update.sh neu' "$root/update.log")" = 1 || die "expected exactly one restart"
 v2=$(sed -n 's/^TORWACHE_IMAGE=//p' .env)
+has "$root/update.log" 'Was ist neu'
+has "$root/update.log" 'Release v2'
+lacks "$root/update.log" 'Release v1'
 test "$v2" != "$v1" || die "image not updated"
 test "$(sed -n 's/^TORWACHE_IMAGE_PREVIOUS=//p' .env)" = "$v1" || die "previous image not recorded"
 ls backups/torwache-*/data.tar.gz >/dev/null
@@ -210,7 +221,12 @@ say "8 old full clone becomes small; untracked operator files stay"
 full="$root/install2"
 git clone -q "$url" "$full"
 cd "$full"
-git checkout -q deploy
+test "$(git branch --show-current)" = main || die "old clone is not on main"
+# exactly the commands the guide gives for such a clone
+awk '/ausgechecktem `main`/ { found = 1 } found && /```sh/ { block = 1; next } block && /```/ { exit } block' \
+    "$source_dir/docs/deployment.md" | grep -v 'update.sh' >"$root/switch.sh"
+sh -eu "$root/switch.sh" >"$root/switch.log" 2>&1 || { cat "$root/switch.log"; die "the documented switch from main fails"; }
+test "$(git branch --show-current)" = deploy && test -x update.sh || die "switch from main did not reach deploy"
 git reset -q --hard "$(git -C "$pub" rev-parse deploy~2)"
 ./setup.sh --host forms.example.org --mode compose --yes >"$root/setup-full.log" 2>&1 || { cat "$root/setup-full.log"; die "setup on full clone"; }
 printf 'services: {}\n' >stack.override.yml
@@ -240,7 +256,7 @@ say "9 stash and worktree prevent shrinking and are named"
 rich="$root/install3"
 git clone -q "$url" "$rich"
 cd "$rich"
-git checkout -q deploy
+git switch -q deploy
 echo "# wip" >>README.md && git stash -q
 git worktree add -q "$root/side" main
 cp "$full/.env" . && cp -R "$full/secrets" . && cp "$full/settings.local.toml" .
@@ -285,6 +301,10 @@ today=$(git -C "$pub" rev-parse old-deploy)
 next=$(git -C "$pub" commit-tree "deploy^{tree}" -p "$today" -m "Deployment files with scripts")
 git -C "$pub" push -qf "$root/github.git" "$next:refs/heads/deploy"
 git pull -q --ff-only
+./update.sh --dry-run >"$root/adopt-dry.log" 2>&1 || { cat "$root/adopt-dry.log"; die "dry run of the takeover"; }
+has "$root/adopt-dry.log" 'Betriebsdateien'
+has "$root/adopt-dry.log" 'Image '
+test ! -f .env && test ! -d backups || die "dry run of the takeover wrote something"
 ./update.sh --yes >"$root/adopt.log" 2>&1 || { cat "$root/adopt.log"; die "takeover"; }
 has .env 'TORWACHE_MODE=compose'
 has "$root/adopt.log" 'Gleiches Image'
@@ -292,5 +312,8 @@ accept old.example.org
 publish v3
 ./update.sh --yes >"$root/adopt-update.log" 2>&1 || { cat "$root/adopt-update.log"; die "update after takeover"; }
 accept old.example.org
+
+# the operator never sees Compose's notes about the stack file
+! grep -l 'level=warning' "$root"/*.log || die "Docker warnings in the logs above"
 
 printf '\nAll operator scenarios passed.\n'
