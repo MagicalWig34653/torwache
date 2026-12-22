@@ -253,6 +253,62 @@ eines lokalen Proxys, Listen nur mit erfundenen Einträgen. Der Test hält auch 
 abgewiesene Besucher am Anschluss eines Massenversenders. Wer das ändert, passt die Erwartung bewusst an.
 Grund: Der Betreiber soll selbst sehen, was der Schutz leistet, ohne dass ein Werkzeug gegen fremde Seiten entsteht.
 
+## 2026-12-21: Vorarbeit zur Verwaltungs-PWA (Branch `torwache/prework-verwaltung`, Linos Ja: Review 00091AE7)
+Bestand in main vor dieser Arbeit: Statistik mit Verlauf im Kern, Datenbank, Übernahme der Konfigurationsdatei, Verwaltung über API und MCP mit Admin-Token. Neu und konzeptunabhängig: die folgenden vier Einträge. Die Oberfläche selbst bleibt dem Konzept vorbehalten.
+
+## 2026-12-21: Feste Kennungen mit deutschem Text im Kern
+Entscheidung: `verification::NAMES` hält zu jedem gezählten Namen Kennung, Art (`step`, `passed`, `rejected`, `signal`) und deutschen Text (`text_de`); `Guard::statistics` liefert `names` für alle vorkommenden Namen mit. Ein Test liest `guard.rs` und scheitert an jedem gezählten Namen ohne Eintrag.
+Grund: Wer Zahlen zeigt (PWA, Newsletter-System, Angriffs-Einblick), soll keine Kennung übersetzen müssen und keine zweite Liste führen; Kennungen bleiben für API und MCP englisch, der Text ist Nutzertext.
+
+## 2026-12-21: Änderungsverlauf in der Datenbank
+Entscheidung: Jede gespeicherte Änderung (auch die Übernahme der Datei) schreibt in derselben Transaktion eine Zeile (`changes`: Zeit, Wer, Weg `api`/`mcp`/`import`, Abschnitt, vorher, nachher). `GET /admin/v1/changes` und `list_changes` zeigen sie neueste zuerst mit den geänderten Feldern von → nach (`null` heißt geerbt). 396 Tage, wie die Tageswerte. Datenbank-Layout 2 (Umstieg aus 1 beim Start). Kein „Rückgängig“ in dieser Stufe.
+Grund: Die PWA braucht „wer hat was geändert“; ohne zweite Quelle für API und MCP. Vorher und nachher stehen so da, wie sie geschrieben wurden (nur Pfade von Dateien, nie Secrets).
+
+## 2026-12-21: Passkey-Anmeldung, Sitzungen und Einrichtungslink
+Entscheidung: `TORWACHE_ADMIN_ORIGIN` (https, für Versuche `http://localhost`) schaltet die Anmeldung ein; Relying-Party-ID ist dessen Host. Nur ES256, Nutzerprüfung verlangt, Attestation `none`, auffindbare Passkeys; Prüfung mit `p256` und `ciborium` im Dienst, kein fertiges WebAuthn-Paket (zieht OpenSSL, das Image ist musl). Den ersten Einrichtungslink schreibt der Dienst beim Start ins Log, solange niemand einen Passkey hat (15 Minuten, einmal); weitere macht eine angemeldete Person (Nachbesserung 2026-12-22). Sitzung: Cookie `HttpOnly`, `SameSite=Strict`, `Path=/admin`, bei https `Secure`; in der Datenbank nur als Digest; 8 Stunden Leerlauf, 7 Tage höchstens. Schreibende Anfragen mit Sitzung brauchen `Origin` gleich der Verwaltungsseite. MCP bleibt beim Token (Entscheidung vom 20.12.: MCP ohne Sitzungen). Jede Anmeldung scheitert mit derselben Meldung; Zähler eines Passkeys muss wachsen (außer er meldet immer 0). Datenbank-Layout 3.
+Grund: KONZEPT.md Abschnitt 15 (Anmeldung per Passkey); das Token bleibt der Weg für Agenten, aber nicht für Zugänge. Ein Passkey-Zähler schützt vor kopierten Passkeys, `Origin` vor Formularen fremder Seiten, die das Cookie mitschicken.
+
+## 2026-12-21: Eine Quelle für alle Wege der Verwaltung
+Entscheidung: Einbindungen, Vorgaben, Verlauf und Statistik gibt es je einmal in `manage.rs`; API (Token oder Sitzung) und MCP (Token) rufen dieselben Funktionen, der Verlauf nennt den Weg und, bei Sitzungen, den Passkey (`passkey:<Name>`). **Ausnahme Zugänge: siehe Nachbesserung 2026-12-22; dort steht auch, was an der ersten Fassung falsch war.**
+Grund: Linos Regel „jede Funktion einmal in der Oberfläche und per MCP“; keine zweite Rechnung.
+
+## 2026-12-20: Verwaltungs-PWA, Entwurf 1
+Entscheidung (angenommen, Review 00091AE7): Vier Bereiche (Übersicht mit Eingangswegen, Standardwerte, IP-Listen, Zugänge), Eingangsweg als Unterseite. SvelteKit mit shadcn-svelte, vom Dienst ausgeliefert. Jede Funktion genau einmal in der PWA und genau ein MCP-Werkzeug; Zugänge nur in der PWA (Frage 4). Vier Ja/Nein-Fragen in `docs/admin-pwa/concept.pdf`.
+Grund: Abschnitt 15 verlangt das Review der Oberfläche vor dem Bau; der Schalter „Aktiv“ und die Liste der Eingangswege stehen je nur an einer Stelle, damit nichts doppelt ist.
+
+## 2026-12-20: Verwaltungs-PWA: vier Fragen entschieden
+Entscheidung (Lino, Review 00091AE7, 20.12. 22:38): Passwort-Anmeldung als Schalter (Standard aus); mehrere Personen ohne Rollen; die PWA erzeugt das Secret eines Eingangswegs, zeigt es einmal an und speichert es verschlüsselt (nur der Signaturschlüssel bleibt Docker-Secret); Zugänge nur in der PWA, nicht per MCP.
+Grund: Empfehlungen aus `docs/admin-pwa/concept.pdf`, von Lino angenommen.
+
+## 2026-12-21: Statistik der PWA und Angriffs-Einblick teilen Kennungen und Texte
+Entscheidung: Gründe für Abweisungen haben im Kern eine feste Kennung und einen deutschen Text; die PWA zählt sie, der Angriffs-Einblick des Formular-Backends zeigt sie an einzelnen Anfragen. Neu ist der Zähler `solved` (Paket 6). Sperren und Einzelanfragen gibt es nur im Angriffs-Einblick, Einstellungen und Statistik nur in Torwache.
+Grund: Karte F162E562 verlangt dieselben Kennzahlen wie der Angriffs-Einblick (74ECA104) und keine doppelte Funktion.
+
+## 2026-12-22: Nachbesserung nach der Abnahme (f-b5b3f781): Zugänge, Texte, Verlauf, Lücken
+Anlass: Die Abnahme fand fünf Abweichungen vom Konzept, das Lino am 20.12. (Review 00091AE7) angenommen hat. Der Auftragstext nannte das Konzept noch offen; die erste Fassung hat es nicht gelesen. Jetzt gilt es.
+1. **Zugänge nie per MCP (Entscheidung 4 des Konzepts).** Die Werkzeuge `create_setup_link`, `list_passkeys`, `remove_passkey` sind weg. Dieselben Wege der API verlangen eine Sitzung; das Admin-Token, das auch ein Assistent halten kann, bekommt 403. Den ersten Link schreibt der Dienst beim Start ins Log (Konzept Abschnitt 4), solange niemand einen Passkey hat. Meine frühere Ableitung „jede Funktion auch per MCP“ galt nicht für Zugänge und ist falsch.
+2. **Texte je Grund** nach Konzept Abschnitt 5: „Zu schnell abgeschickt“, „Zu viele Versuche von einer Adresse“, „Schon benutzt“, „Abgelaufen“, „Ungültig: …“ (Fälschung, falsche Website, falsche Aktion, falsche Lösung), „geheimer Schlüssel“ statt Secret, kein „Token“. Ein Test verbietet Fachwörter in allen Texten. Die vier „Ungültig“-Gründe behalten je eine Kennung (genauere Zahlen); die PWA darf sie unter „Ungültig“ zusammenzählen.
+3. **Verlauf der Zugänge:** Einrichtungslink gemacht, Passkey hinzugekommen, Passkey entfernt stehen mit Zeit, Person und Weg (`api`, `log`) im selben Verlauf (Abschnitt `@access`, den keine Einbindung tragen kann), in derselben Transaktion. Sie stehen nicht im Verlauf der Einstellungen (`list_changes`), sondern unter `GET /admin/v1/access/changes` (nur Sitzung), wie im Konzept „unten auf Zugänge“. Anmeldungen und Abmeldungen stehen nicht darin: Sie ändern keinen Zugang.
+4. **Zu Entscheidung 2:** Der letzte Passkey lässt sich nicht entfernen (sonst sperrt man sich aus).
+
+## 2026-12-22: Rückweg bei verlorenem Passkey, IP-Listen und Standardwerte lesbar (Nachforderung f-b5b3f781, Runde 2)
+Entscheidung:
+1. **Rückweg:** `torwache recovery-link` (Befehl auf der Maschine des Dienstes, z. B. `docker compose exec torwache torwache recovery-link`) schreibt einen Einrichtungslink für einen weiteren Passkey, 15 Minuten, einmal. Wer ihn nutzt, richtet das neue Gerät ein und entfernt danach den verlorenen Passkey (der letzte bleibt, solange es keinen zweiten gibt). Der Befehl öffnet nur die vorhandene Datenbank (ohne sie: Fehler, nichts wird angelegt) und braucht `TORWACHE_DB_FILE` und `TORWACHE_ADMIN_ORIGIN` wie der Dienst. Token, API und MCP erreichen ihn nicht; wer ihn ausführen kann, hat die Maschine, also ohnehin die Datenbank. Im Verlauf der Zugänge steht er als `operator` über `cli`.
+2. **Link und Passkey verknüpft:** Wer den Link machte, steht beim neuen Passkey (`linked_by`: `start-up`, `operator` oder `passkey:<Name>`), auch wenn mehrere Links offen sind. Datenbank-Layout 4 (`setup_codes.made_by`; Umstieg aus 3 beim Start, Test).
+3. **Gebaut statt zurückgestellt:** `get_defaults` (`GET /admin/v1/defaults`), `get_ip_lists` (`GET /admin/v1/ip-lists`: Zustand, Alter in Stunden, Einträge je geladener Liste) und `refresh_ip_lists` (`POST /admin/v1/ip-lists/refresh`: holt jede geladene Liste sofort; der Pflege-Thread prüft jetzt jede Sekunde statt jede Minute auf den Wunsch). Die Quellen legt weiter der Betrieb fest. Ohne geladene Liste: 400 mit Grund.
+Grund: Ohne Rückweg sperrt der verlorene einzige Passkey den Besitzer aus (Abnahme N1); das Token als Rückweg gäbe einem Assistenten wieder Zugang (Entscheidung 4 des Konzepts). Der Befehl auf der Maschine ist der Weg, den nur der Betrieb hat.
+
+### Was der Verwaltungsteil noch nicht kann (bewusst zurückgestellt, nicht vergessen)
+Stand nach Runde 2. Die Punkte 1 bis 3 und 5 stehen als Frage an das Brain an der Karte F162E562.
+| Teil | Stand | Grund |
+|---|---|---|
+| Personen mit mehreren Passkeys, Einladen und Entfernen einer Person | **abweichend:** ein Passkey = ein Zugang, sein Name ist der Name der Person; „letzte Person“ ist als „letzter Passkey“ umgesetzt | Das Datenmodell der Personen (Name, Passkeys, Passwort-Schalter) gehört zum Bau der Oberfläche „Zugänge“ (Bild 12); ohne sie wäre es ungenutzt |
+| Assistenten-Schlüssel (mehrere, je Recht „Nur lesen“/„Lesen und ändern“, widerrufen) | offen; heute ein gemeinsames Admin-Token aus der Datei | Eigener Bau mit der Oberfläche „Zugänge“, hängt an Entscheidung 4 |
+| Benutzername und Passwort als zweiter Weg (Entscheidung 1) | offen | gehört zur Oberfläche „Zugänge“ und braucht eine Passwort-Hashung (Argon2), die noch niemand beauftragt hat |
+| Geheimen Schlüssel eines Eingangswegs erzeugen und einmal zeigen, erneuern (Entscheidung 3, `rotate_integration_secret`) | offen; eine neue Einbindung braucht weiter `secret_file` | Secrets müssen verschlüsselt in die Datenbank, der Schlüssel dazu bleibt Docker-Secret: eigene Entscheidung zu Schlüsselablage und Migration der Secret-Dateien, **Frage ans Brain** |
+| Gelöschte Eingangswege 13 Monate in der Übersicht („Gelöscht“, nur Statistik und Änderungen) | offen | Die Zahlen bleiben in der Datenbank, aber `statistics` kennt nur vorhandene Wege; wie die Übersicht „Gelöscht“ zeigt und wann ein Name wieder frei ist, ist eine Festlegung, **Frage ans Brain** |
+| Werkzeugnamen des Konzepts (`get_stats`, `create_integration`, `update_integration`, `delete_integration`, `update_defaults`) | abweichend: heute `get_statistics`, `set_integration` (anlegen und ändern), `remove_integration`, `set_defaults`; `get_defaults` gibt es jetzt | Umbenennen und Aufteilen bricht bestehende Aufrufer; **Frage ans Brain**, welche Namen gelten, vor dem Bau der Oberfläche |
+
 ## 2026-12-21: Betrieb über Skripte im Branch `deploy` (Karte 9B6E4235)
 Entscheidung: `setup.sh`, `update.sh`, `backup.sh`, `restore.sh`, `healthcheck.sh` nach dem Muster newsletter-rs, ein Satz für Compose und Swarm, POSIX-sh ohne weitere Werkzeuge. `.env` hält Betriebsart und das festgehaltene Image (Digest oder Tag, nie `latest`); Sicherung heißt: Dienst kurz anhalten, Volume samt Schlüsseln packen. `update.sh` holt nur `deploy` mit Tiefe 1, hält bei Konflikten und eigenen Commits vor jeder Änderung an und verkleinert den Git-Ordner nur ohne Eigenes.
 Grund: Ein Weg je Vorgang statt Handbefehle in der Anleitung; ein Rückweg braucht ein Image, das sich nicht unter dem Namen ändert.

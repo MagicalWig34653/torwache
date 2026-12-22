@@ -2,6 +2,7 @@
 
 #![allow(dead_code)] // every test file uses only a part
 
+pub mod authenticator;
 pub mod dns;
 pub mod program;
 
@@ -158,4 +159,12 @@ pub fn token(s: &Service, now: u64) -> String {
         now + 2000,
     )
     .unwrap()
+}
+
+/// Who changes settings in tests that call the operations directly.
+pub fn tester() -> service::db::Author {
+    service::db::Author {
+        actor: "test".into(),
+        via: "api",
+    }
 }

@@ -165,6 +165,11 @@ pub fn keep_fresh(service: Arc<Service>, sources: Vec<Source>) {
             })
             .collect();
         loop {
+            if service.take_refresh_request() {
+                for (_, next) in &mut due {
+                    *next = 0;
+                }
+            }
             for (source, next) in &mut due {
                 if now_ms() < *next {
                     continue;
@@ -187,7 +192,8 @@ pub fn keep_fresh(service: Arc<Service>, sources: Vec<Source>) {
                 };
                 *next = now_ms() + wait;
             }
-            thread::sleep(Duration::from_secs(60));
+            // short, so that "update now" is heard within a second
+            thread::sleep(Duration::from_secs(1));
         }
     });
 }
