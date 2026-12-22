@@ -380,3 +380,8 @@ Abnahme (`bot_classes.rs`, lokal): 200 Anmeldungen von 200 Tor-Adressen kommen a
 Entscheidung: Das Widget meldet `automation` auch, wenn `navigator.userAgent` `HeadlessChrome` enthält. Keine weiteren Browsermerkmale.
 Grund: Ein Startparameter versteckt `navigator.webdriver`, der Name bleibt. Das ist Selbstauskunft per User-Agent (KONZEPT Abschnitt 4, „später, falls gebraucht“), kein Fingerabdruck und kein brüchiges Headless-Merkmal; kein Browser für Menschen nennt sich so, also kein Fehlalarm.
 Grenze: Wer den User-Agent ändert, mit sichtbarem Fenster fährt oder ein eigenes Programm schreibt, bleibt unerkannt; serverseitig ist das nicht prüfbar. Darum nur ein Hinweis, Standard `count`.
+
+## 2026-12-22: Klartext zum falschen Wert ganz deutsch (Karte 2484F177)
+
+Entscheidung: `problem` baut den deutschen Text aus der gespeicherten Zeile (`is_host_name`, `is_sitekey`, dieselben Prüfungen wie beim Speichern) statt die englische Prüfmeldung einzusetzen, und nennt die Einbindung im Text und im Weg zum Beheben. Zustand und Prüfung bleiben unverändert; API-Fehler und Log bleiben englisch.
+Grund: Beim Durchlauf für die Abnahme stand im deutschen Hinweis ein englischer Satz, dazu „Die Standardwerte enthält“ und `<Name>` als Platzhalter.

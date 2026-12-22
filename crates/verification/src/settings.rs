@@ -412,7 +412,7 @@ pub fn is_host_name(host: &str) -> bool {
 }
 
 /// A sitekey is public (it stands in the HTML of the form): letters, digits, `_` and `-`.
-fn is_sitekey(sitekey: &str) -> bool {
+pub fn is_sitekey(sitekey: &str) -> bool {
     sitekey
         .bytes()
         .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
