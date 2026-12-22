@@ -42,6 +42,12 @@
       rejected: load.data!.stats.integrations[w.name]?.rejected ?? 0,
     }));
   });
+  const surging = $derived(
+    (load.data?.ways ?? []).flatMap((w) => {
+      const surge = load.data!.stats.integrations[w.name]?.surge;
+      return surge ? [{ name: w.name as string, title: w.title as string, challenges: surge.challenges as number, usual: surge.usual as number }] : [];
+    }),
+  );
   const reasons = $derived(
     load.data
       ? Object.entries<any>(load.data.stats.names)
@@ -118,6 +124,14 @@
     <a href="/ip-lists" use:link class="ml-1 font-semibold underline">Zu den IP-Listen</a>
   </p>
 {/if}
+
+{#each surging as s (s.name)}
+  <p class="mb-4 rounded-lg border border-border bg-warning-bg p-3 text-warning">
+    <strong>Ungewöhnlich viel Verkehr bei „{s.title}“: {number(s.challenges)} Aufgaben in einer Stunde, sonst höchstens {number(s.usual)}.</strong>
+    Es wird niemand deshalb abgewiesen.
+    <a href="/integrations/{s.name}" use:link class="ml-1 font-semibold underline">Zum Eingangsweg</a>
+  </p>
+{/each}
 
 {#if !load.data}
   {#if !load.error}<Skeleton />{/if}

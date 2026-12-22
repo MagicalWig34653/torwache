@@ -188,6 +188,18 @@ test("sign in, create a way in with a preview, keep its key, see the numbers, ch
   // tries 20 to 71 of this address, the slowed ones included
   await expect(page.getByTestId("raised")).toHaveText("52");
 
+  // a surge needs days of history, so the answer of the real service gets one added
+  await page.route("**/admin/v1/stats?**", async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    json.integrations.kontaktformular.surge = { time: Date.now(), challenges: 1840, usual: 120 };
+    await route.fulfill({ response, json });
+  });
+  await page.reload();
+  await expect(page.getByText("Ungewöhnlich viel Verkehr bei „Kontaktformular“: 1.840 Aufgaben in einer Stunde, sonst höchstens 120.")).toBeVisible();
+  await shot(page, "08b-surge");
+  await page.unroute("**/admin/v1/stats?**");
+
   // delete: the numbers stay, marked
   await page.getByRole("link", { name: "Kontaktformular" }).click();
   await page.getByRole("button", { name: "Löschen …" }).click();
