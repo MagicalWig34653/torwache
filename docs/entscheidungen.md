@@ -324,9 +324,13 @@ Grund: Kunden sollen Torwache unter eigener Adresse nutzen; TLS bleibt beim Reve
 
 Nachtrag nach Abnahme f-c5bd31bb: Der Servername aus `TORWACHE_PUBLIC_HOST` wird immer bedient; die Antwort beim Eintragen trägt `notice` (ab der ersten Eingabe nur noch aktive Domains). Eine Prüfung, die den DNS-Server nicht erreicht (`Report::inconclusive`), schaltet eine aktive Domain nicht ab und merkt sich nur den Hinweis. NXDOMAIN mit CNAME in der Antwort behält die Kette (Meldung „Kette endet bei …“). Die drei Variablen stehen in `deploy/stack.yml` und werden von `update.sh` aus einem laufenden Container übernommen; leere Werte sind „nicht gesetzt“.
 
+## 2026-12-22: „Was ist neu“ kommt aus `CHANGELOG.md` im Image
+Entscheidung: `CHANGELOG.md` (deutsch, für Betreiber) liegt im Image; `update.sh` zeigt vor der Rückfrage die Zeilen, die das laufende Image nicht kennt.
+Grund: Wie bei der Vorlage newsletter-rs gehört die Liste zum Image, nicht zu den Betriebsdateien, die schon weiter sein können.
+
 ## 2026-12-22: Die Rate bremst, sie sperrt nicht (Karte 10111EFA)
 Entscheidung: Über die Rate wird keine Aufgabe mehr abgelehnt. Ab `raise_at` (40) 2 Bit mehr, ab `slow_at` (128) 4 Bit mehr, etwa die 16-fache Arbeit;
-zusammen mit weichen Signalen höchstens 6 Bit. `reject_at` heißt jetzt `slow_at` (gespeicherte Werte zieht die Datenbank Layout 5 um), Zähler `rate_slowed`
+zusammen mit weichen Signalen höchstens 6 Bit. `reject_at` heißt jetzt `slow_at` (gespeicherte Werte werden beim Öffnen der Datenbank umbenannt, ohne neuen `user_version`; eine ältere Version startet nur dann nicht mehr, wenn die Schwelle selbst gesetzt war), Zähler `rate_slowed`
 statt `rate_limited`, die Antwort 429 entfällt. Löst die Ausnahme „Rate je IP“ aus KONZEPT.md Abschnitt 14 Nr. 5 und das 429 aus „Rate in festen Fenstern“ (15.12.) ab;
 Fenster, IPv6 je /64 und die Absendergrenze bleiben.
 Grund: Menschen und Massenversender teilen sich Adressen; Fehlalarm-Budget null. Mehr als 4 Bit würde auf schwachen Handys an die 60 Sekunden

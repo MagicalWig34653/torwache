@@ -252,17 +252,16 @@ fn a_database_of_layout_3_learns_who_made_a_setup_link() {
 }
 
 #[test]
-fn a_database_of_layout_4_keeps_the_rate_threshold_under_its_new_name() {
+fn a_stored_rate_threshold_is_kept_under_its_new_name() {
     let e = Env::new(CONFIG);
     drop(open(&e, 10, T));
     {
-        // what version 4 looked like: the threshold was called `reject_at`
+        // written by an earlier program: the threshold was called `reject_at`
         let old = rusqlite::Connection::open(e.path("torwache.db")).unwrap();
         old.execute_batch(
             "INSERT INTO sections VALUES
                  ('shop', '{\"rate\": {\"raise_at\": 5, \"reject_at\": 9}}');
-             INSERT INTO sections VALUES ('blog', '{\"hosts\": [\"blog.example.org\"]}');
-             PRAGMA user_version = 4;",
+             INSERT INTO sections VALUES ('blog', '{\"hosts\": [\"blog.example.org\"]}');",
         )
         .unwrap();
     }

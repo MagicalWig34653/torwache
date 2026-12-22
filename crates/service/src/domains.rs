@@ -116,7 +116,13 @@ fn split(
 }
 
 /// The addresses of this server: the configured ones and those of its host name.
-fn expected(resolver: &dyn Resolver, target: &Target) -> (Vec<Ipv4Addr>, Vec<Ipv6Addr>) {
+///
+/// The last element is why the server's own host name could not be looked up, if that failed.
+fn expected(
+    resolver: &dyn Resolver,
+    target: &Target,
+) -> (Vec<Ipv4Addr>, Vec<Ipv6Addr>, Option<DnsError>) {
+    let mut host_error = None;
     let (mut v4, mut v6) = (BTreeSet::new(), BTreeSet::new());
     for ip in &target.ips {
         match ip.to_canonical() {
@@ -126,21 +132,51 @@ fn expected(resolver: &dyn Resolver, target: &Target) -> (Vec<Ipv4Addr>, Vec<Ipv
     }
     if let Some(host) = &target.host {
         for kind in [RecordKind::A, RecordKind::Aaaa] {
-            if let Ok(records) = resolver.lookup(host, kind) {
-                let (_, a, aaaa) = split(&records);
-                v4.extend(a);
-                v6.extend(aaaa);
+            match resolver.lookup(host, kind) {
+                Ok(records) => {
+                    let (_, a, aaaa) = split(&records);
+                    v4.extend(a);
+                    v6.extend(aaaa);
+                }
+                // an unreachable name server is the more useful reason
+                Err(e) if host_error.is_none() || matches!(e, DnsError::Failed(_)) => {
+                    host_error = Some(e);
+                }
+                Err(_) => {}
             }
         }
     }
-    (v4.into_iter().collect(), v6.into_iter().collect())
+    (
+        v4.into_iter().collect(),
+        v6.into_iter().collect(),
+        host_error,
+    )
 }
 
 /// Follows the DNS of `domain` and compares it with this server. Nothing else is looked at.
 pub fn check(resolver: &dyn Resolver, domain: &str, target: &Target) -> Report {
     let mut report = Report::default();
-    let (want4, want6) = expected(resolver, target);
+    let (want4, want6, host_error) = expected(resolver, target);
     if want4.is_empty() && want6.is_empty() {
+        if let (Some(host), Some(error)) = (target.host(), host_error) {
+            // the settings are there; the DNS could not tell where the server is
+            match error {
+                DnsError::Failed(why) => {
+                    report.inconclusive = true;
+                    report.problems.push(format!(
+                        "Die Prüfung ließ sich nicht abschließen: Der DNS-Server ist nicht \
+                         erreichbar ({why}), die Adresse des Servers {host} ließ sich nicht \
+                         nachschlagen. Das liegt nicht an deinen Einträgen. Prüfe später noch einmal."
+                    ));
+                }
+                DnsError::NoSuchDomain => report.problems.push(format!(
+                    "Der Servername {host} hat selbst keinen DNS-Eintrag, darum ist nicht bekannt, \
+                     worauf die Domain zeigen soll. Der Betreiber des Servers legt für {host} einen \
+                     A- und AAAA-Eintrag an oder stellt TORWACHE_PUBLIC_IPS ein."
+                )),
+            }
+            return report;
+        }
         report.problems.push(
             "Dieser Server kennt seine öffentliche Adresse nicht. Der Betreiber des Servers muss \
              TORWACHE_PUBLIC_IPS oder TORWACHE_PUBLIC_HOST einstellen, vorher lässt sich keine \
@@ -341,9 +377,10 @@ impl Service {
             .map(|h| format!(" und unter {h}"))
             .unwrap_or_default();
         format!(
-            "Sobald eine Domain eingetragen ist, antwortet dieser Server im Browser nur noch unter \
-             aktiven Domains{own}. Trage bisherige Adressen, unter denen Formulare das Widget \
-             laden, ebenfalls ein und prüfe sie, bevor du die neue Domain einträgst."
+            "Ab der ersten eingetragenen Domain antwortet dieser Server im Browser nur noch unter \
+             aktiven Domains{own}. Lädt ein Formular das Widget unter einer anderen Adresse, \
+             funktioniert es erst wieder, wenn du diese Adresse ebenfalls einträgst und prüfst. \
+             Entfernst du alle Domains, gilt wieder alles wie vorher."
         )
     }
 
