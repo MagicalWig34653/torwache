@@ -100,7 +100,7 @@ damit sich ein Assistent weder selbst noch anderen Zugang gibt):
 | `DELETE /admin/v1/passkeys/{id}` | Passkey entfernen, seine Sitzungen enden mit; der letzte bleibt |
 | `GET /admin/v1/access/changes` | Verlauf der Zugänge: wer einen Link machte, wer Zugang bekam oder verlor (`limit`) |
 
-`PATCH` nimmt nur die zu ändernden Felder (JSON Merge Patch): `hosts`, `secret_file`, `sitekey`, `active`, `min_age`,
+`PATCH` nimmt nur die zu ändernden Felder (JSON Merge Patch): `hosts`, `secret_file`, `sitekey`, `active`, `done_message`, `min_age`,
 `pow`, `rate`, `automation`, `ip_lists`, `exempt_ips`, wie in der Beispieldatei. `null` nimmt einen Wert zurück, dann
 gilt wieder der geerbte. `?dry_run=true` zeigt das Ergebnis, ohne zu speichern; jeder andere Parameter und jeder Parameter bei `DELETE` ergibt 400 und ändert nichts. Ist etwas falsch, ändert sich nichts und
 `error` nennt den Grund. Eine neue Einbindung braucht `hosts` und `secret_file`; `hosts` sind nur Namen wie `www.example.org` (ohne `https://`, Port, Pfad und Platzhalter, Großbuchstaben werden klein gelesen), ein `sitekey` hat nur Buchstaben, Ziffern, `_` und `-`; sonst lehnt der Dienst mit 400 ab und speichert nichts (ein früher gespeicherter falscher Wert verhindert den Start nicht, er steht als `warning:` im Log, bis er geändert ist); ohne `sitekey` bekommt sie einen aus ihrem Namen (`sk_<name>_<8 Zeichen>`); die Vorschau zeigt schon denselben.
@@ -189,7 +189,15 @@ Für einen neuen Einbau dieses Element ins Formular setzen und die Funktionen de
 ### Statuszeile anpassen
 
 Mit `data-status` am Widget oder `status` bei `turnstile.render` wählen Sie die Anzeige je Formular.
-Die Option im JavaScript hat Vorrang. Bei einer erfolgreichen Prüfung unter einer Sekunde bleibt die Zeile wie bisher leer.
+Die Option im JavaScript hat Vorrang.
+
+**Für alle Formulare abschalten:** `done_message = "off"` in `[defaults]` oder je Einbindung (`"on"` ist Standard),
+im laufenden Dienst mit `PATCH /admin/v1/defaults` oder `…/integrations/{name}` und `{"done_message": "off"}`
+(MCP `set_defaults`, `set_integration`). Dann wirkt `hide-complete` auf allen Seiten, ohne den eingebauten Code zu
+ändern; schon offene Seiten folgen mit ihrer nächsten Prüfung. Eine Angabe am Formular (`data-status`, `status`)
+hat weiter Vorrang. Fehler und die Bitte, noch einmal abzusenden, bleiben sichtbar.
+
+Bei einer erfolgreichen Prüfung unter einer Sekunde bleibt die Zeile wie bisher leer.
 
 | Wert | Während der Prüfung | Nach Abschluss |
 | --- | --- | --- |

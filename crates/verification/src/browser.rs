@@ -37,7 +37,7 @@ struct SolveBody {
 }
 
 impl Guard {
-    /// `POST …/v1/challenge`: `{sitekey, action, automation?}` → `{challenge, bits, min_age_ms}`.
+    /// `POST …/v1/challenge`: `{sitekey, action, automation?}` → `{challenge, bits, min_age_ms, done_message?}`.
     pub fn browser_challenge(
         &self,
         body: &[u8],
@@ -54,12 +54,18 @@ impl Guard {
             automation: b.automation,
         };
         match self.challenge(&request, origin, ip, now_ms) {
-            Ok(i) => BrowserAnswer {
-                status: 200,
-                body:
-                    json!({ "challenge": i.challenge, "bits": i.bits, "min_age_ms": i.min_age_ms })
-                        .to_string(),
-            },
+            Ok(i) => {
+                let mut body =
+                    json!({ "challenge": i.challenge, "bits": i.bits, "min_age_ms": i.min_age_ms });
+                // only said when off: otherwise the answer stays as it always was
+                if !i.done_message {
+                    body["done_message"] = false.into();
+                }
+                BrowserAnswer {
+                    status: 200,
+                    body: body.to_string(),
+                }
+            }
             Err(Rejection::UnknownSitekey) => reason(400, "bad_sitekey"),
             Err(Rejection::BadOrigin) => reason(403, "bad_origin"),
             Err(Rejection::BadRequest) => reason(400, "bad_request"),

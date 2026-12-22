@@ -559,3 +559,21 @@ test("status transitions preserve the page's inline formatting", async ({page}) 
   expect(await line.evaluate(el => el.style.width)).toBe("80%");
   await expect(line).toHaveCSS("color", "rgb(128, 0, 128)");
 });
+
+test("the settings hide the done message; an attribute on the form wins", async ({ page }) => {
+  await host.close();
+  host = await fixture("quiet");
+  const line = page.locator(".torwache-status");
+  const hidden = () => line.evaluate(e => e.style.width === "1px" && e.style.position === "absolute");
+  const solved = async () => {
+    await expect(page.locator(field)).toHaveValue(/./);
+    await expect(line).toHaveText(done);
+  };
+  await page.goto(host.url);
+  await solved();
+  expect(await hidden()).toBe(true);
+  await page.goto(host.url + "/explicit");
+  await page.evaluate(() => turnstile.render(".cf-turnstile", {sitekey: "sk_contact_0001", action: "contact", status: "visible"}));
+  await solved();
+  expect(await hidden()).toBe(false);
+});
