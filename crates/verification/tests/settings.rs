@@ -34,7 +34,7 @@ fn without_a_setting_the_built_in_values_apply() {
     assert_eq!(x.rate_on, setting(true, B));
     assert_eq!(x.window_s, setting(300, B));
     assert_eq!(x.raise_at, setting(40, B));
-    assert_eq!(x.reject_at, setting(128, B));
+    assert_eq!(x.slow_at, setting(128, B));
     for signal in [x.automation, x.tor, x.spamhaus_drop, x.datacenter] {
         assert_eq!(signal.mode, setting(Mode::Count, B));
         assert_eq!(signal.extra_bits, setting(2, B));
@@ -56,7 +56,7 @@ fn the_example_inherits_and_overrides_per_field() {
     let partner = one(EXAMPLE, "partner");
     assert_eq!(partner.tor.mode, setting(Mode::Off, Own));
     assert_eq!(partner.raise_at, setting(120, Own));
-    assert_eq!(partner.reject_at, setting(400, Own));
+    assert_eq!(partner.slow_at, setting(400, Own));
     assert_eq!(partner.window_s, setting(300, Defaults));
     assert_eq!(partner.rate_on, setting(true, Defaults));
     let net = Network {
@@ -136,7 +136,7 @@ fn values_outside_the_range_fail() {
         ("pow = { bits = 23 }", "pow.bits"),
         ("rate = { window_s = 3601 }", "rate.window_s"),
         ("rate = { raise_at = 0 }", "rate.raise_at"),
-        ("rate = { raise_at = 129 }", "rate.reject_at"),
+        ("rate = { raise_at = 129 }", "rate.slow_at"),
         ("automation = { extra_bits = 7 }", "automation.extra_bits"),
         (
             "ip_lists = { tor = { extra_bits = 0 } }",

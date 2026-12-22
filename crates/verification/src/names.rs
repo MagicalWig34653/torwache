@@ -74,14 +74,14 @@ pub const NAMES: &[Name] = &[
         "Ungültig: von einer nicht eingetragenen Website",
     ),
     name(
-        "rate_limited",
-        Rejected,
-        "Zu viele Versuche von einer Adresse",
-    ),
-    name(
         "rate_raised",
         Signal,
         "Aufgabe erschwert wegen vieler Anfragen",
+    ),
+    name(
+        "rate_slowed",
+        Signal,
+        "Aufgabe stark erschwert wegen sehr vieler Anfragen",
     ),
     name("automation_hit", Signal, "Automatisierter Browser erkannt"),
     name(

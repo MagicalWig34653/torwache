@@ -327,3 +327,18 @@ Nachtrag nach Abnahme f-c5bd31bb: Der Servername aus `TORWACHE_PUBLIC_HOST` wird
 ## 2026-12-22: „Was ist neu“ kommt aus `CHANGELOG.md` im Image
 Entscheidung: `CHANGELOG.md` (deutsch, für Betreiber) liegt im Image; `update.sh` zeigt vor der Rückfrage die Zeilen, die das laufende Image nicht kennt.
 Grund: Wie bei der Vorlage newsletter-rs gehört die Liste zum Image, nicht zu den Betriebsdateien, die schon weiter sein können.
+
+## 2026-12-22: Die Rate bremst, sie sperrt nicht (Karte 10111EFA)
+Entscheidung: Über die Rate wird keine Aufgabe mehr abgelehnt. Ab `raise_at` (40) 2 Bit mehr, ab `slow_at` (128) 4 Bit mehr, etwa die 16-fache Arbeit;
+zusammen mit weichen Signalen höchstens 6 Bit. `reject_at` heißt jetzt `slow_at` (gespeicherte Werte werden beim Öffnen der Datenbank umbenannt, ohne neuen `user_version`; eine ältere Version startet nur dann nicht mehr, wenn die Schwelle selbst gesetzt war), Zähler `rate_slowed`
+statt `rate_limited`, die Antwort 429 entfällt. Löst die Ausnahme „Rate je IP“ aus KONZEPT.md Abschnitt 14 Nr. 5 und das 429 aus „Rate in festen Fenstern“ (15.12.) ab;
+Fenster, IPv6 je /64 und die Absendergrenze bleiben.
+Grund: Menschen und Massenversender teilen sich Adressen; Fehlalarm-Budget null. Mehr als 4 Bit würde auf schwachen Handys an die 60 Sekunden
+eines Versuchs im Widget heranreichen.
+Folge: Es gibt keine feste Obergrenze je Adresse mehr (vorher 127 Anmeldungen je 5 Minuten). Ein Versender mit viel Rechenleistung zahlt je Anmeldung
+die 16-fache Arbeit, wird aber nicht gestoppt.
+
+Abnahmekriterien (Karte 10111EFA), gemessen nur lokal im Mischverkehr-Test (`bot_classes.rs`, `false_positive.rs`):
+1. Ein Besucher am Anschluss eines Massenversenders bekommt immer eine Aufgabe und wird angenommen: 0 von 10 abgewiesen, auch nach 2000 Anfragen derselben Adresse, mit Standardwerten und jeder Beispieldatei.
+2. Der Massenversender wird gebremst: ab der 128. Aufgabe je 5 Minuten 4 Bit mehr (16-fache Arbeit); 200 Anmeldungen kosten ihn mindestens das Sechsfache von 200 Besuchern an eigenen Anschlüssen.
+3. Die Aufgabe bleibt lösbar: höchstens 6 Bit über der Grundschwierigkeit.
