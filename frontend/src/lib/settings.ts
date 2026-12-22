@@ -100,6 +100,15 @@ export const checks: Check[] = [
   signal('tor', 'Tor-Netz', (v) => v.ip_lists.tor, (p) => ({ ip_lists: { tor: p } })),
   signal('spamhaus_drop', 'Spamhaus-Sperrliste', (v) => v.ip_lists.spamhaus_drop, (p) => ({ ip_lists: { spamhaus_drop: p } })),
   signal('datacenter', 'Rechenzentren', (v) => v.ip_lists.datacenter, (p) => ({ ip_lists: { datacenter: p } })),
+  {
+    key: 'done_message',
+    label: 'Hinweis nach der Prüfung',
+    help: () => '„Sicherheitsprüfung abgeschlossen“ im Formular; bei „Aus“ nicht mehr sichtbar.',
+    reset: { done_message: null },
+    settled: (v) => [v.done_message],
+    current: (v) => v.done_message.value,
+    options: () => ['on', 'off'].map((id) => ({ id, label: words[id], patch: { done_message: id } })),
+  },
 ];
 
 export const listNames: Record<string, string> = {

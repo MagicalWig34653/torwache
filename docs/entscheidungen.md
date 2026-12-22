@@ -412,3 +412,8 @@ Verlauf vor dem Zeitraum). `surge` trägt dazu `hours` (1 oder 24); das Log meld
 keine Einstellung, keine IP-Adressen.
 Grund: Wer unter 100 je Stunde blieb, war unsichtbar, auch mit rund 2.400 am Tag auf einem Formular mit 20. Das ist aus den
 vorhandenen Stundenzahlen erkennbar. Die 300 halten Schwankungen kleiner Formulare (20 auf 200) heraus.
+
+## 2026-12-22: „Hinweis nach der Prüfung“ als Zeile der Einstellungen in der Verwaltungsseite (Karte A104FE9D)
+Entscheidung: Ein/Aus als weitere Zeile der vorhandenen Einstellungen (Standardwerte und je Eingangsweg), mit „Zurücksetzen“
+wie dort üblich; dieselben Worte wie im Verlauf. Löst den Satz „Eine Verwaltungsseite bekommt …“ aus 4E74AE45 ab.
+Grund: Lino will den Hinweis in den Torwache-Einstellungen abschalten können; keine neue Seite, kein zweiter Weg.

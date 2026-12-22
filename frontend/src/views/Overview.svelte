@@ -50,7 +50,7 @@
   const surging = $derived(
     (load.data?.ways ?? []).flatMap((w) => {
       const surge = load.data!.stats.integrations[w.name]?.surge;
-      return surge ? [{ name: w.name as string, title: w.title as string, challenges: surge.challenges as number, usual: surge.usual as number }] : [];
+      return surge ? [{ name: w.name as string, title: w.title as string, challenges: surge.challenges as number, usual: surge.usual as number, hours: surge.hours as number }] : [];
     }),
   );
   const reasons = $derived(
@@ -135,7 +135,7 @@
 
 {#each surging as s (s.name)}
   <p class="mb-4 rounded-lg border border-border bg-warning-bg p-3 text-warning">
-    <strong>Ungewöhnlich viel Verkehr bei „{s.title}“: {number(s.challenges)} Aufgaben in einer Stunde, sonst höchstens {number(s.usual)}.</strong>
+    <strong>Ungewöhnlich viel Verkehr bei „{s.title}“: {number(s.challenges)} Aufgaben in {s.hours === 1 ? `einer Stunde, sonst höchstens ${number(s.usual)}` : `${s.hours} Stunden, sonst etwa ${number(s.usual)} am Tag`}.</strong>
     Es wird niemand deshalb abgewiesen.
     <a href="/integrations/{s.name}" use:link class="ml-1 font-semibold underline">Zum Eingangsweg</a>
   </p>
