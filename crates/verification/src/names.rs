@@ -96,6 +96,11 @@ pub const NAMES: &[Name] = &[
     ),
     name("tor_raised", Signal, "Aufgabe erschwert (Tor-Netz)"),
     name(
+        "tor_slowed",
+        Signal,
+        "Aufgabe stark erschwert: sehr viele Anfragen aus dem Tor-Netz",
+    ),
+    name(
         "tor_solve_hit",
         Signal,
         "Lösung von einer Adresse aus dem Tor-Netz",
@@ -111,6 +116,11 @@ pub const NAMES: &[Name] = &[
         "Aufgabe erschwert (Spamhaus-DROP-Liste)",
     ),
     name(
+        "spamhaus_drop_slowed",
+        Signal,
+        "Aufgabe stark erschwert: sehr viele Anfragen von der Spamhaus-DROP-Liste",
+    ),
+    name(
         "spamhaus_drop_solve_hit",
         Signal,
         "Lösung von einer Adresse der Spamhaus-DROP-Liste",
@@ -124,6 +134,11 @@ pub const NAMES: &[Name] = &[
         "datacenter_raised",
         Signal,
         "Aufgabe erschwert (Rechenzentrum)",
+    ),
+    name(
+        "datacenter_slowed",
+        Signal,
+        "Aufgabe stark erschwert: sehr viele Anfragen aus Rechenzentren",
     ),
     name(
         "datacenter_solve_hit",

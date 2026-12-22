@@ -197,6 +197,34 @@ fn rate_and_ip_lists_live_in_the_core() {
     assert_eq!(from("198.51.100.1").unwrap().bits, 14, "rate slows");
 }
 
+/// A sender that spreads over many listed addresses stays below the rate per address. In
+/// `raise` mode the list as a whole has a threshold, from which its addresses cost more.
+#[test]
+fn a_flood_from_many_listed_addresses_costs_more_and_is_never_refused() {
+    let store = HostStore::default();
+    let guard = guard_with(&store);
+    let list: String = (0..300)
+        .map(|i| format!("5.0.{}.{}\n", i / 200, i % 200))
+        .collect();
+    guard.update_list(IpList::Tor, &[list], T).unwrap();
+    let bits = |from: &str, now: u64| {
+        let origin = Some("https://www.example.org");
+        let issued = guard.challenge(&request("sk_signup"), origin, ip(from), now);
+        issued.unwrap().bits
+    };
+    // `slow_at` is 3: each address is new, only the list adds up
+    assert_eq!(bits("5.0.0.1", T), 12);
+    assert_eq!(bits("5.0.0.2", T), 12);
+    assert_eq!(bits("5.0.0.3", T), 14, "third challenge from the list");
+    assert_eq!(bits("5.0.0.4", T), 14);
+    // an unlisted visitor pays nothing for it
+    assert_eq!(bits("198.51.100.1", T), 10);
+    // a new window starts from zero
+    assert_eq!(bits("5.0.0.5", T + 300_000), 12);
+    guard.flush().unwrap();
+    assert_eq!(store.sum("signup", "tor_slowed"), 2);
+}
+
 #[test]
 fn a_switched_off_integration_never_rejects_a_visitor() {
     let store = HostStore::default();
