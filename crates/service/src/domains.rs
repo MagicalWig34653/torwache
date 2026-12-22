@@ -317,6 +317,15 @@ pub fn check(resolver: &dyn Resolver, domain: &str, target: &Target) -> Report {
             first6.as_deref().unwrap_or_default()
         ));
     }
+    // A CNAME to the server's own name is right by itself: what that name answers is this server,
+    // also if it answers differently each time it is asked (round robin, a changing address).
+    if target
+        .host()
+        .is_some_and(|host| report.cname_chain.iter().skip(1).any(|name| name == host))
+    {
+        report.problems.clear();
+        report.notes.clear();
+    }
     if let (true, Some(why), Some(host)) = (report.problems.is_empty(), undecided, target.host()) {
         report.inconclusive = true;
         report.problems.push(format!(
