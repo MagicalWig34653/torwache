@@ -346,7 +346,7 @@ fn assert_about_the_cname(report: &service::domains::Report, advice: &str) {
     assert!(said.contains("shop.example.net"), "{said}");
     assert!(said.contains(advice), "{said}");
     for impossible in [
-        "-Eintrag",
+        "-Eintrag (IPv",
         "Ändere ihn",
         "entferne ihn",
         "lege stattdessen einen CNAME",
@@ -378,13 +378,13 @@ fn a_cname_to_another_server_is_named_in_every_setting() {
     let report = check(&wrong(), DOMAIN, &Target::new(None, both));
     assert_about_the_cname(
         &report,
-        "Entferne den CNAME und lege stattdessen A auf 203.0.113.10 und AAAA auf 2001:db8::10 an.",
+        "Entferne den CNAME und lege stattdessen einen A-Eintrag auf 203.0.113.10 und einen AAAA-Eintrag auf 2001:db8::10 an.",
     );
 
     let report = check(&wrong(), DOMAIN, &Target::new(None, ips(&["203.0.113.10"])));
     assert_about_the_cname(
         &report,
-        "Entferne den CNAME und lege stattdessen A auf 203.0.113.10 an.",
+        "Entferne den CNAME und lege stattdessen einen A-Eintrag auf 203.0.113.10 an.",
     );
 }
 
