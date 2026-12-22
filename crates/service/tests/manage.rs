@@ -762,3 +762,14 @@ fn switching_off_the_done_message_reaches_the_widget_at_once() {
     assert_eq!(*shown, json!({"value": "on", "from": "integration"}), "{a}");
     assert_eq!(task(&p).get("done_message"), None);
 }
+
+#[test]
+fn the_documented_embed_code_leaves_the_done_message_to_the_setting() {
+    // what a form says wins over the setting: a fixed "visible" would make `done_message` useless
+    let readme = include_str!("../../../README.md");
+    let blocks: Vec<&str> = readme.split("```").skip(1).step_by(2).collect();
+    assert!(blocks.iter().any(|b| b.contains("cf-turnstile")));
+    for block in blocks {
+        assert!(!block.contains(r#"data-status="visible""#), "{block}");
+    }
+}
