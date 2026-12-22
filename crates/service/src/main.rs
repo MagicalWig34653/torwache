@@ -18,12 +18,15 @@ use tokio::sync::watch;
 use verification::settings::{IpList, Network};
 
 const HELP: &str = "\
-torwache    start the service
+torwache                 start the service
+torwache recovery-link   print a setup link for one more passkey (the way back when the only
+                         one is lost); run it on the machine of the service, with the same
+                         environment (TORWACHE_DB_FILE, TORWACHE_ADMIN_ORIGIN)
 
 Integrations and statistics are managed over the API and MCP on the management address, see
 README.md. SIGTERM stops the service.
 Environment: TORWACHE_ADDRESS, TORWACHE_ADMIN_ADDRESS, TORWACHE_ADMIN_TOKEN_FILE,
-TORWACHE_CONFIG (taken over once into a new database), TORWACHE_DB_FILE, TORWACHE_KEY_FILE,
+TORWACHE_ADMIN_ORIGIN, TORWACHE_CONFIG (taken over once into a new database), TORWACHE_DB_FILE, TORWACHE_KEY_FILE,
 TORWACHE_PROXIES, TORWACHE_LIST_DIR, TORWACHE_LIST_TOR, TORWACHE_LIST_SPAMHAUS_DROP,
 TORWACHE_LIST_DATACENTER, TORWACHE_PUBLIC_HOST, TORWACHE_PUBLIC_IPS, TORWACHE_DNS_SERVER";
 
@@ -75,10 +78,11 @@ fn domain_check() -> Result<Option<(UdpResolver, Target)>, String> {
 }
 
 fn main() -> ExitCode {
-    let result = if std::env::args().len() > 1 {
-        Err(HELP.into())
-    } else {
-        start()
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let result = match args.as_slice() {
+        [] => start(),
+        [command] if command == "recovery-link" => recovery_link(),
+        _ => Err(HELP.into()),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -87,6 +91,20 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn recovery_link() -> Result<(), String> {
+    let db = env_or("TORWACHE_DB_FILE", "/var/lib/torwache/torwache.db");
+    let link = service::auth::recovery_link(
+        std::path::Path::new(&db),
+        env_or("TORWACHE_ADMIN_ORIGIN", "").trim(),
+        now_ms(),
+    )?;
+    println!("{link}");
+    eprintln!(
+        "Valid for 15 minutes, works once. Open it, set up the new passkey, then remove the lost one."
+    );
+    Ok(())
 }
 
 fn warn(service: &Service) {
@@ -130,12 +148,26 @@ async fn start() -> Result<(), String> {
     let token = admin::read_token(&token_file)?;
     let sources = list_sources()?;
     let loaded: Vec<IpList> = sources.iter().map(|s| s.list).collect();
-    let service = Service::start(paths, &loaded, now_ms())?;
-    let service = Arc::new(match domain_check()? {
-        Some((resolver, target)) => service.with_dns(Box::new(resolver), target),
-        None => service,
-    });
+    let mut service = Service::start(paths, &loaded, now_ms())?;
+    match env_or("TORWACHE_ADMIN_ORIGIN", "").trim() {
+        "" => {}
+        origin => service = service.with_admin_origin(origin)?,
+    }
+    if let Some((resolver, target)) = domain_check()? {
+        service = service.with_dns(Box::new(resolver), target);
+    }
+    let service = Arc::new(service);
     warn(&service);
+    if let Some(link) = service
+        .first_setup_link(now_ms())
+        .map_err(|f| f.message().to_string())?
+    {
+        // the operator's first way in; the people it sets up make the next links themselves
+        eprintln!(
+            "Nobody can sign in yet. First setup link (valid for 15 minutes, works once): {}",
+            link["url"].as_str().unwrap_or_default()
+        );
+    }
 
     let listen_for = |kind| signal(kind).map_err(|e| format!("signal: {e}"));
     let mut term = listen_for(SignalKind::terminate())?;

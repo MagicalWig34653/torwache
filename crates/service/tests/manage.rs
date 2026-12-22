@@ -196,43 +196,6 @@ fn an_operator_manages_integrations_and_statistics_and_both_survive_a_restart() 
     assert_eq!(a.status, 404, "{}", a.text);
 }
 
-/// One MCP message as an agent sends it.
-fn mcp(p: &Program, message: Value) -> Reply {
-    let bearer = format!("Bearer {ADMIN_TOKEN}");
-    send(
-        p.management.unwrap(),
-        "POST",
-        "/mcp",
-        &[
-            ("Authorization", &bearer),
-            ("Accept", "application/json, text/event-stream"),
-        ],
-        &message.to_string(),
-    )
-}
-
-/// The result of a tool call: its data, or the error text.
-fn call(p: &Program, tool: &str, arguments: Value) -> Result<Value, String> {
-    let a = mcp(
-        p,
-        json!({"jsonrpc": "2.0", "id": 7, "method": "tools/call",
-               "params": {"name": tool, "arguments": arguments}}),
-    );
-    assert_eq!(a.status, 200, "{}", a.text);
-    let answer = a.json();
-    assert_eq!(answer["id"], 7);
-    let result = &answer["result"];
-    let text = result["content"][0]["text"].as_str().unwrap().to_string();
-    if result["isError"] == true {
-        return Err(text);
-    }
-    assert_eq!(
-        serde_json::from_str::<Value>(&text).unwrap(),
-        result["structuredContent"]
-    );
-    Ok(result["structuredContent"].clone())
-}
-
 #[test]
 fn an_agent_does_the_same_over_mcp() {
     let e = env();
@@ -274,7 +237,11 @@ fn an_agent_does_the_same_over_mcp() {
             "check_domain",
             "remove_domain",
             "get_embed_code",
-            "get_statistics"
+            "get_statistics",
+            "get_defaults",
+            "get_ip_lists",
+            "refresh_ip_lists",
+            "list_changes"
         ]
     );
     for tool in tools {
@@ -618,4 +585,156 @@ fn a_misspelt_preview_or_any_parameter_on_delete_is_refused_and_changes_nothing(
     );
     assert_eq!(a.status, 400, "{}", a.text);
     assert_eq!(p.admin("GET", path, Value::Null).json(), before);
+}
+
+#[test]
+fn every_change_is_kept_with_who_when_and_what() {
+    let e = env();
+    let p = Program::start(&e, "");
+    let changes = |p: &Program, query: &str| {
+        let a = p.admin("GET", &format!("/admin/v1/changes{query}"), Value::Null);
+        assert_eq!(a.status, 200, "{}", a.text);
+        a.json()["changes"].as_array().unwrap().clone()
+    };
+
+    // the file taken over at the first start is the first entry per section
+    let first = changes(&p, "");
+    assert_eq!(first.len(), 3, "{first:?}");
+    assert!(first.iter().all(|c| c["actor"] == "import"), "{first:?}");
+    assert!(first.iter().all(|c| c["action"] == "create"), "{first:?}");
+    assert!(first.iter().any(|c| c["integration"].is_null()));
+
+    // a preview leaves nothing behind
+    p.admin(
+        "PATCH",
+        "/admin/v1/integrations/shop?dry_run=true",
+        shop(&e),
+    );
+    assert_eq!(changes(&p, "").len(), 3);
+
+    p.admin("PATCH", "/admin/v1/integrations/shop", shop(&e));
+    let a = p.admin(
+        "PATCH",
+        "/admin/v1/integrations/contact",
+        json!({"rate": {"reject_at": 50}}),
+    );
+    assert_eq!(a.status, 200, "{}", a.text);
+    // a rejected change leaves nothing behind either
+    p.admin(
+        "PATCH",
+        "/admin/v1/integrations/contact",
+        json!({"pow": {"bits": 99}}),
+    );
+    call(
+        &p,
+        "set_integration",
+        json!({"name": "contact", "settings": {"rate": {"reject_at": null}}}),
+    )
+    .unwrap();
+    p.admin("PATCH", "/admin/v1/defaults", json!({"pow": {"bits": 11}}));
+    p.admin("DELETE", "/admin/v1/integrations/shop", Value::Null);
+
+    let all = changes(&p, "");
+    let story: Vec<(String, String, String)> = all
+        .iter()
+        .take(5)
+        .map(|c| {
+            let integration = c["integration"].as_str().unwrap_or("-");
+            let text = |key: &str| c[key].as_str().unwrap().to_string();
+            (text("action"), integration.into(), text("via"))
+        })
+        .collect();
+    let line = |a: &str, i: &str, v: &str| (a.to_string(), i.to_string(), v.to_string());
+    assert_eq!(
+        story,
+        [
+            line("remove", "shop", "api"),
+            line("change", "-", "api"),
+            line("change", "contact", "mcp"),
+            line("change", "contact", "api"),
+            line("create", "shop", "api"),
+        ]
+    );
+    assert!(all[..5].iter().all(|c| c["actor"] == "admin token"));
+    // newest first, with ids that only grow and a time in milliseconds
+    let ids: Vec<u64> = all.iter().map(|c| c["id"].as_u64().unwrap()).collect();
+    assert!(ids.windows(2).all(|w| w[0] > w[1]), "{ids:?}");
+    assert!(all[0]["time"].as_u64().unwrap() > 1_700_000_000_000);
+
+    // what changed, field by field; `null` is "inherited"
+    assert_eq!(
+        all[3]["fields"],
+        json!([{"path": "rate.reject_at", "from": null, "to": 50}])
+    );
+    assert_eq!(
+        all[2]["fields"],
+        json!([{"path": "rate.reject_at", "from": 50, "to": null}])
+    );
+    assert_eq!(
+        all[1]["fields"],
+        json!([{"path": "pow.bits", "from": 10, "to": 11}])
+    );
+    // a removal keeps what was there, for whoever has to put it back
+    assert!(
+        all[0]["fields"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|f| f["path"] == "hosts" && f["to"].is_null())
+    );
+
+    // by integration and by number
+    let only = changes(&p, "?integration=contact");
+    assert_eq!(only.len(), 3, "import and two changes");
+    assert_eq!(changes(&p, "?limit=2").len(), 2);
+    let a = p.admin("GET", "/admin/v1/changes?limit=0", Value::Null);
+    assert_eq!(a.status, 400, "{}", a.text);
+    let a = p.admin("GET", "/admin/v1/changes?integration=nosuch", Value::Null);
+    assert_eq!(a.json()["changes"], json!([]));
+
+    // an agent reads the same list
+    let by_agent = call(&p, "list_changes", json!({"integration": "contact"})).unwrap();
+    assert_eq!(by_agent["changes"], json!(only));
+    assert!(call(&p, "list_changes", json!({"limit": 0})).is_err());
+
+    // no secret and no address ever lands in it
+    let text = json!(all).to_string();
+    assert!(!text.contains(SECRET_SHOP) && !text.contains(SECRET_CONTACT));
+    assert!(!text.contains("127.0.0.1"));
+
+    // it is in the database, so it survives a restart
+    p.stop();
+    let p = Program::start(&e, "");
+    assert_eq!(changes(&p, ""), all);
+}
+
+#[test]
+fn the_defaults_can_be_read_by_api_and_mcp_and_say_whom_they_concern() {
+    let e = env();
+    let p = Program::start(&e, "");
+    let a = p.admin("GET", "/admin/v1/defaults", Value::Null);
+    assert_eq!(a.status, 200, "{}", a.text);
+    let read = a.json();
+    assert_eq!(read["defaults"]["pow"]["bits"], 10, "{read}");
+    // every integration with the value that applies to it and where it comes from
+    let names: Vec<&str> = read["integrations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["name"].as_str().unwrap())
+        .collect();
+    assert!(
+        names.contains(&"contact") && names.contains(&"partner"),
+        "{read}"
+    );
+    assert_eq!(call(&p, "get_defaults", json!({})).unwrap(), read);
+
+    // reading changes nothing
+    assert_eq!(
+        p.admin("GET", "/admin/v1/changes", Value::Null).json()["changes"]
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
 }

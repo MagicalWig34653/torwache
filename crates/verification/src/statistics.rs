@@ -77,6 +77,8 @@ pub struct Statistics {
     pub to: u64,
     pub resolution: Resolution,
     pub integrations: BTreeMap<String, IntegrationStatistics>,
+    /// The text of every name that appears below, so that a screen shows no codes.
+    pub names: BTreeMap<&'static str, &'static crate::Name>,
 }
 
 #[derive(Debug, Default, Serialize)]

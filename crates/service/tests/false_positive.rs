@@ -85,7 +85,8 @@ fn visitors_behind_one_ip(place: &str, toml: &str, restarts: bool) {
             }
             if number % 13 == 3 {
                 // a change that changes nothing: settings and secrets are read again
-                s.set_defaults(&serde_json::json!({}), false).unwrap();
+                s.set_defaults(&serde_json::json!({}), false, &tester())
+                    .unwrap();
             }
             // up to 299 s after issuing
             let submit = now + 5000 + 1000 + (visitor * 15_700) % 298_001;

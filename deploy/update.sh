@@ -93,7 +93,11 @@ main() {
             say "Image und Betriebsdateien sind schon aktiv: nichts zu tun."
             return 0
         fi
-        step "Update: $(short_image "$CURRENT") -> $(short_image "$TARGET")"
+        if [ "$TARGET" = "$CURRENT" ]; then
+            step "Gleiches Image, Dienst mit den aktuellen Betriebsdateien und Werten neu anwenden"
+        else
+            step "Update: $(short_image "$CURRENT") -> $(short_image "$TARGET")"
+        fi
     fi
     if [ "$DRY" = 1 ]; then would "sichern und den Dienst mit $TARGET starten"; return 0; fi
     confirm "Ausführen (kurz nicht erreichbar)?"
