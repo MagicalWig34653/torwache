@@ -149,7 +149,7 @@ Für einen neuen Einbau dieses Element ins Formular setzen und die Funktionen de
 
 ```html
 <div class="cf-turnstile" data-sitekey="sk_contact_0001" data-action="contact"
-     data-status="visible" data-callback="ready" data-expired-callback="expired"></div>
+     data-callback="ready" data-expired-callback="expired"></div>
 <script src="https://guard.example.org/turnstile/v0/api.js" async defer></script>
 ```
 
@@ -191,15 +191,21 @@ Die Option im JavaScript hat Vorrang.
 
 **Für alle Formulare abschalten:** `done_message = "off"` in `[defaults]` oder je Einbindung (`"on"` ist Standard),
 im laufenden Dienst mit `PATCH /admin/v1/defaults` oder `…/integrations/{name}` und `{"done_message": "off"}`
-(MCP `set_defaults`, `set_integration`). Dann wirkt `hide-complete` auf allen Seiten, ohne den eingebauten Code zu
-ändern; schon offene Seiten folgen mit ihrer nächsten Prüfung. Eine Angabe am Formular (`data-status`, `status`)
-hat weiter Vorrang. Fehler und die Bitte, noch einmal abzusenden, bleiben sichtbar.
+(MCP `set_defaults`, `set_integration`). Dann wirkt `hide-complete` auf allen Seiten, deren Formular selbst nichts
+angibt, ohne den eingebauten Code zu ändern; schon offene Seiten folgen mit ihrer nächsten Prüfung. Fehler und die
+Bitte, noch einmal abzusenden, bleiben sichtbar.
+
+**Die Zeile bleibt trotz `"off"` stehen?** Eine Angabe am Formular (`data-status`, `status`) hat Vorrang. Der frühere
+Einbau-Code dieser Anleitung enthielt `data-status="visible"`: Dieses Attribut auf Ihren Seiten entfernen.
+
+Vor einem Rückweg auf ein älteres Image den Wert mit `{"done_message": null}` zurücknehmen (bei Vorgaben und jeder
+Einbindung, die ihn setzt), sonst startet das ältere Image nicht.
 
 Bei einer erfolgreichen Prüfung unter einer Sekunde bleibt die Zeile wie bisher leer.
 
 | Wert | Während der Prüfung | Nach Abschluss |
 | --- | --- | --- |
-| `visible` (Standard, auch bei unbekanntem Wert) | sichtbar | sichtbar |
+| `visible` (ohne Angabe bei `done_message = "on"`; auch bei unbekanntem Wert) | sichtbar | sichtbar |
 | `hide-complete` | sichtbar | nur für Screenreader |
 | `screen-reader` | nur für Screenreader | nur für Screenreader |
 
