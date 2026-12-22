@@ -44,7 +44,11 @@ fn visitor_next_to_a_bulk_sender(place: &str, toml: &str) {
         let c = challenge(T + 3000)
             .unwrap_or_else(|e| panic!("{place}: visitor next to the bulk sender rejected: {e:?}"));
         // hard enough to brake, small enough for a phone within the widget's attempt
-        assert!(c.bits <= i.pow_bits.value + 6, "{place}: {} bits", c.bits);
+        assert!(
+            c.bits <= (i.pow_bits.value + 6).min(22),
+            "{place}: {} bits",
+            c.bits
+        );
         let token = s
             .solve(
                 &c.challenge,

@@ -22,7 +22,7 @@ async function signup(browser, session, host, profile, name) {
     const {bits, min_age_ms} = await (await challenge).json();
     // The disguised browser hides the automation signal and keeps the base difficulty.
     expect(await page.evaluate(() => navigator.webdriver)).toBe(name !== "stealth");
-    expect(bits).toBe(profile === "standard" ? 16 : name === "stealth" ? 17 : 19);
+    expect(bits).toBe(profile === "strict" && name !== "stealth" ? 20 : 18);
     expect(min_age_ms).toBe(1500);
     const email = page.getByLabel("Ihre E-Mail-Adresse");
     if (name !== "browser") await email.pressSequentially("alex@example.org", {delay:85});

@@ -20,6 +20,9 @@ const RATE_EXTRA_BITS: u8 = 2;
 const RATE_SLOW_EXTRA_BITS: u8 = 4;
 /// All surcharges together.
 const MAX_EXTRA_BITS: u8 = 6;
+/// No surcharge makes a challenge harder than this: more would let slow devices run into the
+/// widget's time limit of one attempt.
+const MAX_RAISED_BITS: u8 = 22;
 /// A shorter secret of an operator's server is refused.
 pub const SECRET_MIN: usize = 16;
 const ACTION_MAX: usize = 64;
@@ -354,7 +357,9 @@ impl Guard {
                 extra += RATE_EXTRA_BITS;
             }
         }
-        extra.min(MAX_EXTRA_BITS)
+        extra
+            .min(MAX_EXTRA_BITS)
+            .min(MAX_RAISED_BITS.saturating_sub(i.pow_bits.value))
     }
 
     pub fn challenge(

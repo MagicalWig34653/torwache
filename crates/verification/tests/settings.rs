@@ -30,7 +30,7 @@ fn without_a_setting_the_built_in_values_apply() {
     assert_eq!(x.secret_file.as_deref(), Some("/run/secrets/x".as_ref()));
     assert_eq!(x.min_age_on, setting(true, B));
     assert_eq!(x.min_age_ms, setting(1500, B));
-    assert_eq!(x.pow_bits, setting(16, B));
+    assert_eq!(x.pow_bits, setting(18, B));
     assert_eq!(x.rate_on, setting(true, B));
     assert_eq!(x.window_s, setting(300, B));
     assert_eq!(x.raise_at, setting(40, B));

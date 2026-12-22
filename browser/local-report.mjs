@@ -29,7 +29,7 @@ const reasonLabels = {
   bad_secret: "falsche Website",
 };
 
-const baseBits = {standard:16, strict:17};
+const baseBits = {standard:18, strict:18};
 const number = (value, digits = 0) =>
   value.toLocaleString("de-DE", {minimumFractionDigits:digits, maximumFractionDigits:digits, useGrouping:"always"});
 
@@ -79,7 +79,7 @@ function rows(standard, strict, labels, cell) {
 }
 
 const table = (id, title, body) => `<table id="${id}" aria-label="${title} nach Profil">
-<thead><tr><th scope="col">${title}</th><th scope="col">Standard · 16 Bit</th><th scope="col">Strenger · ab 17 Bit</th></tr></thead>
+<thead><tr><th scope="col">${title}</th><th scope="col">Standard · 18 Bit</th><th scope="col">Strenger · ab 18 Bit, mit Zuschlägen</th></tr></thead>
 <tbody>${body}</tbody></table>`;
 
 // The single decisions of the service stay in samples.json; the bot classes show their outcome.

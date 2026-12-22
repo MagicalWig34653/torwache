@@ -342,3 +342,22 @@ Abnahmekriterien (Karte 10111EFA), gemessen nur lokal im Mischverkehr-Test (`bot
 1. Ein Besucher am Anschluss eines Massenversenders bekommt immer eine Aufgabe und wird angenommen: 0 von 10 abgewiesen, auch nach 2000 Anfragen derselben Adresse, mit Standardwerten und jeder Beispieldatei.
 2. Der Massenversender wird gebremst: ab der 128. Aufgabe je 5 Minuten 4 Bit mehr (16-fache Arbeit); 200 Anmeldungen kosten ihn mindestens das Sechsfache von 200 Besuchern an eigenen Anschlüssen.
 3. Die Aufgabe bleibt lösbar: höchstens 6 Bit über der Grundschwierigkeit.
+
+## 2026-12-22: Vierfache Rechenarbeit, schnellerer Löser im Widget (Karte 4B399C1C)
+Entscheidung: Die eingebaute Schwierigkeit ist 18 statt 16 Bit (auch in der Beispieldatei). Das Widget rechnet SHA-256 jetzt selbst im Worker (eigener
+Code, Zwischenstand vor der Nonce einmal) statt mit einem Web-Crypto-Aufruf je Versuch; ist das Skript langsamer (kein JIT), nimmt es weiter Web Crypto.
+Kein Zuschlag führt über 22 Bit; `rate` behält bei 18 Bit Grundwert die vollen +4. Protokoll und Testvektoren bleiben gleich. Gespeicherte Werte in
+bestehenden Datenbanken werden nicht umgeschrieben.
+Grund: Ein eigenes Programm rechnet immer nativ. Den Abstand zum Browser verkleinern kostet nur den Angreifer: mit dem Löser aus der Bot-Messung
+(400 Aufgaben je Stufe, Loopback-Rechner M4 Pro) im Mittel 17,2 ms bei 16 Bit und 66,7 ms bei 18 Bit (Median 11,6 und 44,9).
+Verworfen: Bindung an die Besucheradresse (Mobilfunk wechselt sie, das träfe Menschen und kostet den Angreifer nichts), kürzere Gültigkeit oder
+längeres Mindestalter (verteuern das Rechnen nicht), WebAssembly (strenge CSP verbietet es), 19 Bit (Rate hätte unter 22 Bit nur noch +3,
+ohne JIT achtfache Wartezeit).
+
+Fehlalarm-Budget, gemessen mit `browser/solver.spec.mjs` (gleiche Nonce, 1,2 Mio. Versuche, alter Weg gegen Widget): Chromium 8,7-mal,
+Firefox 13,8-mal, WebKit 3,9- bis 4,4-mal so schnell. Vier wäre Gleichstand bei 18 gegen 16 Bit, also wartet niemand mit JIT länger als vorher.
+Die volle Browser-Suite lehnt keinen Besucher ab.
+Bekannter Preis: Ohne JIT (Sperrmodus) rechnet das Widget wie bisher, also viermal so lange (Chromium ohne JIT auf M4 Pro etwa 0,5 s im Mittel,
+auf vierfach langsamerem Gerät geschätzt 2 s); hinter einem Massenversender (22 Bit) kann dort ein Versuch die 60 Sekunden überschreiten.
+Nicht gemessen: echte schwache Handys (die CPU-Drosselung von Chromium erfasst Worker nicht).
+Folge: Wer eine Grundschwierigkeit über 18 Bit einstellt, bekommt entsprechend kleinere Zuschläge.

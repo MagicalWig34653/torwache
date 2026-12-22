@@ -30,17 +30,107 @@
   };
 
   // A blob lets a script from another origin start a worker without a second asset.
+  // The worker gets this function as text, so everything it needs lives inside it.
   function workerMain() {
-    self.onmessage = async ({ data: { challenge, bits } }) => {
-      const encoder = new TextEncoder();
-      const digest = n => crypto.subtle.digest("SHA-256", encoder.encode(challenge + ":" + n));
-      try {
-        // Batch calls across the Web Crypto boundary. At most 22 + 6 bits are required.
-        for (let n = 0; ; n += 64) {
-          const hashes = await Promise.all(Array.from({ length: 64 }, (_, i) => digest(n + i)));
-          const i = hashes.findIndex(hash => Math.clz32(new DataView(hash).getUint32(0)) >= bits);
-          if (i !== -1) return self.postMessage(n + i);
+    const K = new Int32Array([
+      0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+      0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+      0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+      0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+      0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+      0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+      0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+      0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+    ]);
+    const W = new Int32Array(64);
+
+    // SHA-256 compression of the 64 bytes at `offset` into `state` (FIPS 180-4).
+    function compress(state, view, offset) {
+      for (let i = 0; i < 16; i++) W[i] = view.getInt32(offset + i * 4);
+      for (let i = 16; i < 64; i++) {
+        const x = W[i - 15], y = W[i - 2];
+        W[i] = W[i - 16] + W[i - 7] +
+          ((x >>> 7 | x << 25) ^ (x >>> 18 | x << 14) ^ (x >>> 3)) +
+          ((y >>> 17 | y << 15) ^ (y >>> 19 | y << 13) ^ (y >>> 10));
+      }
+      let a = state[0], b = state[1], c = state[2], d = state[3];
+      let e = state[4], f = state[5], g = state[6], h = state[7];
+      for (let i = 0; i < 64; i++) {
+        const t1 = (h + ((e >>> 6 | e << 26) ^ (e >>> 11 | e << 21) ^ (e >>> 25 | e << 7)) +
+          ((e & f) ^ (~e & g)) + K[i] + W[i]) | 0;
+        const t2 = (((a >>> 2 | a << 30) ^ (a >>> 13 | a << 19) ^ (a >>> 22 | a << 10)) +
+          ((a & b) ^ (a & c) ^ (b & c))) | 0;
+        h = g; g = f; f = e; e = (d + t1) | 0;
+        d = c; c = b; b = a; a = (t1 + t2) | 0;
+      }
+      state[0] += a; state[1] += b; state[2] += c; state[3] += d;
+      state[4] += e; state[5] += f; state[6] += g; state[7] += h;
+    }
+
+    // Search in script: the full blocks before the nonce are hashed once.
+    function scriptSearch(prefix, bits) {
+      const head = new TextEncoder().encode(prefix);
+      const whole = head.length & ~63;
+      const rest = head.length - whole;
+      const start = new Int32Array([
+        0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+      ]);
+      const headView = new DataView(head.buffer);
+      for (let offset = 0; offset < whole; offset += 64) compress(start, headView, offset);
+      const tail = new Uint8Array(128);
+      tail.set(head.subarray(whole));
+      const view = new DataView(tail.buffer);
+      const state = new Int32Array(8);
+      return (from, to) => {
+        for (let n = from; n < to; n++) {
+          const digits = String(n);
+          let length = rest;
+          for (let i = 0; i < digits.length; i++) tail[length++] = digits.charCodeAt(i);
+          const end = length + 9 > 64 ? 128 : 64;
+          tail.fill(0, length, end);
+          tail[length] = 0x80;
+          view.setUint32(end - 4, (whole + length) * 8);
+          state.set(start);
+          compress(state, view, 0);
+          if (end === 128) compress(state, view, 64);
+          if (Math.clz32(state[0]) >= bits) return n;
         }
+        return -1;
+      };
+    }
+
+    async function webCryptoSearch(prefix, bits, from, to) {
+      const encoder = new TextEncoder();
+      // Batch calls across the Web Crypto boundary.
+      for (let n = from; n < to; n += 64) {
+        const hashes = await Promise.all(Array.from({ length: 64 }, (_, i) =>
+          crypto.subtle.digest("SHA-256", encoder.encode(prefix + (n + i)))));
+        const i = hashes.findIndex(hash => Math.clz32(new DataView(hash).getUint32(0)) >= bits);
+        if (i !== -1) return n + i;
+      }
+      return -1;
+    }
+
+    // Script is many times faster than one Web Crypto call per nonce, but not without a JIT
+    // (lockdown modes). Those switch WebAssembly off too, or show it in a short race.
+    async function search(prefix, bits) {
+      const script = scriptSearch(prefix, bits);
+      if (typeof WebAssembly === "object") {
+        let started = performance.now();
+        let found = script(0, 4096);
+        const scriptTime = (performance.now() - started) / 4096;
+        if (found !== -1) return found;
+        started = performance.now();
+        // 64 bits never match: this only measures.
+        await webCryptoSearch(prefix, 64, 0, 256);
+        if (scriptTime <= (performance.now() - started) / 256) return script(4096, Infinity);
+      }
+      return webCryptoSearch(prefix, bits, 0, Infinity);
+    }
+
+    self.onmessage = async ({ data: { challenge, bits } }) => {
+      try {
+        self.postMessage(await search(challenge + ":", bits));
       } catch {
         self.postMessage(null);
       }

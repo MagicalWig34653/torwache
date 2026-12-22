@@ -497,7 +497,7 @@ fn resolve(
             defaults.min_age.seconds.map(ms),
             own.min_age.seconds.map(ms),
         ),
-        pow_bits: pick(16, defaults.pow.bits, own.pow.bits),
+        pow_bits: pick(18, defaults.pow.bits, own.pow.bits),
         rate_on: on(pick(OnOff::On, defaults.rate.mode, own.rate.mode)),
         window_s: pick(300, defaults.rate.window_s, own.rate.window_s),
         raise_at: pick(40, defaults.rate.raise_at, own.rate.raise_at),
