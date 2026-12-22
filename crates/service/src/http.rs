@@ -93,15 +93,39 @@ pub fn api(service: Arc<Service>, proxies: Vec<Network>) -> Router {
         .route("/v1/challenge", post(challenge).options(preflight))
         .route("/v1/solve", post(solve).options(preflight))
         .route_layer(from_fn_with_state(state.clone(), cors));
+    // what a visitor's browser asks for is served only under an entered, active domain; the
+    // calls of the operator's server and the health check do not depend on the host name
+    let visitors = Router::new()
+        .route("/turnstile/v0/api.js", get(widget))
+        .merge(browser)
+        .route_layer(from_fn_with_state(state.clone(), only_domains));
     Router::new()
         .route("/v1/verify", post(verify))
-        .route("/turnstile/v0/api.js", get(widget))
         .route("/turnstile/v0/siteverify", post(siteverify))
         .route("/healthz", get(healthz))
-        .merge(browser)
+        .merge(visitors)
         .layer(DefaultBodyLimit::max(MAX_REQUEST))
         .layer(map_response(no_store))
         .with_state(state)
+}
+
+/// `421`: this server does not answer for the host name the browser asked for.
+async fn only_domains(
+    State(app): State<AppState>,
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Response {
+    let host = request
+        .headers()
+        .get(header::HOST)
+        .and_then(|h| h.to_str().ok())
+        .map(str::to_string)
+        .or_else(|| request.uri().authority().map(|a| a.to_string()))
+        .unwrap_or_default();
+    if app.service.serves_host(&host) {
+        return next.run(request).await;
+    }
+    reason(StatusCode::MISDIRECTED_REQUEST, "unknown_domain")
 }
 
 /// Nothing is cached unless a route says so (only the widget script does).
@@ -376,7 +400,60 @@ async fn siteverify(State(app): State<AppState>, request: HttpRequest) -> Respon
 
 #[cfg(test)]
 mod tests {
-    use super::proxy_warning;
+    use axum::http::{HeaderMap, HeaderValue};
+    use verification::settings::Network;
+
+    use super::{proxy_warning, visitor};
+
+    fn nets(texts: &[&str]) -> Vec<Network> {
+        texts.iter().map(|t| Network::parse(t).unwrap()).collect()
+    }
+
+    fn forwarded(value: &str) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        headers.insert("x-forwarded-for", HeaderValue::from_str(value).unwrap());
+        headers
+    }
+
+    #[test]
+    fn the_visitor_address_is_found_behind_a_proxy_also_for_ipv6() {
+        let ip = |text: &str| text.parse::<std::net::IpAddr>().unwrap();
+        // IPv6 visitor, proxy reached over IPv4 (the usual case with Docker)
+        let seen = visitor(
+            &nets(&["172.18.0.0/16"]),
+            ip("172.18.0.5"),
+            &forwarded("2001:db8:aa::5"),
+        );
+        assert_eq!(seen, ip("2001:db8:aa::5"));
+        // proxy and visitor both IPv6, the proxy's own network written as IPv6
+        let seen = visitor(
+            &nets(&["fd00::/8"]),
+            ip("fd00::5"),
+            &forwarded("2001:db8:aa::5"),
+        );
+        assert_eq!(seen, ip("2001:db8:aa::5"));
+        // a dual-stack socket shows an IPv4 proxy as an IPv4-mapped address
+        let seen = visitor(
+            &nets(&["172.18.0.0/16"]),
+            ip("::ffff:172.18.0.5"),
+            &forwarded("2001:db8:aa::5"),
+        );
+        assert_eq!(seen, ip("2001:db8:aa::5"));
+        // chain: a visitor-written entry on the left is not trusted, only the one the proxy added
+        let seen = visitor(
+            &nets(&["172.18.0.0/16"]),
+            ip("172.18.0.5"),
+            &forwarded("2001:db8:ff::1, 2001:db8:aa::5"),
+        );
+        assert_eq!(seen, ip("2001:db8:aa::5"));
+        // an IPv6 peer that is not listed cannot name anyone else
+        let seen = visitor(
+            &nets(&["172.18.0.0/16"]),
+            ip("2001:db8:bb::9"),
+            &forwarded("2001:db8:aa::5"),
+        );
+        assert_eq!(seen, ip("2001:db8:bb::9"));
+    }
 
     #[test]
     fn the_warning_names_only_local_addresses() {

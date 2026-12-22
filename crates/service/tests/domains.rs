@@ -1,0 +1,323 @@
+//! External domains with the real program: an operator enters a domain, is told which DNS records
+//! are needed, starts the check and sees in plain words whether it is active. The name server is
+//! a simulated one on loopback.
+
+mod common;
+
+use common::dns::FakeDns;
+use common::program::*;
+use common::*;
+use serde_json::{Value, json};
+
+const DOMAIN: &str = "check.kunde.example";
+const HOST: &str = "torwache.example.org";
+const V4: &str = "203.0.113.10";
+const V6: &str = "2001:db8::10";
+
+fn env_of(dns: &FakeDns) -> Vec<(&'static str, String)> {
+    vec![
+        ("TORWACHE_DNS_SERVER", dns.address.to_string()),
+        ("TORWACHE_PUBLIC_HOST", HOST.into()),
+        ("TORWACHE_PUBLIC_IPS", format!("{V4},{V6}")),
+    ]
+}
+
+fn start(e: &Env, dns: &FakeDns) -> Program {
+    let env = env_of(dns);
+    let borrowed: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    Program::start_with(e, "", &borrowed)
+}
+
+fn via(p: &Program, host: &str, path: &str) -> Reply {
+    send(p.api, "GET", path, &[("Host", host)], "")
+}
+
+fn mcp(p: &Program, tool: &str, arguments: Value) -> Result<Value, String> {
+    let bearer = format!("Bearer {ADMIN_TOKEN}");
+    let message = json!({"jsonrpc": "2.0", "id": 7, "method": "tools/call",
+                         "params": {"name": tool, "arguments": arguments}});
+    let a = send(
+        p.management.unwrap(),
+        "POST",
+        "/mcp",
+        &[("Authorization", &bearer), ("Accept", "application/json")],
+        &message.to_string(),
+    );
+    assert_eq!(a.status, 200, "{}", a.text);
+    let result = a.json()["result"].clone();
+    let text = result["content"][0]["text"].as_str().unwrap().to_string();
+    if result["isError"] == true {
+        return Err(text);
+    }
+    Ok(result["structuredContent"].clone())
+}
+
+#[test]
+fn an_operator_enters_a_domain_checks_the_dns_and_only_then_it_is_served() {
+    let dns = FakeDns::start();
+    dns.addresses(HOST, &[V4], &[V6]);
+    let e = Env::new(CONFIG);
+    let p = start(&e, &dns);
+    let path = format!("/admin/v1/domains/{DOMAIN}");
+
+    // nothing entered: the service answers under any host name, as before
+    assert_eq!(
+        via(&p, "anything.example", "/turnstile/v0/api.js").status,
+        200
+    );
+
+    // entering shows what to set up, and the domain is not active yet
+    let a = p.admin("PUT", &path, Value::Null);
+    assert_eq!(a.status, 200, "{}", a.text);
+    let domain = a.json();
+    assert_eq!(domain["name"], DOMAIN);
+    assert_eq!(domain["state"], "pending");
+    assert_eq!(domain["active"], false);
+    assert!(
+        domain["status_text"]
+            .as_str()
+            .unwrap()
+            .contains("noch nicht geprüft")
+    );
+    let records = domain["dns_records"].as_array().unwrap();
+    assert_eq!(
+        records[0],
+        json!({"type": "CNAME", "name": DOMAIN, "value": HOST})
+    );
+    assert!(records.iter().any(|r| r["type"] == "A" && r["value"] == V4));
+    assert!(
+        records
+            .iter()
+            .any(|r| r["type"] == "AAAA" && r["value"] == V6)
+    );
+
+    // a pending domain is not served, and neither is any other name: only entered ones
+    for host in [DOMAIN, "other.example"] {
+        let a = via(&p, host, "/turnstile/v0/api.js");
+        assert_eq!(a.status, 421, "{host}: {}", a.text);
+    }
+    // the server's own calls and the health check do not depend on the host name
+    assert_eq!(via(&p, "torwache:8080", "/healthz").status, 200);
+
+    // the DNS does not exist yet
+    let a = p.admin("POST", &format!("{path}/check"), Value::Null);
+    assert_eq!(a.status, 200, "{}", a.text);
+    let domain = a.json();
+    assert_eq!(domain["state"], "failed");
+    assert_eq!(domain["active"], false);
+    assert!(
+        domain["status_text"]
+            .as_str()
+            .unwrap()
+            .contains("noch kein")
+    );
+
+    // a different IPv6 is named, the domain stays inactive
+    dns.addresses("edge.cdn.example", &[V4], &["2001:db8::99"]);
+    dns.cname(DOMAIN, "edge.cdn.example");
+    let a = p
+        .admin("POST", &format!("{path}/check"), Value::Null)
+        .json();
+    assert_eq!(a["state"], "failed");
+    let problems = a["problems"].as_array().unwrap();
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.as_str().unwrap().contains("2001:db8::99"))
+    );
+    assert_eq!(via(&p, DOMAIN, "/turnstile/v0/api.js").status, 421);
+
+    // fixed: a chain of two CNAMEs ends at the server
+    dns.cname("edge.cdn.example", HOST);
+    let a = p
+        .admin("POST", &format!("{path}/check"), Value::Null)
+        .json();
+    assert_eq!(a["state"], "active", "{a}");
+    assert_eq!(a["active"], true);
+    assert_eq!(a["cname_chain"], json!([DOMAIN, "edge.cdn.example", HOST]));
+    assert!(a["status_text"].as_str().unwrap().contains("Aktiv:"));
+
+    // now it is served, others still not (host names are not case sensitive, a port is ignored)
+    assert_eq!(via(&p, DOMAIN, "/turnstile/v0/api.js").status, 200);
+    assert_eq!(
+        via(&p, "Check.Kunde.Example:443", "/turnstile/v0/api.js").status,
+        200
+    );
+    assert_eq!(via(&p, "other.example", "/turnstile/v0/api.js").status, 421);
+    let a = send(
+        p.api,
+        "POST",
+        "/v1/challenge",
+        &[("Host", "other.example"), ("Origin", ORIGIN_CONTACT)],
+        &json!({"sitekey": "sk_contact_0001", "action": "contact"}).to_string(),
+    );
+    assert_eq!(a.status, 421);
+    let a = send(
+        p.api,
+        "POST",
+        "/v1/challenge",
+        &[("Host", DOMAIN), ("Origin", ORIGIN_CONTACT)],
+        &json!({"sitekey": "sk_contact_0001", "action": "contact"}).to_string(),
+    );
+    assert_eq!(a.status, 200, "{}", a.text);
+
+    // the embed code uses the chosen domain
+    let a = p.admin(
+        "GET",
+        &format!("/admin/v1/integrations/contact/embed?domain={DOMAIN}"),
+        Value::Null,
+    );
+    assert_eq!(a.status, 200, "{}", a.text);
+    let html = a.json()["html"].as_str().unwrap().to_string();
+    assert!(
+        html.contains(&format!("https://{DOMAIN}/turnstile/v0/api.js")),
+        "{html}"
+    );
+    assert!(html.contains("data-sitekey=\"sk_contact_0001\""), "{html}");
+
+    // it survives a restart, and the list shows it
+    let list = p.admin("GET", "/admin/v1/domains", Value::Null).json();
+    assert_eq!(list["domains"][0]["name"], DOMAIN);
+    assert_eq!(list["domains"][0]["state"], "active");
+    assert_eq!(list["server"]["public_host"], HOST);
+    p.stop();
+    let p = start(&e, &dns);
+    assert_eq!(via(&p, DOMAIN, "/turnstile/v0/api.js").status, 200);
+    assert_eq!(via(&p, "other.example", "/turnstile/v0/api.js").status, 421);
+
+    // removing the last domain returns to the old behaviour
+    assert_eq!(p.admin("DELETE", &path, Value::Null).status, 200);
+    assert_eq!(p.admin("GET", &path, Value::Null).status, 404);
+    assert_eq!(via(&p, "other.example", "/turnstile/v0/api.js").status, 200);
+}
+
+#[test]
+fn a_domain_that_stops_pointing_at_the_server_is_switched_off_by_the_next_check() {
+    let dns = FakeDns::start();
+    dns.addresses(HOST, &[V4], &[V6]);
+    dns.cname(DOMAIN, HOST);
+    let e = Env::new(CONFIG);
+    let p = start(&e, &dns);
+    let path = format!("/admin/v1/domains/{DOMAIN}");
+    p.admin("PUT", &path, Value::Null);
+    let a = p
+        .admin("POST", &format!("{path}/check"), Value::Null)
+        .json();
+    assert_eq!(a["state"], "active", "{a}");
+
+    dns.addresses(DOMAIN, &["198.51.100.7"], &[]);
+    let a = p
+        .admin("POST", &format!("{path}/check"), Value::Null)
+        .json();
+    assert_eq!(a["state"], "failed");
+    assert_eq!(a["active"], false);
+    assert_eq!(via(&p, DOMAIN, "/turnstile/v0/api.js").status, 421);
+}
+
+#[test]
+fn the_embed_code_needs_an_active_domain_and_a_wrong_name_is_refused() {
+    let dns = FakeDns::start();
+    let e = Env::new(CONFIG);
+    let p = start(&e, &dns);
+    for bad in [
+        "https://check.kunde.example",
+        "kunde example",
+        "check.kunde.example:8080",
+    ] {
+        let a = p.admin(
+            "PUT",
+            &format!("/admin/v1/domains/{}", bad.replace(' ', "%20")),
+            Value::Null,
+        );
+        assert!(
+            a.status == 400 || a.status == 404,
+            "{bad}: {} {}",
+            a.status,
+            a.text
+        );
+    }
+    p.admin("PUT", &format!("/admin/v1/domains/{DOMAIN}"), Value::Null);
+    let a = p.admin(
+        "GET",
+        &format!("/admin/v1/integrations/contact/embed?domain={DOMAIN}"),
+        Value::Null,
+    );
+    assert_eq!(a.status, 400);
+    assert!(
+        a.json()["error"]
+            .as_str()
+            .unwrap()
+            .contains("noch nicht aktiv"),
+        "{}",
+        a.text
+    );
+}
+
+#[test]
+fn the_same_flow_works_over_mcp() {
+    let dns = FakeDns::start();
+    dns.addresses(HOST, &[V4], &[V6]);
+    dns.addresses(DOMAIN, &[V4], &["2001:db8::99"]);
+    let e = Env::new(CONFIG);
+    let p = start(&e, &dns);
+
+    let added = mcp(&p, "add_domain", json!({"name": DOMAIN})).unwrap();
+    assert_eq!(added["state"], "pending");
+    assert!(added["dns_records"].as_array().unwrap().len() >= 3);
+
+    let failed = mcp(&p, "check_domain", json!({"name": DOMAIN})).unwrap();
+    assert_eq!(failed["state"], "failed");
+    assert!(
+        failed["status_text"]
+            .as_str()
+            .unwrap()
+            .contains("2001:db8::99")
+    );
+    let embed = mcp(
+        &p,
+        "get_embed_code",
+        json!({"integration": "contact", "domain": DOMAIN}),
+    );
+    assert!(embed.unwrap_err().contains("noch nicht aktiv"));
+
+    dns.addresses(DOMAIN, &[V4], &[V6]);
+    let ok = mcp(&p, "check_domain", json!({"name": DOMAIN})).unwrap();
+    assert_eq!(ok["state"], "active");
+    let list = mcp(&p, "list_domains", json!({})).unwrap();
+    assert_eq!(list["domains"][0]["active"], true);
+    let embed = mcp(
+        &p,
+        "get_embed_code",
+        json!({"integration": "contact", "domain": DOMAIN}),
+    )
+    .unwrap();
+    assert!(embed["html"].as_str().unwrap().contains(DOMAIN));
+    // one active domain is enough: it is taken without naming it
+    let embed = mcp(&p, "get_embed_code", json!({"integration": "contact"})).unwrap();
+    assert!(embed["html"].as_str().unwrap().contains(DOMAIN));
+
+    mcp(&p, "remove_domain", json!({"name": DOMAIN})).unwrap();
+    assert!(mcp(&p, "check_domain", json!({"name": DOMAIN})).is_err());
+}
+
+#[test]
+fn without_a_public_address_a_check_says_so_in_plain_words() {
+    let dns = FakeDns::start();
+    let e = Env::new(CONFIG);
+    let p = Program::start_with(&e, "", &[("TORWACHE_DNS_SERVER", &dns.address.to_string())]);
+    p.admin("PUT", &format!("/admin/v1/domains/{DOMAIN}"), Value::Null);
+    let a = p
+        .admin(
+            "POST",
+            &format!("/admin/v1/domains/{DOMAIN}/check"),
+            Value::Null,
+        )
+        .json();
+    assert_eq!(a["state"], "failed");
+    assert!(
+        a["status_text"]
+            .as_str()
+            .unwrap()
+            .contains("öffentliche Adresse")
+    );
+}

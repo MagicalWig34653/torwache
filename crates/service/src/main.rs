@@ -1,12 +1,14 @@
 //! `torwache` starts the service.
 
 use std::future::IntoFuture;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
+use service::dns::UdpResolver;
+use service::domains::Target;
 use service::http::{self, now_ms};
 use service::ip_lists::{self, Source};
 use service::{Paths, Service, admin, system_error};
@@ -26,7 +28,7 @@ README.md. SIGTERM stops the service.
 Environment: TORWACHE_ADDRESS, TORWACHE_ADMIN_ADDRESS, TORWACHE_ADMIN_TOKEN_FILE,
 TORWACHE_ADMIN_ORIGIN, TORWACHE_CONFIG (taken over once into a new database), TORWACHE_DB_FILE, TORWACHE_KEY_FILE,
 TORWACHE_PROXIES, TORWACHE_LIST_DIR, TORWACHE_LIST_TOR, TORWACHE_LIST_SPAMHAUS_DROP,
-TORWACHE_LIST_DATACENTER";
+TORWACHE_LIST_DATACENTER, TORWACHE_PUBLIC_HOST, TORWACHE_PUBLIC_IPS, TORWACHE_DNS_SERVER";
 
 fn env_or(name: &str, fallback: &str) -> String {
     std::env::var(name).unwrap_or_else(|_| fallback.into())
@@ -34,6 +36,45 @@ fn env_or(name: &str, fallback: &str) -> String {
 
 fn list_sources() -> Result<Vec<Source>, String> {
     ip_lists::sources(|name| std::env::var(name).ok())
+}
+
+/// The name server and the public addresses of this server for the domain check; `None` if the
+/// system has no name server.
+fn domain_check() -> Result<Option<(UdpResolver, Target)>, String> {
+    let host = env_or("TORWACHE_PUBLIC_HOST", "");
+    let host = host.trim();
+    if !host.is_empty() && !verification::settings::is_host_name(host) {
+        return Err(format!(
+            "TORWACHE_PUBLIC_HOST: \"{host}\" is not a host name (example: torwache.example.org)"
+        ));
+    }
+    let ips = env_or("TORWACHE_PUBLIC_IPS", "")
+        .split(',')
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(|p| {
+            p.parse::<IpAddr>()
+                .map_err(|_| format!("TORWACHE_PUBLIC_IPS: \"{p}\" is not an address"))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let resolver = match std::env::var("TORWACHE_DNS_SERVER") {
+        Ok(server) => UdpResolver::parse(&server)?,
+        Err(_) => match UdpResolver::from_system() {
+            Ok(resolver) => resolver,
+            Err(e) => {
+                eprintln!("warning: the domain check is off: {e}. Set TORWACHE_DNS_SERVER.");
+                return Ok(None);
+            }
+        },
+    };
+    let host = (!host.is_empty()).then(|| host.to_string());
+    if host.is_none() && ips.is_empty() {
+        eprintln!(
+            "note: TORWACHE_PUBLIC_HOST and TORWACHE_PUBLIC_IPS are not set: external domains \
+             cannot pass the check yet."
+        );
+    }
+    Ok(Some((resolver, Target::new(host, ips))))
 }
 
 fn main() -> ExitCode {
@@ -111,6 +152,9 @@ async fn start() -> Result<(), String> {
     match env_or("TORWACHE_ADMIN_ORIGIN", "").trim() {
         "" => {}
         origin => service = service.with_admin_origin(origin)?,
+    }
+    if let Some((resolver, target)) = domain_check()? {
+        service = service.with_dns(Box::new(resolver), target);
     }
     let service = Arc::new(service);
     warn(&service);

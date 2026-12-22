@@ -49,6 +49,7 @@ impl Tool {
 static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
     let name = json!({"type": "string", "description": "Name of the integration."});
     let settings = json!({"type": "object", "description": SETTINGS});
+    let domain = json!({"type": "string", "description": "Domain without https:// and port, for example check.customer.example."});
     let dry_run = json!({"type": "boolean", "description": "Only show the result, keep nothing."});
     vec![
         Tool {
@@ -97,6 +98,56 @@ static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
             run: |service, actor, given| {
                 let a: SetDefaults = arguments(given)?;
                 service.set_defaults(&a.settings, a.dry_run, &actor.author("mcp"))
+            },
+        },
+        Tool {
+            name: "list_domains",
+            description: "The entered external domains with their state in plain words and the DNS \
+                          records each one needs.",
+            properties: json!({}),
+            required: &[],
+            run: |service, _, given| {
+                let Nothing {} = arguments(given)?;
+                service.list_domains()
+            },
+        },
+        Tool {
+            name: "add_domain",
+            description: "Enters an external domain (for example check.customer.example) and \
+                          names the DNS records it needs. It is served only after check_domain \
+                          passed.",
+            properties: json!({"name": domain}),
+            required: &["name"],
+            run: |service, _, given| {
+                service.add_domain(&arguments::<Named>(given)?.name, http::now_ms())
+            },
+        },
+        Tool {
+            name: "check_domain",
+            description: "Checks the DNS of an entered domain now (CNAME chain, A, AAAA; a \
+                          different IPv6 is an error). The domain is active only if it passes.",
+            properties: json!({"name": domain}),
+            required: &["name"],
+            run: |service, _, given| {
+                service.check_domain(&arguments::<Named>(given)?.name, http::now_ms())
+            },
+        },
+        Tool {
+            name: "remove_domain",
+            description: "Removes an external domain; it is not served from then on.",
+            properties: json!({"name": domain}),
+            required: &["name"],
+            run: |service, _, given| service.remove_domain(&arguments::<Named>(given)?.name),
+        },
+        Tool {
+            name: "get_embed_code",
+            description: "The HTML for a form of an integration, with the address of an active \
+                          domain. Without domain, the only active one is taken.",
+            properties: json!({"integration": name, "domain": domain}),
+            required: &["integration"],
+            run: |service, _, given| {
+                let a: Embed = arguments(given)?;
+                service.embed_code(&a.integration, a.domain.as_deref())
             },
         },
         Tool {
@@ -172,6 +223,13 @@ struct SetIntegration {
     settings: Value,
     #[serde(default)]
     dry_run: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Embed {
+    integration: String,
+    domain: Option<String>,
 }
 
 #[derive(Deserialize)]
