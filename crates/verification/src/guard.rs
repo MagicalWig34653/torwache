@@ -41,6 +41,8 @@ pub struct Issued {
     pub challenge: String,
     pub bits: u8,
     pub min_age_ms: u64,
+    /// Whether the widget shows that the check is complete.
+    pub done_message: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -422,6 +424,7 @@ impl Guard {
             challenge: self.key.challenge(&spec, random, now_ms),
             bits: spec.bits,
             min_age_ms: spec.min_age_ms,
+            done_message: i.done_message.value,
         })
     }
 
