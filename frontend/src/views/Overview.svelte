@@ -17,7 +17,7 @@
   import Secret from '$lib/components/Secret.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
 
-  let range = $state(ranges[1]);
+  let range = $state.raw(ranges[1]);
   const load = new Load(async () => {
     const [ways, stats] = await Promise.all([api('GET', '/admin/v1/integrations'), api('GET', statsPath(range))]);
     return { ways: ways.integrations as any[], stats, range };
@@ -166,8 +166,8 @@
             {/if}
             <span class="order-3 col-span-2 text-sm break-all text-muted-foreground md:order-none md:col-span-1 md:text-base">{w.values?.hosts.value.join(', ') ?? ''}</span>
             <span class="justify-self-end md:justify-self-start"><Badge state={w.state} /></span>
-            <span class="order-4 text-sm md:order-none md:text-right md:text-base">{number(w.passed)}<span class="md:sr-only"> bestanden</span></span>
-            <span class="order-5 text-right text-sm md:order-none md:text-base">{number(w.rejected)}<span class="md:sr-only"> abgewiesen</span></span>
+            <span class="order-4 text-sm md:order-none md:text-right md:text-base">{number(w.passed)}<span class="ml-1 md:sr-only">bestanden</span></span>
+            <span class="order-5 text-right text-sm md:order-none md:text-base">{number(w.rejected)}<span class="ml-1 md:sr-only">abgewiesen</span></span>
           </li>
         {/each}
       </ul>

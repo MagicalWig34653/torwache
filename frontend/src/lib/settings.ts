@@ -131,7 +131,7 @@ const fieldNames: Record<string, string> = {
   active: 'Schutz',
   'min_age.mode': 'Mindestzeit',
   'min_age.seconds': 'Mindestzeit (Sekunden)',
-  'pow.bits': 'Rechenaufwand (Stufe)',
+  'pow.bits': 'Rechenaufwand',
   'rate.mode': 'Versuche je Adresse',
   'rate.raise_at': 'Versuche bis schwerer',
   'rate.reject_at': 'Versuche bis abgewiesen',
@@ -144,7 +144,8 @@ const fieldNames: Record<string, string> = {
 };
 const words: Record<string, string> = { on: 'Ein', off: 'Aus', count: 'Zählen', raise: 'Erschweren' };
 
-function said(value: unknown): string {
+function said(value: unknown, path = ''): string {
+  if (path === 'pow.bits' && typeof value === 'number') return effort[value]?.split(' (')[0] ?? `Stufe ${value}`;
   if (value === undefined || value === null) return 'Standardwert';
   if (Array.isArray(value)) return value.length ? value.join(', ') : 'keine';
   if (typeof value === 'number') return value.toLocaleString('de-DE');
@@ -157,7 +158,7 @@ export function sentence(change: any): string {
   if (change.action === 'remove') return 'Gelöscht';
   const parts = change.fields
     .filter((f: any) => fieldNames[f.path])
-    .map((f: any) => `${fieldNames[f.path]} von „${said(f.from)}“ auf „${said(f.to)}“`);
+    .map((f: any) => `${fieldNames[f.path]} von „${said(f.from, f.path)}“ auf „${said(f.to, f.path)}“`);
   if (parts.length) return parts.join(', ');
   return 'Geheimer Schlüssel erneuert';
 }

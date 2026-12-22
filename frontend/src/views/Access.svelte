@@ -142,7 +142,7 @@
           <li class="border-b border-border py-3 last:border-0">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="min-w-0">
-                <p class="font-semibold break-words">{person.name}{#if person.me}<span class="font-normal text-muted-foreground"> (du)</span>{/if}</p>
+                <p class="font-semibold break-words">{person.name}{#if person.me}<span class="ml-1 font-normal text-muted-foreground">(du)</span>{/if}</p>
                 <p class="text-sm text-muted-foreground">
                   {person.passkeys.length === 1 ? '1 Passkey' : `${person.passkeys.length} Passkeys`}{person.has_password ? ' und Passwort' : ''} · zuletzt {ago(lastUsed(person))}
                 </p>

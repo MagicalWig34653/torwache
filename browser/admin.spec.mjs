@@ -1,0 +1,280 @@
+// The management page in a real browser, with a virtual passkey (Chrome DevTools Protocol).
+import { test, expect } from "@playwright/test";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
+
+test.skip(({ browserName }) => browserName !== "chromium", "virtual passkeys need Chromium");
+
+async function freePort() {
+  const server = createServer().listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const { port } = server.address();
+  server.close();
+  return port;
+}
+
+async function service() {
+  const dir = mkdtempSync(join(tmpdir(), "admin-"));
+  writeFileSync(join(dir, "key"), "k".repeat(32));
+  const port = await freePort();
+  const page = `http://localhost:${port}`;
+  const child = spawn(fileURLToPath(new URL("../target/debug/torwache", import.meta.url)), [], {
+    env: {
+      TORWACHE_CONFIG: join(dir, "config"), TORWACHE_KEY_FILE: join(dir, "key"),
+      TORWACHE_DB_FILE: join(dir, "torwache.db"), TORWACHE_LIST_DIR: join(dir, "lists"),
+      TORWACHE_ADDRESS: "127.0.0.1:0", TORWACHE_ADMIN_ADDRESS: `127.0.0.1:${port}`,
+      TORWACHE_ADMIN_TOKEN_FILE: join(dir, "admin_token"), TORWACHE_ADMIN_ORIGIN: page,
+      TORWACHE_LIST_TOR: "off", TORWACHE_LIST_SPAMHAUS_DROP: "off", TORWACHE_LIST_DATACENTER: "off",
+      TORWACHE_DNS_SERVER: "127.0.0.1:9",
+    },
+  });
+  writeFileSync(join(dir, "config"), "");
+  let api, setup, log = "";
+  for await (const line of createInterface({ input: child.stderr })) {
+    log += line + "\n";
+    setup ??= line.match(/(http:\/\/localhost:\d+\/setup\?code=\S+)/)?.[1];
+    api ??= line.match(/torwache listening on ([^,\s]+)/)?.[1];
+    if (api && setup) break;
+  }
+  if (!setup) throw Error(log);
+  child.stderr.resume();
+  return {
+    page, setup, api: `http://${api}`,
+    async close() {
+      if (child.kill()) await once(child, "exit");
+      rmSync(dir, { recursive: true });
+    },
+  };
+}
+
+let host;
+test.beforeEach(async () => { host = await service(); });
+test.afterEach(async () => { await host.close(); });
+
+async function passkeys(page) {
+  const session = await page.context().newCDPSession(page);
+  await session.send("WebAuthn.enable");
+  await session.send("WebAuthn.addVirtualAuthenticator", {
+    options: {
+      protocol: "ctap2", transport: "internal", hasResidentKey: true,
+      hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true,
+    },
+  });
+}
+
+const shots = process.env.SHOTS;
+async function shot(page, name) {
+  if (!shots) return;
+  for (const [width, height] of [[1280, 900], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    for (const scheme of ["light", "dark"]) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await expect(page.getByTestId("loading")).toHaveCount(0);
+      // a dialog stays in view; a page is shown in full
+      const dialog = await page.locator("dialog[open]").count();
+      await page.screenshot({ path: `${shots}/${name}-${width}-${scheme}.png`, fullPage: !dialog, animations: "disabled" });
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.emulateMedia({ colorScheme: "light" });
+}
+
+async function setUp(page) {
+  await passkeys(page);
+  await page.goto(host.setup);
+  await page.getByLabel("Dein Name").fill("Alex Beispiel");
+  await shot(page, "01-setup");
+  await page.getByRole("button", { name: "Passkey anlegen" }).click();
+  await expect(page.getByRole("heading", { name: "Übersicht" })).toBeVisible();
+}
+
+const noHorizontalScroll = async (page) =>
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+
+test("sign in, create a way in with a preview, keep its key, see the numbers, change it", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await setUp(page);
+  await expect(page.getByRole("heading", { name: "Noch kein Eingangsweg" })).toBeVisible();
+  await shot(page, "02-empty");
+
+  await page.getByRole("button", { name: "Eingangsweg anlegen" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Kontaktformular");
+  await page.getByLabel("Website, auf der das Formular steht").fill("https://www.example.org/kontakt");
+  await shot(page, "03-create");
+  await page.getByRole("button", { name: "Vorschau ansehen" }).click();
+  const preview = page.getByRole("dialog");
+  await expect(preview).toContainText("www.example.org");
+  await expect(preview).toContainText("Mindestzeit bis zum Abschicken");
+  // the preview keeps nothing
+  await expect(page.getByRole("link", { name: "Kontaktformular" })).toHaveCount(0);
+  await shot(page, "04-preview");
+  await page.getByRole("button", { name: "Anlegen", exact: true }).click();
+
+  await expect(page.getByRole("dialog")).toContainText("nur jetzt");
+  const secret = (await page.getByTestId("copy-value").first().textContent()).trim();
+  expect(secret).toMatch(/^tws_/);
+  const sitekey = (await page.getByTestId("copy-value").nth(1).textContent()).trim();
+  await shot(page, "05-key");
+  await page.getByRole("button", { name: "Ich habe den Schlüssel gespeichert" }).click();
+
+  await expect(page.getByRole("heading", { name: "Kontaktformular" })).toBeVisible();
+  await expect(page.locator("body")).not.toContainText(secret);
+
+  // one visitor with a wrong token and a real challenge, so that there are numbers
+  const origin = "https://www.example.org";
+  const challenge = await request.post(host.api + "/v1/challenge", { headers: { Origin: origin }, data: { sitekey, action: "contact" } });
+  expect(challenge.status()).toBe(200);
+  await request.post(host.api + "/v1/verify", { data: { secret, token: "nonsense", action: "contact" } });
+  await page.reload();
+  await expect(page.getByRole("definition").first()).toBeVisible();
+
+  // change with a preview, discard, change again and save
+  const effort = page.getByLabel("Rechenaufwand", { exact: true });
+  await effort.selectOption({ label: "Hoch (einige Sekunden)" });
+  const bar = page.getByRole("region", { name: "Ungespeicherte Änderungen" });
+  await expect(bar).toContainText("Rechenaufwand von „Normal (etwa 1 s)“ auf „Hoch (einige Sekunden)“");
+  await shot(page, "06-change-preview");
+  await bar.getByRole("button", { name: "Verwerfen" }).click();
+  await expect(effort).toHaveValue("16");
+  await effort.selectOption({ label: "Hoch (einige Sekunden)" });
+  await bar.getByRole("button", { name: "Speichern" }).click();
+  await expect(bar).toHaveCount(0);
+  await expect(effort).toHaveValue("18");
+  await expect(page.getByText("Rechenaufwand von „Standardwert“")).toBeVisible();
+  await shot(page, "07-way");
+  await noHorizontalScroll(page);
+
+  // a new key, shown once
+  await page.getByRole("button", { name: "Erneuern …" }).click();
+  await page.getByRole("button", { name: "Schlüssel erneuern" }).click();
+  await expect(page.getByRole("dialog")).toContainText("nur jetzt");
+  const renewed = (await page.getByTestId("copy-value").first().textContent()).trim();
+  expect(renewed).not.toBe(secret);
+  await page.getByRole("button", { name: "Ich habe den Schlüssel gespeichert" }).click();
+
+  await page.getByRole("link", { name: "Übersicht" }).first().click();
+  await expect(page.getByRole("link", { name: "Kontaktformular" })).toBeVisible();
+  await expect(page.getByText("Aufgaben ausgegeben")).toBeVisible();
+  await shot(page, "08-overview");
+  for (const range of ["24 Std.", "30 Tage", "12 Monate"]) {
+    await page.getByRole("button", { name: range }).click();
+    await expect(page.getByRole("button", { name: range })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("alert")).toHaveCount(0);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await noHorizontalScroll(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+
+  // delete: the numbers stay, marked
+  await page.getByRole("link", { name: "Kontaktformular" }).click();
+  await page.getByRole("button", { name: "Löschen …" }).click();
+  await shot(page, "09-delete");
+  await page.getByRole("button", { name: "Eingangsweg löschen" }).click();
+  await expect(page.getByText("Gelöscht")).toBeVisible();
+});
+
+test("defaults, IP lists, domains, access, sign out and in again", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await setUp(page);
+  const nav = page.getByRole("navigation");
+
+  await nav.getByRole("link", { name: "Standardwerte" }).click();
+  await page.getByLabel("Versuche je Adresse").selectOption({ label: "Streng" });
+  await expect(page.getByRole("region", { name: "Ungespeicherte Änderungen" })).toContainText("Streng");
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await expect(page.getByLabel("Versuche je Adresse")).toHaveValue("strict");
+  await shot(page, "10-defaults");
+
+  await nav.getByRole("link", { name: "IP-Listen" }).click();
+  await expect(page.getByRole("heading", { name: "Keine Liste eingerichtet" })).toBeVisible();
+  await shot(page, "11-ip-lists");
+
+  await nav.getByRole("link", { name: "Domains" }).click();
+  await page.getByLabel("Domain", { exact: true }).fill("pruefung.example.org");
+  await page.getByRole("button", { name: "Eintragen" }).click();
+  await expect(page.getByRole("heading", { name: "pruefung.example.org" })).toBeVisible();
+  await shot(page, "12-domains");
+  await page.getByRole("button", { name: "Entfernen" }).click();
+  await page.getByRole("button", { name: "Domain entfernen" }).click();
+  await expect(page.getByRole("heading", { name: "pruefung.example.org" })).toHaveCount(0);
+
+  await nav.getByRole("link", { name: "Zugänge" }).click();
+  await page.getByRole("button", { name: "Person einladen" }).click();
+  await page.getByLabel("Name der Person").fill("Kim Muster");
+  await page.getByRole("button", { name: "Link erstellen" }).click();
+  await expect(page.getByTestId("copy-value")).toContainText("/setup?code=");
+  await shot(page, "13-invite");
+  await page.getByRole("button", { name: "Fertig" }).click();
+  await page.getByRole("button", { name: "Assistent verbinden" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Statistik-Bericht");
+  await page.getByRole("button", { name: "Verbinden", exact: true }).click();
+  await expect(page.getByTestId("copy-value").nth(1)).toContainText("twa_");
+  await page.getByRole("button", { name: "Ich habe den Schlüssel gespeichert" }).click();
+  await page.getByRole("switch", { name: "Anmeldung mit Benutzername und Passwort" }).click();
+  await page.getByRole("button", { name: "Passwort festlegen" }).click();
+  await page.getByLabel("Neues Passwort (mindestens 12 Zeichen)").fill("a long example password");
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await expect(page.getByRole("status")).toContainText("gespeichert");
+  await shot(page, "14-access");
+
+  await page.getByRole("button", { name: "Widerrufen" }).click();
+  await page.getByRole("button", { name: "Zugriff widerrufen" }).click();
+  await expect(page.getByText("Kein Assistent verbunden.")).toBeVisible();
+
+  await page.getByRole("button", { name: "Abmelden" }).click();
+  await expect(page.getByRole("button", { name: "Mit Passkey anmelden" })).toBeVisible();
+  await shot(page, "15-login");
+  await page.getByRole("button", { name: "Mit Passkey anmelden" }).click();
+  await expect(page.getByRole("heading", { name: "Zugänge" })).toBeVisible();
+  await page.getByRole("button", { name: "Abmelden" }).click();
+  await page.getByLabel("Benutzername").fill("Alex Beispiel");
+  await page.getByLabel("Passwort", { exact: true }).fill("wrong password here");
+  await page.getByRole("button", { name: "Mit Passwort anmelden" }).click();
+  await expect(page.getByRole("alert")).toContainText("nicht geklappt");
+  await shot(page, "16-login-wrong");
+  await page.getByLabel("Passwort", { exact: true }).fill("a long example password");
+  await page.getByRole("button", { name: "Mit Passwort anmelden" }).click();
+  await expect(page.getByRole("heading", { name: "Zugänge" })).toBeVisible();
+});
+
+test("loading, a failing server, an old link and a way in that is not there", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await setUp(page);
+  // slow answers show placeholders that go away
+  let release;
+  const held = new Promise((done) => (release = done));
+  await page.route("**/admin/v1/integrations", async (route) => { await held; await route.continue(); });
+  await page.reload();
+  await expect(page.getByTestId("loading")).toBeVisible();
+  await expect(page.locator(".skeleton").first()).toBeVisible();
+  if (shots) await page.screenshot({ path: `${shots}/17-loading-1280-light.png` });
+  release();
+  await expect(page.getByTestId("loading")).toHaveCount(0);
+  await page.unroute("**/admin/v1/integrations");
+
+  await page.route("**/admin/v1/integrations", (route) => route.fulfill({ status: 500, json: { error: "disk I/O error" } }));
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText("Die Daten konnten nicht geladen werden");
+  await expect(page.locator("body")).not.toContainText("disk I/O");
+  await shot(page, "18-error");
+  await page.unroute("**/admin/v1/integrations");
+  await page.getByRole("button", { name: "Erneut versuchen" }).click();
+  await expect(page.getByRole("heading", { name: "Noch kein Eingangsweg" })).toBeVisible();
+
+  await page.goto(host.page + "/integrations/nope");
+  await expect(page.getByRole("heading", { name: "Diesen Eingangsweg gibt es nicht" })).toBeVisible();
+
+  // no rights: the used link and a visitor without a session
+  await page.context().clearCookies();
+  await page.goto(host.setup);
+  await expect(page.getByRole("alert")).toContainText("gilt nicht mehr");
+  await shot(page, "19-old-link");
+  await page.goto(host.page + "/access");
+  await expect(page.getByRole("button", { name: "Mit Passkey anmelden" })).toBeVisible();
+});
