@@ -317,6 +317,8 @@ Grund: Kunden sollen Torwache unter eigener Adresse nutzen; TLS bleibt beim Reve
 
 Nachtrag nach Abnahme f-c5bd31bb: Der Servername aus `TORWACHE_PUBLIC_HOST` wird immer bedient; die Antwort beim Eintragen trägt `notice` (ab der ersten Eingabe nur noch aktive Domains). Eine Prüfung, die den DNS-Server nicht erreicht (`Report::inconclusive`), schaltet eine aktive Domain nicht ab und merkt sich nur den Hinweis. NXDOMAIN mit CNAME in der Antwort behält die Kette (Meldung „Kette endet bei …“). Die drei Variablen stehen in `deploy/stack.yml` und werden von `update.sh` aus einem laufenden Container übernommen; leere Werte sind „nicht gesetzt“.
 
+Nachtrag 2026-12-22 (Karte 2699EF73): Scheitert die A- oder AAAA-Abfrage zum Servernamen, gilt die Liste der Server-Adressen dieser Familie als unvollständig: eine nicht gefundene Adresse ist dann weder richtig noch falsch (`inconclusive`). Nachweisliche Fehler der anderen Familie zählen weiter; NOERROR ohne Antwort ist weiter „keine Adresse“. Grund: Eine einzelne verlorene Abfrage hat eine funktionierende Domain abgeschaltet und zum Löschen richtiger Einträge geraten.
+
 ## 2026-12-22: „Was ist neu“ kommt aus `CHANGELOG.md` im Image
 Entscheidung: `CHANGELOG.md` (deutsch, für Betreiber) liegt im Image; `update.sh` zeigt vor der Rückfrage die Zeilen, die das laufende Image nicht kennt.
 Grund: Wie bei der Vorlage newsletter-rs gehört die Liste zum Image, nicht zu den Betriebsdateien, die schon weiter sein können.
@@ -335,6 +337,8 @@ Abnahmekriterien (Karte 10111EFA), gemessen nur lokal im Mischverkehr-Test (`bot
 1. Ein Besucher am Anschluss eines Massenversenders bekommt immer eine Aufgabe und wird angenommen: 0 von 10 abgewiesen, auch nach 2000 Anfragen derselben Adresse, mit Standardwerten und jeder Beispieldatei.
 2. Der Massenversender wird gebremst: ab der 128. Aufgabe je 5 Minuten 4 Bit mehr (16-fache Arbeit); 200 Anmeldungen kosten ihn mindestens das Sechsfache von 200 Besuchern an eigenen Anschlüssen.
 3. Die Aufgabe bleibt lösbar: höchstens 6 Bit über der Grundschwierigkeit.
+
+- 22.12.2026: Die Betriebsskripte starten und erneuern den Swarm-Dienst mit `--detach` und warten nur selbst, mit Zeitgrenze (`wait_healthy`). Grund: ohne `--detach` wartet Docker bei einem Image, das nicht startet, ohne Ende; nach gescheitertem Rückweg hingen `restore.sh` und `update.sh`.
 
 ## 2026-12-22: Verwaltungsseite (Karte A104FE9D, Konzept Review 00091AE7)
 Entscheidung:

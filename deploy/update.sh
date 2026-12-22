@@ -115,6 +115,11 @@ main() {
         make_backup 14
         note "Sicherung: $BACKUP"
     fi
+    # a failed rollback needs the data as it was before this update, not the backup made just now
+    if [ "$ROLLBACK" = 0 ] && [ "$TARGET" != "$CURRENT" ]; then
+        if [ "$SKIP_BACKUP" = 0 ]; then env_set TORWACHE_LAST_BACKUP_UPDATE "$BACKUP"
+        else env_set TORWACHE_LAST_BACKUP_UPDATE ''; fi
+    fi
     env_set TORWACHE_IMAGE "$TARGET"
     [ "$TARGET" = "$CURRENT" ] || env_set TORWACHE_IMAGE_PREVIOUS "$CURRENT"
     step "Dienst ersetzen"
@@ -125,9 +130,17 @@ main() {
 unhealthy() {
     show_logs
     warn "Der Dienst meldet sich nicht gesund (Log oben)."
-    note "Zurück auf den vorigen Stand: ./update.sh --rollback"
-    last=$(env_get TORWACHE_LAST_BACKUP)
-    [ -z "$last" ] || note "Meldet er eine neuere Datenbank: danach ./restore.sh $last"
+    before_update=$(env_get TORWACHE_LAST_BACKUP_UPDATE)
+    if [ "$ROLLBACK" = 1 ]; then
+        if [ -n "$before_update" ]; then
+            note "Steht im Log \"written by a newer version\", ist die Datenbank neuer als dieses Image."
+            note "Stand von vor dem Update zurückholen (Änderungen seitdem gehen verloren): ./restore.sh $before_update"
+        fi
+        note "Oder wieder auf das neue Image: ./update.sh"
+    else
+        note "Zurück auf den vorigen Stand: ./update.sh --rollback"
+        [ -z "$before_update" ] || note "Meldet er dann eine neuere Datenbank: ./restore.sh $before_update"
+    fi
     exit 1
 }
 

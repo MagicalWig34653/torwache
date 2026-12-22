@@ -20,6 +20,16 @@ pub struct FakeDns {
     pub address: SocketAddr,
     zone: Zone,
     muted: Arc<AtomicBool>,
+    faults: Faults,
+}
+
+/// One question that goes wrong: (name, query type) and whether it is lost or gets SERVFAIL.
+type Faults = Arc<Mutex<BTreeMap<(String, u16), Fault>>>;
+
+#[derive(Clone, Copy)]
+pub enum Fault {
+    Lost,
+    ServFail,
 }
 
 impl FakeDns {
@@ -30,13 +40,15 @@ impl FakeDns {
         let served = zone.clone();
         let muted = Arc::new(AtomicBool::new(false));
         let silent = muted.clone();
+        let faults = Faults::default();
+        let failing = faults.clone();
         std::thread::spawn(move || {
             let mut buffer = [0u8; 512];
             while let Ok((length, from)) = socket.recv_from(&mut buffer) {
                 if silent.load(Ordering::Relaxed) {
                     continue;
                 }
-                if let Some(answer) = respond(&served, &buffer[..length]) {
+                if let Some(answer) = respond(&served, &failing, &buffer[..length]) {
                     let _ = socket.send_to(&answer, from);
                 }
             }
@@ -45,12 +57,23 @@ impl FakeDns {
             address,
             zone,
             muted,
+            faults,
         }
     }
 
     /// A muted server receives questions and does not answer.
     pub fn mute(&self, on: bool) {
         self.muted.store(on, Ordering::Relaxed);
+    }
+
+    /// Only the questions of this type (1 A, 28 AAAA) about `name` go wrong; `None` heals.
+    pub fn fault(&self, name: &str, kind: u16, fault: Option<Fault>) {
+        let mut faults = self.faults.lock().unwrap();
+        let key = (name.to_string(), kind);
+        match fault {
+            Some(fault) => faults.insert(key, fault),
+            None => faults.remove(&key),
+        };
     }
 
     pub fn set(&self, name: &str, entry: Entry) {
@@ -105,7 +128,7 @@ fn record(out: &mut Vec<u8>, first: bool, owner: &str, kind: u16, data: &[u8]) {
     out.extend_from_slice(data);
 }
 
-fn respond(zone: &Zone, query: &[u8]) -> Option<Vec<u8>> {
+fn respond(zone: &Zone, faults: &Faults, query: &[u8]) -> Option<Vec<u8>> {
     if query.len() < 12 {
         return None;
     }
@@ -119,6 +142,18 @@ fn respond(zone: &Zone, query: &[u8]) -> Option<Vec<u8>> {
     let question_end = at + 1 + 4;
     let kind = u16::from_be_bytes([*query.get(at + 1)?, *query.get(at + 2)?]);
     let asked = labels.join(".");
+
+    match faults.lock().unwrap().get(&(asked.clone(), kind)) {
+        Some(Fault::Lost) => return None,
+        Some(Fault::ServFail) => {
+            let mut out = query[0..2].to_vec();
+            out.extend_from_slice(&0x8182u16.to_be_bytes());
+            out.extend_from_slice(&[0, 1, 0, 0, 0, 0, 0, 0]);
+            out.extend_from_slice(&query[12..question_end]);
+            return Some(out);
+        }
+        None => {}
+    }
 
     let zone = zone.lock().unwrap();
     let mut answers = Vec::new();
