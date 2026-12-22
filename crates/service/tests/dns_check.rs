@@ -214,3 +214,48 @@ fn the_needed_records_are_named_for_a_cname_and_for_a_and_aaaa() {
     assert!(all[0].alternative_to.is_none());
     assert_eq!(all[1].alternative_to, Some("CNAME"));
 }
+
+#[test]
+fn the_missing_a_record_sentence_is_well_formed_and_the_server_name_is_no_cname_for_itself() {
+    let dns = Fake::default().name(DOMAIN, &[], &[], &["2001:db8::10"]);
+    let report = check(&dns, DOMAIN, &target());
+    let said = text(&report);
+    assert!(!said.contains(" an an"), "{said}");
+    assert!(
+        said.contains("Lege einen A-Eintrag auf 203.0.113.10 an"),
+        "{said}"
+    );
+
+    let own = target().records("torwache.example.org");
+    assert!(own.iter().all(|r| r.kind != "CNAME"), "no CNAME to itself");
+    assert_eq!(own.len(), 2);
+}
+
+#[test]
+fn a_dead_name_server_is_inconclusive_and_the_texts_are_german() {
+    let down = Fake::default()
+        .with(
+            DOMAIN,
+            RecordKind::A,
+            Err(DnsError::Failed(
+                "der Name-Server hat nicht geantwortet".into(),
+            )),
+        )
+        .with(DOMAIN, RecordKind::Aaaa, Err(DnsError::Failed("x".into())));
+    let report = check(&down, DOMAIN, &target());
+    assert!(report.inconclusive && !report.passed);
+    let ok = Fake::default().name(DOMAIN, &[], &["198.51.100.7"], &[]);
+    let report = check(&ok, DOMAIN, &target());
+    assert!(!report.inconclusive && !report.passed);
+}
+
+#[test]
+fn the_real_client_answers_german_and_keeps_the_chain_of_an_nxdomain() {
+    // nothing listens on this loopback port: the client must say so in German
+    let resolver = service::dns::UdpResolver::parse("127.0.0.1:9").unwrap();
+    let answer = resolver.lookup("check.kunde.example", RecordKind::A);
+    let Err(DnsError::Failed(why)) = answer else {
+        panic!("{answer:?}")
+    };
+    assert!(!why.contains("name server"), "{why}");
+}

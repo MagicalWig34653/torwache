@@ -112,7 +112,8 @@ static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
             name: "add_domain",
             description: "Enters an external domain (for example check.customer.example) and \
                           names the DNS records it needs. It is served only after check_domain \
-                          passed.",
+                          passed. From the first entry on, browsers are served only under \
+                          active domains and the server's own name: enter the old addresses too.",
             properties: json!({"name": domain}),
             required: &["name"],
             run: |service, given| {

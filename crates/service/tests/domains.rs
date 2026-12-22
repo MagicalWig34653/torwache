@@ -321,3 +321,71 @@ fn without_a_public_address_a_check_says_so_in_plain_words() {
             .contains("öffentliche Adresse")
     );
 }
+
+#[test]
+fn the_old_address_stays_served_a_dns_outage_keeps_an_active_domain_and_a_cname_to_nowhere_is_named()
+ {
+    let dns = FakeDns::start();
+    dns.addresses(HOST, &[V4], &[V6]);
+    dns.cname(DOMAIN, HOST);
+    let e = Env::new(CONFIG);
+    let p = start(&e, &dns);
+    let path = format!("/admin/v1/domains/{DOMAIN}");
+
+    // entering the first domain says what it does to the other addresses, and the server's own
+    // name keeps working
+    let a = p.admin("PUT", &path, Value::Null).json();
+    let notice = a["notice"].as_str().unwrap();
+    assert!(
+        notice.contains("nur noch") && notice.contains(HOST),
+        "{notice}"
+    );
+    assert_eq!(via(&p, HOST, "/turnstile/v0/api.js").status, 200);
+    assert_eq!(via(&p, "old.example", "/turnstile/v0/api.js").status, 421);
+
+    // a CNAME to a name that does not exist: the resolver says NXDOMAIN with the CNAME
+    dns.cname(DOMAIN, "typo.example.org");
+    let a = p
+        .admin("POST", &format!("{path}/check"), Value::Null)
+        .json();
+    let said = a["status_text"].as_str().unwrap();
+    assert!(
+        said.contains("typo.example.org") && !said.contains("noch keinen"),
+        "{said}"
+    );
+
+    dns.cname(DOMAIN, HOST);
+    let a = p
+        .admin("POST", &format!("{path}/check"), Value::Null)
+        .json();
+    assert_eq!(a["state"], "active", "{a}");
+
+    // the name server stops answering: the domain stays active, and the answer says why the
+    // check could not finish
+    dns.mute(true);
+    let a = p
+        .admin("POST", &format!("{path}/check"), Value::Null)
+        .json();
+    assert_eq!(a["state"], "active", "{a}");
+    assert_eq!(a["active"], true);
+    let said = a["status_text"].as_str().unwrap();
+    assert!(
+        said.contains("nicht abschließen") && said.contains("erreichbar"),
+        "{said}"
+    );
+    assert!(!said.contains("name server"), "{said}");
+    assert_eq!(via(&p, DOMAIN, "/turnstile/v0/api.js").status, 200);
+
+    // a domain that was never active stays inactive after such a check
+    dns.mute(false);
+    p.admin("PUT", "/admin/v1/domains/neu.kunde.example", Value::Null);
+    dns.mute(true);
+    let a = p
+        .admin(
+            "POST",
+            "/admin/v1/domains/neu.kunde.example/check",
+            Value::Null,
+        )
+        .json();
+    assert_eq!(a["state"], "failed");
+}

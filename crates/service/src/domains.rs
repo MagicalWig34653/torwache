@@ -37,6 +37,8 @@ pub struct Report {
     /// German, for the operator.
     pub problems: Vec<String>,
     pub notes: Vec<String>,
+    /// The DNS server could not be asked: nothing is known about the domain.
+    pub inconclusive: bool,
 }
 
 impl Target {
@@ -57,7 +59,8 @@ impl Target {
 
     pub fn records(&self, domain: &str) -> Vec<NeededRecord> {
         let mut all = Vec::new();
-        if let Some(host) = &self.host {
+        // the server's own name needs no CNAME to itself
+        if let Some(host) = self.host.as_ref().filter(|h| *h != domain) {
             all.push(NeededRecord {
                 kind: "CNAME",
                 name: domain.into(),
@@ -65,7 +68,7 @@ impl Target {
                 alternative_to: None,
             });
         }
-        let alternative_to = self.host.as_ref().map(|_| "CNAME");
+        let alternative_to = self.host.as_ref().filter(|h| *h != domain).map(|_| "CNAME");
         for ip in &self.ips {
             all.push(NeededRecord {
                 kind: if ip.is_ipv4() { "A" } else { "AAAA" },
@@ -149,9 +152,10 @@ pub fn check(resolver: &dyn Resolver, domain: &str, target: &Target) -> Report {
 
     let looked = [RecordKind::A, RecordKind::Aaaa].map(|kind| resolver.lookup(domain, kind));
     if let Some(DnsError::Failed(why)) = looked.iter().filter_map(|l| l.as_ref().err()).next() {
+        report.inconclusive = true;
         report.problems.push(format!(
-            "Der DNS-Server ist nicht erreichbar oder antwortet nicht ({why}). Das ist kein Fehler \
-             in deinen Einträgen; prüfe es später noch einmal."
+            "Die Prüfung ließ sich nicht abschließen: Der DNS-Server ist nicht erreichbar ({why}). \
+             Das liegt nicht an deinen Einträgen. Prüfe später noch einmal."
         ));
         return report;
     }
@@ -198,13 +202,13 @@ pub fn check(resolver: &dyn Resolver, domain: &str, target: &Target) -> Report {
     let instead = target
         .host
         .as_ref()
-        .map(|h| format!(" oder lege stattdessen einen CNAME auf {h} an"))
+        .map(|h| format!(" (oder lege stattdessen einen CNAME auf {h} an)"))
         .unwrap_or_default();
     if report.a.is_empty() && report.aaaa.is_empty() {
         report.problems.push(if report.cname_chain.len() > 1 {
             format!(
-                "Die Kette endet bei {at}, und dieser Name hat keine Adresse (kein A- und kein \
-                 AAAA-Eintrag). Prüfe das Ziel des letzten CNAME."
+                "Die Kette endet bei {at}: Diesen Namen gibt es nicht oder er hat keine Adresse (kein \
+                 A- und kein AAAA-Eintrag). Prüfe das Ziel des letzten CNAME auf Tippfehler."
             )
         } else {
             format!(
@@ -229,7 +233,7 @@ pub fn check(resolver: &dyn Resolver, domain: &str, target: &Target) -> Report {
     }
     if report.a.is_empty() && !want4.is_empty() {
         report.problems.push(format!(
-            "Es fehlt ein A-Eintrag (IPv4). Lege einen A-Eintrag auf {}{instead} an.",
+            "Es fehlt ein A-Eintrag (IPv4). Lege einen A-Eintrag auf {} an{instead}.",
             first4.as_deref().unwrap_or_default()
         ));
     }
@@ -328,6 +332,21 @@ impl Service {
         })
     }
 
+    /// What entering domains does to the addresses that exist, said where the operator enters one.
+    fn notice(&self) -> String {
+        let own = self
+            .dns
+            .as_ref()
+            .and_then(|d| d.target.host())
+            .map(|h| format!(" und unter {h}"))
+            .unwrap_or_default();
+        format!(
+            "Sobald eine Domain eingetragen ist, antwortet dieser Server im Browser nur noch unter \
+             aktiven Domains{own}. Trage bisherige Adressen, unter denen Formulare das Widget \
+             laden, ebenfalls ein und prüfe sie, bevor du die neue Domain einträgst."
+        )
+    }
+
     fn domain_view(&self, row: &DomainRow) -> Value {
         let records: Vec<Value> = self
             .dns
@@ -360,6 +379,7 @@ impl Service {
             "cname_chain": row.result.get("cname_chain").cloned().unwrap_or(json!([])),
             "a": row.result.get("a").cloned().unwrap_or(json!([])),
             "aaaa": row.result.get("aaaa").cloned().unwrap_or(json!([])),
+            "notice": self.notice(),
             "dns_records": records,
         })
     }
@@ -398,7 +418,8 @@ impl Service {
             Some(rest) => rest.split(']').next().unwrap_or_default(),
             None => host.split(':').next().unwrap_or_default(),
         };
-        active.contains(name)
+        // the server's own name always works: the operator cannot lock the old address out by mistake
+        active.contains(name) || self.dns.as_ref().and_then(|d| d.target.host()) == Some(name)
     }
 
     pub fn list_domains(&self) -> Result<Value, Failure> {
@@ -455,8 +476,17 @@ impl Service {
         let mut row = self.domain_row(name)?;
         let dns = self.dns()?;
         let report = check(dns.resolver.as_ref(), &row.name, &dns.target);
-        row.active = report.passed;
         row.checked_ms = Some(now_ms);
+        if report.inconclusive && row.active {
+            // nothing was learned: a working domain is not switched off by a DNS outage
+            let mut notes = strings(&row.result, "notes");
+            notes.retain(|n| !n.starts_with("Die Prüfung ließ sich nicht abschließen"));
+            notes.extend(report.problems);
+            row.result["notes"] = json!(notes);
+            self.db.save_domain(&row).map_err(Failure::Storage)?;
+            return Ok(self.domain_view(&row));
+        }
+        row.active = report.passed;
         row.result = json!({
             "cname_chain": report.cname_chain,
             "a": report.a.iter().map(Ipv4Addr::to_string).collect::<Vec<_>>(),
@@ -480,7 +510,7 @@ impl Service {
     pub fn embed_code(&self, integration: &str, domain: Option<&str>) -> Result<Value, Failure> {
         let settings = self.settings();
         let i = settings.integrations().get(integration).ok_or_else(|| {
-            Failure::NotFound(format!("there is no integration \"{integration}\""))
+            Failure::NotFound(format!("Die Einbindung \"{integration}\" gibt es nicht."))
         })?;
         let rows = self.db.domains().map_err(Failure::Storage)?;
         let active: Vec<&DomainRow> = rows.iter().filter(|r| r.active).collect();
