@@ -324,6 +324,8 @@ Grund: Kunden sollen Torwache unter eigener Adresse nutzen; TLS bleibt beim Reve
 
 Nachtrag nach Abnahme f-c5bd31bb: Der Servername aus `TORWACHE_PUBLIC_HOST` wird immer bedient; die Antwort beim Eintragen trägt `notice` (ab der ersten Eingabe nur noch aktive Domains). Eine Prüfung, die den DNS-Server nicht erreicht (`Report::inconclusive`), schaltet eine aktive Domain nicht ab und merkt sich nur den Hinweis. NXDOMAIN mit CNAME in der Antwort behält die Kette (Meldung „Kette endet bei …“). Die drei Variablen stehen in `deploy/stack.yml` und werden von `update.sh` aus einem laufenden Container übernommen; leere Werte sind „nicht gesetzt“.
 
+Nachtrag 2026-12-22 (Karte 2699EF73): Scheitert die A- oder AAAA-Abfrage zum Servernamen, gilt die Liste der Server-Adressen dieser Familie als unvollständig: eine nicht gefundene Adresse ist dann weder richtig noch falsch (`inconclusive`). Nachweisliche Fehler der anderen Familie zählen weiter; NOERROR ohne Antwort ist weiter „keine Adresse“. Grund: Eine einzelne verlorene Abfrage hat eine funktionierende Domain abgeschaltet und zum Löschen richtiger Einträge geraten.
+
 ## 2026-12-22: „Was ist neu“ kommt aus `CHANGELOG.md` im Image
 Entscheidung: `CHANGELOG.md` (deutsch, für Betreiber) liegt im Image; `update.sh` zeigt vor der Rückfrage die Zeilen, die das laufende Image nicht kennt.
 Grund: Wie bei der Vorlage newsletter-rs gehört die Liste zum Image, nicht zu den Betriebsdateien, die schon weiter sein können.
