@@ -40,7 +40,7 @@ Im Ordner liegen danach `.env` (Betriebsart, Image-Stand, Proxy), `secrets/` (dr
 `settings.local.toml` (die Startwerte der Website). Git kennt diese Dateien nicht, `update.sh` rührt sie
 beim Holen nicht an. `secrets/torwache_key` und `secrets/admin_token` gehören nur dir.
 
-Compose meldet dabei, dass `version` veraltet ist und die `deploy`-Angaben nur im Swarm gelten. Beides ist
+Bei eigenen `docker compose`-Befehlen meldet Compose, dass `version` veraltet ist und die `deploy`-Angaben nur im Swarm gelten. Beides ist
 so gewollt, weil derselbe Stack für Swarm gilt.
 
 ## Aktualisieren
@@ -206,12 +206,23 @@ Der Besucher sieht dann nur diese Adresse. Das TLS-Zertifikat macht der Reverse-
 
 ### 1. Server-Adresse bekanntgeben
 
-Der Dienst muss wissen, worauf die DNS-Einträge zeigen sollen. Im Stack setzen (mindestens eines von beiden):
+Der Dienst muss wissen, worauf die DNS-Einträge zeigen sollen. Trage in die Datei `.env` im Betriebsordner
+(neben `stack.yml`) mindestens eine der ersten beiden Zeilen ein:
 
-- `TORWACHE_PUBLIC_HOST`: der Name deines Servers, auf den ein CNAME zeigen darf (z. B. `torwache.example.org`).
-- `TORWACHE_PUBLIC_IPS`: die öffentlichen Adressen des Servers, mit Komma getrennt, IPv4 und IPv6
-  (z. B. `203.0.113.10,2001:db8::10`). Hat der Server keine IPv6-Adresse, nur IPv4 eintragen.
-- Optional `TORWACHE_DNS_SERVER`: der Name-Server für die Prüfung (Standard: der erste aus `/etc/resolv.conf`).
+```sh
+TORWACHE_PUBLIC_HOST=torwache.example.org
+TORWACHE_PUBLIC_IPS=203.0.113.10,2001:db8::10
+# optional, sonst der Name-Server des Systems:
+TORWACHE_DNS_SERVER=192.0.2.53
+```
+
+- `TORWACHE_PUBLIC_HOST`: der Name deines Servers, auf den ein CNAME zeigen darf. Unter diesem Namen antwortet der
+  Server immer, auch wenn Domains eingetragen sind.
+- `TORWACHE_PUBLIC_IPS`: die öffentlichen Adressen des Servers, mit Komma getrennt, IPv4 und IPv6. Hat der Server
+  keine IPv6-Adresse, nur IPv4 eintragen.
+
+Danach `./update.sh --redeploy`, damit der Dienst die Werte bekommt. Kontrolle: `GET /admin/v1/domains` zeigt unter
+`server` den eingestellten Namen und die Adressen. Ohne beide Werte besteht keine Domain die Prüfung.
 
 ### 2. Domain eintragen und DNS einrichten
 
@@ -237,9 +248,13 @@ Die Antwort nennt unter `dns_records`, was beim DNS-Anbieter anzulegen ist:
 IPv6, DNS-Server nicht erreichbar). Erst nach bestandener Prüfung bedient Torwache die Domain. Eine spätere Prüfung, die
 nicht mehr besteht, schaltet sie wieder ab. DNS-Änderungen brauchen manchmal einige Minuten: dann erneut prüfen.
 
-Sobald mindestens eine Domain eingetragen ist, antworten Widget-Skript und Browser-Wege (`/turnstile/v0/api.js`,
+**Wichtig:** Sobald mindestens eine Domain eingetragen ist (auch ungeprüft), antworten Widget-Skript und Browser-Wege (`/turnstile/v0/api.js`,
 `/v1/challenge`, `/v1/solve`) nur noch unter aktiven Domains (sonst `421`). `/healthz`, `/v1/verify` und `siteverify`
-hängen nicht am Host-Namen, die Aufrufe der Server der Gastsysteme laufen also weiter. Ohne eingetragene Domain
+hängen nicht am Host-Namen, die Aufrufe der Server der Gastsysteme laufen also weiter. Der Servername aus
+`TORWACHE_PUBLIC_HOST` antwortet immer. Lädt ein Formular das Widget unter einer anderen bisherigen Adresse, trage
+diese **vor** der neuen Domain ebenfalls ein und prüfe sie, sonst fällt das Formular aus. Die Antwort beim Eintragen
+nennt das im Feld `notice`.
+Stört der DNS-Server nur kurz, bleibt eine aktive Domain aktiv; die Antwort sagt, dass die Prüfung nicht abgeschlossen werden konnte. Ohne eingetragene Domain
 bleibt alles wie bisher. `GET /admin/v1/integrations/<name>/embed?domain=check.kunde.example` oder MCP
 `get_embed_code` liefert den Einbau-Code mit der gewählten Domain.
 

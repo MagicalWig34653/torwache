@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, UdpSocket};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 #[derive(Clone, Default)]
@@ -18,6 +19,7 @@ type Zone = Arc<Mutex<BTreeMap<String, Entry>>>;
 pub struct FakeDns {
     pub address: SocketAddr,
     zone: Zone,
+    muted: Arc<AtomicBool>,
 }
 
 impl FakeDns {
@@ -26,15 +28,29 @@ impl FakeDns {
         let address = socket.local_addr().unwrap();
         let zone = Zone::default();
         let served = zone.clone();
+        let muted = Arc::new(AtomicBool::new(false));
+        let silent = muted.clone();
         std::thread::spawn(move || {
             let mut buffer = [0u8; 512];
             while let Ok((length, from)) = socket.recv_from(&mut buffer) {
+                if silent.load(Ordering::Relaxed) {
+                    continue;
+                }
                 if let Some(answer) = respond(&served, &buffer[..length]) {
                     let _ = socket.send_to(&answer, from);
                 }
             }
         });
-        Self { address, zone }
+        Self {
+            address,
+            zone,
+            muted,
+        }
+    }
+
+    /// A muted server receives questions and does not answer.
+    pub fn mute(&self, on: bool) {
+        self.muted.store(on, Ordering::Relaxed);
     }
 
     pub fn set(&self, name: &str, entry: Entry) {
@@ -109,8 +125,12 @@ fn respond(zone: &Zone, query: &[u8]) -> Option<Vec<u8>> {
     let mut count = 0u16;
     let mut name = asked.clone();
     let mut known = false;
+    let mut end_known = true;
     for _ in 0..16 {
-        let Some(entry) = zone.get(&name) else { break };
+        let Some(entry) = zone.get(&name) else {
+            end_known = false;
+            break;
+        };
         known = true;
         if let Some(next) = &entry.cname {
             let mut data = Vec::new();
@@ -137,8 +157,8 @@ fn respond(zone: &Zone, query: &[u8]) -> Option<Vec<u8>> {
         }
         break;
     }
-    // NXDOMAIN only if even the first name is unknown; a CNAME to nowhere is NXDOMAIN too
-    let rcode: u16 = if known { 0 } else { 3 };
+    // like a real resolver: a CNAME to a name that does not exist is NXDOMAIN, with the CNAME in the answer
+    let rcode: u16 = if known && end_known { 0 } else { 3 };
     let mut out = Vec::new();
     out.extend_from_slice(&query[0..2]);
     out.extend_from_slice(&(0x8180u16 | rcode).to_be_bytes());

@@ -21,7 +21,11 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
-[ -n "$FROM" ] || fail "Welche Sicherung? ./restore.sh backups/torwache-… (vorhanden: $(printf '%s ' backups/torwache-*))"
+if [ -z "$FROM" ]; then
+    set -- backups/torwache-*
+    [ -d "$1" ] || fail "Hier gibt es noch keine Sicherung. Zuerst ./backup.sh, oder den Sicherungsordner angeben: ./restore.sh <Ordner>"
+    fail "Welche Sicherung? ./restore.sh <Ordner>, vorhanden: $*"
+fi
 [ -f "$FROM/data.tar.gz" ] || fail "$FROM ist keine Sicherung von backup.sh"
 tar -tzf "$FROM/data.tar.gz" >/dev/null || fail "$FROM/data.tar.gz ist beschädigt"
 FROM=$(cd "$FROM" && pwd)
