@@ -97,6 +97,7 @@ main() {
             step "Gleiches Image, Dienst mit den aktuellen Betriebsdateien und Werten neu anwenden"
         else
             step "Update: $(short_image "$CURRENT") -> $(short_image "$TARGET")"
+            whats_new "$TARGET" "$CURRENT"
         fi
     fi
     if [ "$DRY" = 1 ]; then would "sichern und den Dienst mit $TARGET starten"; return 0; fi

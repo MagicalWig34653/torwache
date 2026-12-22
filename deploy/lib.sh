@@ -177,6 +177,29 @@ short_image() { # for messages
     esac
 }
 
+CHANGELOG=/usr/share/torwache/CHANGELOG.md
+changelog_of() { # IMAGE FILE: the release notes the image carries, or an empty file
+    : >"$2"
+    have_image "$1" || docker pull -q "$1" >/dev/null 2>&1 || return 0
+    id=$(docker create "$1" 2>/dev/null) || return 0
+    docker cp "$id:$CHANGELOG" "$2" >/dev/null 2>&1 || true
+    docker rm "$id" >/dev/null
+}
+whats_new() { # NEW_IMAGE CURRENT_IMAGE: entries the running version does not know yet
+    notes=$(mktemp -d)
+    changelog_of "$1" "$notes/new"
+    changelog_of "$2" "$notes/current"
+    grep '^- ' "$notes/new" | grep -v -x -F -f "$notes/current" >"$notes/added" || true
+    if [ -s "$notes/added" ]; then
+        say "Was ist neu:"
+        head -n 12 "$notes/added" | sed 's/^/    /'
+        [ "$(wc -l <"$notes/added")" -le 12 ] || say "    … und ältere Einträge"
+    else
+        note "Was ist neu: keine neuen Einträge in der Änderungsliste."
+    fi
+    rm -rf "$notes"
+}
+
 # ---------------------------------------------------------------- healthcheck
 # Plain words for what /healthz answers; returns 1 if a website is not served.
 health_report() {
