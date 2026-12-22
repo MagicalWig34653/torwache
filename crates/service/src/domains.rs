@@ -117,12 +117,13 @@ fn split(
 
 /// The addresses of this server: the configured ones and those of its host name.
 ///
-/// The last element is why the server's own host name could not be looked up, if that failed.
+/// The last element is why the A and the AAAA lookup of the server's own host name did not work,
+/// if they did not. A failed one means that the addresses of that family may be incomplete.
 fn expected(
     resolver: &dyn Resolver,
     target: &Target,
-) -> (Vec<Ipv4Addr>, Vec<Ipv6Addr>, Option<DnsError>) {
-    let mut host_error = None;
+) -> (Vec<Ipv4Addr>, Vec<Ipv6Addr>, [Option<DnsError>; 2]) {
+    let mut errors = [None, None];
     let (mut v4, mut v6) = (BTreeSet::new(), BTreeSet::new());
     for ip in &target.ips {
         match ip.to_canonical() {
@@ -131,33 +132,37 @@ fn expected(
         };
     }
     if let Some(host) = &target.host {
-        for kind in [RecordKind::A, RecordKind::Aaaa] {
+        for (kind, error) in [RecordKind::A, RecordKind::Aaaa]
+            .into_iter()
+            .zip(&mut errors)
+        {
             match resolver.lookup(host, kind) {
                 Ok(records) => {
                     let (_, a, aaaa) = split(&records);
                     v4.extend(a);
                     v6.extend(aaaa);
                 }
-                // an unreachable name server is the more useful reason
-                Err(e) if host_error.is_none() || matches!(e, DnsError::Failed(_)) => {
-                    host_error = Some(e);
-                }
-                Err(_) => {}
+                Err(e) => *error = Some(e),
             }
         }
     }
-    (
-        v4.into_iter().collect(),
-        v6.into_iter().collect(),
-        host_error,
-    )
+    (v4.into_iter().collect(), v6.into_iter().collect(), errors)
 }
 
 /// Follows the DNS of `domain` and compares it with this server. Nothing else is looked at.
 pub fn check(resolver: &dyn Resolver, domain: &str, target: &Target) -> Report {
     let mut report = Report::default();
-    let (want4, want6, host_error) = expected(resolver, target);
+    let (want4, want6, errors) = expected(resolver, target);
+    let [failed4, failed6] = errors.each_ref().map(|e| match e {
+        Some(DnsError::Failed(why)) => Some(why.as_str()),
+        _ => None,
+    });
     if want4.is_empty() && want6.is_empty() {
+        // an unreachable name server is the more useful reason
+        let host_error = failed4
+            .or(failed6)
+            .map(|why| DnsError::Failed(why.to_string()))
+            .or_else(|| errors.iter().flatten().next().cloned());
         if let (Some(host), Some(error)) = (target.host(), host_error) {
             // the settings are there; the DNS could not tell where the server is
             match error {
@@ -253,8 +258,12 @@ pub fn check(resolver: &dyn Resolver, domain: &str, target: &Target) -> Report {
         });
         return report;
     }
+    // why an address could not be judged: it may be one the failed server lookup did not deliver
+    let mut undecided = None;
     for ip in &report.a {
-        if want4.is_empty() {
+        if failed4.is_some() && !want4.contains(ip) {
+            undecided = failed4;
+        } else if want4.is_empty() {
             report.problems.push(format!(
                 "Der A-Eintrag {ip} passt nicht: Für diesen Server ist keine IPv4-Adresse hinterlegt."
             ));
@@ -274,7 +283,9 @@ pub fn check(resolver: &dyn Resolver, domain: &str, target: &Target) -> Report {
         ));
     }
     for ip in &report.aaaa {
-        if want6.is_empty() {
+        if failed6.is_some() && !want6.contains(ip) {
+            undecided = failed6;
+        } else if want6.is_empty() {
             report.problems.push(format!(
                 "Der AAAA-Eintrag (IPv6) zeigt auf {ip}, aber für diesen Server ist keine IPv6-Adresse \
                  hinterlegt. Entferne den AAAA-Eintrag, sonst erreichen Besucher mit IPv6 diesen \
@@ -294,6 +305,14 @@ pub fn check(resolver: &dyn Resolver, domain: &str, target: &Target) -> Report {
             "Es gibt keinen AAAA-Eintrag. Das genügt: Besucher mit IPv6 nutzen dann IPv4. Mit einem \
              AAAA-Eintrag auf {} erreichen sie den Server auch direkt.",
             first6.as_deref().unwrap_or_default()
+        ));
+    }
+    if let (true, Some(why), Some(host)) = (report.problems.is_empty(), undecided, target.host()) {
+        report.inconclusive = true;
+        report.problems.push(format!(
+            "Die Prüfung ließ sich nicht abschließen: Der DNS-Server hat die Adresse des Servers \
+             {host} nicht vollständig geliefert ({why}). Das liegt nicht an deinen Einträgen. \
+             Prüfe später noch einmal."
         ));
     }
     report.passed = report.problems.is_empty();

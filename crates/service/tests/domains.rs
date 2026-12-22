@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::dns::FakeDns;
+use common::dns::{FakeDns, Fault};
 use common::program::*;
 use common::*;
 use serde_json::{Value, json};
@@ -436,4 +436,54 @@ fn with_only_the_server_name_set_a_dns_outage_keeps_an_active_domain_and_says_wh
         said.contains(HOST) && said.contains("keinen DNS-Eintrag"),
         "{said}"
     );
+}
+
+#[test]
+fn one_failed_lookup_of_the_server_name_keeps_an_active_domain() {
+    let dns = FakeDns::start();
+    dns.addresses(HOST, &[V4], &[V6]);
+    dns.cname(DOMAIN, HOST);
+    let e = Env::new(CONFIG);
+    let server = dns.address.to_string();
+    let p = Program::start_with(
+        &e,
+        "",
+        &[
+            ("TORWACHE_DNS_SERVER", &server),
+            ("TORWACHE_PUBLIC_HOST", HOST),
+        ],
+    );
+    let path = format!("/admin/v1/domains/{DOMAIN}");
+    let check = || {
+        p.admin("POST", &format!("{path}/check"), Value::Null)
+            .json()
+    };
+    p.admin("PUT", &path, Value::Null);
+    assert_eq!(check()["state"], "active");
+
+    for (kind, fault) in [(1, Fault::Lost), (28, Fault::ServFail)] {
+        dns.fault(HOST, kind, Some(fault));
+        let a = check();
+        assert_eq!(a["state"], "active", "type {kind}: {a}");
+        let said = a["status_text"].as_str().unwrap();
+        assert!(
+            said.contains("nicht abschließen") && said.contains(HOST),
+            "{said}"
+        );
+        assert!(
+            !said.contains("Entferne") && !said.contains("passt nicht"),
+            "{said}"
+        );
+        assert_eq!(via(&p, DOMAIN, "/turnstile/v0/api.js").status, 200);
+        dns.fault(HOST, kind, None);
+    }
+
+    // the server really has no IPv6 address (NOERROR without answer): that stays a fault
+    dns.addresses(HOST, &[V4], &[]);
+    dns.addresses(DOMAIN, &[V4], &[V6]);
+    let a = check();
+    assert_eq!(a["state"], "failed", "{a}");
+    let said = a["status_text"].as_str().unwrap();
+    assert!(said.contains("keine IPv6-Adresse"), "{said}");
+    assert_eq!(via(&p, DOMAIN, "/turnstile/v0/api.js").status, 421);
 }
