@@ -90,8 +90,15 @@ git pull --ff-only
 ./update.sh
 ```
 
-Nicht `./setup.sh` verwenden. Ein alter, voller Klon mit ausgechecktem `main` wird vorher mit
-`git checkout deploy` umgestellt.
+Nicht `./setup.sh` verwenden. Ein alter, voller Klon mit ausgechecktem `main` wird stattdessen so
+umgestellt (`git checkout deploy` bricht dort ab, weil es auch einen Ordner `deploy/` gibt):
+
+```sh
+git fetch origin
+git switch deploy
+git pull --ff-only
+./update.sh
+```
 
 Meldet Swarm `only updates to Labels are allowed`, wurde `torwache.toml` nach dem ersten Start geändert.
 Dann `git show HEAD:torwache.toml > settings.local.toml` und `./update.sh --redeploy`; die Adresse ändert

@@ -132,7 +132,7 @@ deploy_service() { # [force]
 }
 show_logs() {
     if [ "$MODE" = swarm ]; then docker service logs --tail 30 "$(service_name)" 2>&1 || true
-    else compose logs --tail 30 torwache 2>&1 || true; fi
+    else compose logs --tail 30 torwache 2>&1 | grep -v 'level=warning' || true; fi
 }
 # What a deploy reads besides the image: a change here means "deploy again".
 files_fingerprint() {
@@ -177,6 +177,29 @@ short_image() { # for messages
     esac
 }
 
+CHANGELOG=/usr/share/torwache/CHANGELOG.md
+changelog_of() { # IMAGE FILE: the release notes the image carries, or an empty file
+    : >"$2"
+    have_image "$1" || docker pull -q "$1" >/dev/null 2>&1 || return 0
+    id=$(docker create "$1" 2>/dev/null) || return 0
+    docker cp "$id:$CHANGELOG" "$2" >/dev/null 2>&1 || true
+    docker rm "$id" >/dev/null
+}
+whats_new() { # NEW_IMAGE CURRENT_IMAGE: entries the running version does not know yet
+    notes=$(mktemp -d)
+    changelog_of "$1" "$notes/new"
+    changelog_of "$2" "$notes/current"
+    grep '^- ' "$notes/new" | grep -v -x -F -f "$notes/current" >"$notes/added" || true
+    if [ -s "$notes/added" ]; then
+        say "Was ist neu:"
+        head -n 12 "$notes/added" | sed 's/^/    /'
+        [ "$(wc -l <"$notes/added")" -le 12 ] || say "    … und ältere Einträge"
+    else
+        note "Was ist neu: keine neuen Einträge in der Änderungsliste."
+    fi
+    rm -rf "$notes"
+}
+
 # ---------------------------------------------------------------- healthcheck
 # Plain words for what /healthz answers; returns 1 if a website is not served.
 health_report() {
@@ -213,7 +236,7 @@ data_volume() {
     if [ "$MODE" = swarm ]; then
         printf '%s_data' "$STACK"
     else
-        id=$(compose ps -a -q torwache | head -n 1)
+        id=$(compose ps -a -q torwache 2>/dev/null | head -n 1)
         if [ -z "$id" ]; then
             # containers removed (compose down): the volume keeps its name
             name=$(compose config 2>/dev/null | sed -n 's/^name: //p')
