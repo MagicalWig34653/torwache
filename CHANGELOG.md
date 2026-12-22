@@ -3,6 +3,7 @@
 Für Betreiber: neue Einträge oben, eine Zeile je Änderung. `./update.sh` zeigt vor der Rückfrage die Zeilen,
 die das laufende Image noch nicht kennt.
 
+- 22.12.2026: Der Hinweis zu einem früher gespeicherten falschen Host oder Sitekey (Feld `problem`) ist ganz deutsch und nennt die Einbindung.
 - 22.12.2026: Nur bei `raise`: Schickt eine IP-Liste insgesamt sehr viele Anfragen, wird die Prüfung für ihre Adressen noch schwerer (4 statt 2 Bit).
 - 22.12.2026: Das Widget meldet auch ein Chrome ohne Fenster, das sein Automatisierungs-Merkmal versteckt (nur ein Hinweis).
 - 22.12.2026: Wer von einer Adresse 512 Prüfungen in einer Stunde holt (vierfaches `slow_at`), rechnet schwerer, auch knapp unter der 5-Minuten-Grenze. Die Adresse bleibt dafür bis zu eine Stunde im Speicher.

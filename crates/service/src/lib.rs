@@ -101,25 +101,48 @@ impl Problems {
     }
 }
 
-/// The text (German, for the operator) for a stored value of the wrong form: which value, and how
-/// to change it. `name` is empty for the defaults.
-fn wrong_value_text(name: &str, error: &str) -> String {
-    let detail = manage::plain_place(error.to_string());
-    let detail = detail.split_once(": ").map_or(detail.as_str(), |(_, d)| d);
+/// The text (German, for the operator) for the stored values of the wrong form in one section:
+/// which value, and how to change it. `name` is empty for the defaults.
+fn wrong_value_text(name: &str, section: &Value) -> String {
+    let mut wrong: Vec<String> = section["hosts"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|host| !settings::is_host_name(host))
+        .map(|host| {
+            format!(
+                "hosts: \"{}\" ist kein Hostname (nur den Namen eintragen, ohne https:// und ohne \
+                 Port, zum Beispiel www.example.org)",
+                host.trim()
+            )
+        })
+        .collect();
+    if let Some(sitekey) = section["sitekey"]
+        .as_str()
+        .filter(|sitekey| !settings::is_sitekey(sitekey))
+    {
+        wrong.push(format!(
+            "sitekey \"{}\" darf nur Buchstaben, Ziffern, „_“ und „-“ enthalten \
+             (zum Beispiel sk_example-1)",
+            sitekey.trim()
+        ));
+    }
     let (what, how) = if name.is_empty() {
         (
-            "Die Standardwerte",
-            "PATCH /admin/v1/defaults oder MCP set_defaults",
+            "Die Standardwerte enthalten".to_string(),
+            "PATCH /admin/v1/defaults oder MCP set_defaults".to_string(),
         )
     } else {
         (
-            "Die Einbindung",
-            "PATCH /admin/v1/integrations/<Name> oder MCP set_integration",
+            format!("Die Einbindung „{name}“ enthält"),
+            format!("PATCH /admin/v1/integrations/{name} oder MCP set_integration"),
         )
     };
     format!(
-        "{what} enthält einen früher gespeicherten, falschen Wert ({detail}). Besucher werden \
-         abgewiesen, solange er so bleibt. Beheben: den Wert ändern, per {how}."
+        "{what} einen früher gespeicherten, falschen Wert: {}. Solange er so bleibt, können \
+         Besucher abgewiesen werden. Beheben: den Wert ändern, per {how}.",
+        wrong.join("; ")
     )
 }
 
@@ -140,7 +163,7 @@ fn build(
     strict: impl Fn(&str) -> bool,
     warn: bool,
 ) -> Result<(Settings, Problems), String> {
-    let mut wrong_values: Vec<(String, String)> = Vec::new();
+    let mut wrong_values: Vec<String> = Vec::new();
     let integrations: serde_json::Map<_, _> = sections
         .iter()
         .filter(|(name, _)| !name.is_empty())
@@ -158,7 +181,7 @@ fn build(
         if strict(name) {
             return Err(error);
         }
-        wrong_values.push((name.into(), error.to_string()));
+        wrong_values.push(name.into());
         if warn {
             eprintln!(
                 "warning: {}. Change it over the management API or MCP.",
@@ -170,8 +193,8 @@ fn build(
     .map_err(|e| e.to_string())?;
     let mut problems = Problems::default();
     // a wrong host in the defaults reaches every integration that has no hosts of its own
-    for (from, error) in wrong_values {
-        let text = wrong_value_text(&from, &error);
+    for from in wrong_values {
+        let text = wrong_value_text(&from, &sections[&from]);
         for name in all.keys().filter(|name| {
             if from.is_empty() {
                 sections
