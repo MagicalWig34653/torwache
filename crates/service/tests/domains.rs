@@ -478,6 +478,18 @@ fn one_failed_lookup_of_the_server_name_keeps_an_active_domain() {
         dns.fault(HOST, kind, None);
     }
 
+    // only an AAAA record and the server's A lookup fails: it must not pass unnoticed
+    dns.addresses(DOMAIN, &[], &[V6]);
+    assert_eq!(check()["state"], "failed");
+    dns.fault(HOST, 1, Some(Fault::ServFail));
+    let a = check();
+    assert_eq!(a["state"], "failed", "{a}");
+    let said = a["status_text"].as_str().unwrap();
+    assert!(said.contains("nicht abschließen"), "{said}");
+    dns.fault(HOST, 1, None);
+    dns.cname(DOMAIN, HOST);
+    assert_eq!(check()["state"], "active");
+
     // the server really has no IPv6 address (NOERROR without answer): that stays a fault
     dns.addresses(HOST, &[V4], &[]);
     dns.addresses(DOMAIN, &[V4], &[V6]);
