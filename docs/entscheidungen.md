@@ -342,3 +342,14 @@ Abnahmekriterien (Karte 10111EFA), gemessen nur lokal im Mischverkehr-Test (`bot
 1. Ein Besucher am Anschluss eines Massenversenders bekommt immer eine Aufgabe und wird angenommen: 0 von 10 abgewiesen, auch nach 2000 Anfragen derselben Adresse, mit Standardwerten und jeder Beispieldatei.
 2. Der Massenversender wird gebremst: ab der 128. Aufgabe je 5 Minuten 4 Bit mehr (16-fache Arbeit); 200 Anmeldungen kosten ihn mindestens das Sechsfache von 200 Besuchern an eigenen Anschlüssen.
 3. Die Aufgabe bleibt lösbar: höchstens 6 Bit über der Grundschwierigkeit.
+
+## 2026-12-22: Listen-Flut kostet mehr, Standard bleibt „nur zählen“ (Karte 14938AD6)
+Entscheidung: Bei `raise` zählt jede IP-Liste je Einbindung zusätzlich als Ganzes, im Fenster der Rate; ab `rate.slow_at` (128) bekommen ihre Adressen 4 Bit statt `extra_bits` (Zähler `<liste>_slowed`). Keine neue Einstellung, `rate.mode = "off"` schaltet es mit ab, Ausnahmeliste gilt. Die Standardmodi bleiben `count`, gesperrt wird nie.
+Grund: Verteilt über viele Listen-Adressen greift die Rate je Adresse nicht. Ein einzelner Besucher zahlt wie bisher, erst eine Flut wird teurer. `slow_at` statt `raise_at` (40), weil echte Menschen über gemeinsame Rechenzentrums-Ausgänge (VPN, Privacy-Relays) 40 je 5 Minuten eher erreichen. Den Standard auf `raise` zu stellen, braucht weiterhin Pilotzahlen und eigene Entscheidung (05.12.).
+Grenze: Die Aufgabe bleibt lösbar, ein rechnender Angreifer kommt durch. Während einer Flut zahlen auch echte Besucher derselben Liste die 16-fache Arbeit.
+Abnahme (`bot_classes.rs`, lokal): 200 Anmeldungen von 200 Tor-Adressen kommen an, ab der 128. Aufgabe der Liste 4 statt 2 Bit (2.156 statt 800 Arbeitseinheiten); im Standard 16 Bit wie vorher.
+
+## 2026-12-22: Hinweis auf Automatisierung nimmt `HeadlessChrome` dazu (Karte AF2A7CFC)
+Entscheidung: Das Widget meldet `automation` auch, wenn `navigator.userAgent` `HeadlessChrome` enthält. Keine weiteren Browsermerkmale.
+Grund: Ein Startparameter versteckt `navigator.webdriver`, der Name bleibt. Das ist Selbstauskunft per User-Agent (KONZEPT Abschnitt 4, „später, falls gebraucht“), kein Fingerabdruck und kein brüchiges Headless-Merkmal; kein Browser für Menschen nennt sich so, also kein Fehlalarm.
+Grenze: Wer den User-Agent ändert, mit sichtbarem Fenster fährt oder ein eigenes Programm schreibt, bleibt unerkannt; serverseitig ist das nicht prüfbar. Darum nur ein Hinweis, Standard `count`.

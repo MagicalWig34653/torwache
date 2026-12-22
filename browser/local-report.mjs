@@ -10,6 +10,7 @@ const botLabels = {
   tor: "Verteilt über Tor-Adressen",
   datacenter: "Verteilt über Rechenzentren",
   spamhaus_drop: "Verteilt über Spamhaus-DROP-Adressen",
+  tor_flood: "Flut über 200 Tor-Adressen",
   human_timing: "Bot mit Pausen wie ein Mensch",
   visitors_own_line: "Simulierte Besucher am eigenen Anschluss",
   visitors_shared_line: "Simulierte Besucher am Anschluss des Massenversenders",
@@ -116,7 +117,7 @@ export function report({standard, strict, form, bots}) {
 Jedes weitere Bit verdoppelt den Aufwand im Schnitt. „Gebremst“ heißt, dass die Aufgabe schwerer wurde.</p>
 <h2>Bot-Klassen</h2>
 <p>Die Zahl nennt, wie viele Anmeldungen durchkamen. Ab der 40. Anfrage einer Adresse in fünf Minuten wird die Aufgabe schwerer,
-ab der 128. weist der Dienst ab. Im strengeren Profil erschweren auch Listentreffer die Aufgabe.</p>
+ab der 128. noch schwerer. Im strengeren Profil erschweren auch Listentreffer die Aufgabe, eine Flut aus einer Liste stärker.</p>
 ${table("bots", "Bot-Klasse", rows(bots.standard, bots.strict, botLabels, botCell))}
 <h2>Browser auf der Testseite</h2>
 <p>Mittlerer von drei Messwerten, in Klammern der kleinste und größte. Die Rechenzeit schwankt stark, weil jede Aufgabe

@@ -87,6 +87,26 @@ for (const width of [1280, 390]) for (const scheme of ["light", "dark"]) {
   });
 }
 
+// One start flag hides `navigator.webdriver`; headless Chromium still names itself. A browser
+// that people use never does, so it must not be reported.
+for (const {name, userAgent, automation} of [
+  {name: "headless Chromium hiding the webdriver flag is still reported", automation: true},
+  {name: "an ordinary browser is not reported as automated", automation: false,
+    userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"},
+]) test(name, async ({playwright, browserName}) => {
+  test.skip(browserName !== "chromium", "the start flag belongs to Chromium");
+  const browser = await playwright.chromium.launch({args: ["--disable-blink-features=AutomationControlled"]});
+  try {
+    const page = await browser.newPage({userAgent});
+    const challenge = page.waitForRequest("**/v1/challenge");
+    await page.goto(host.url);
+    expect(await page.evaluate(() => navigator.webdriver)).toBe(false);
+    expect((await challenge).postDataJSON()).toMatchObject({automation});
+  } finally {
+    await browser.close();
+  }
+});
+
 test("ready immediately after typing at normal speed", async ({page}) => {
   const challenge = page.waitForRequest("**/v1/challenge", {timeout:5000});
   await page.goto(host.url);
