@@ -394,3 +394,8 @@ Entscheidung:
 2. Ein Einrichtungs-Link ohne Person (Rückweg) mit einem vorhandenen Namen gibt dieser Person einen weiteren Passkey. Wer einen solchen Link hat, darf ohnehin alles (kein Rechtemodell für Personen).
 3. Eigene Domains: Die Sperre ab der ersten Domain bleibt (Karte 43942973). Die Verwaltungsseite fragt davor nach und zeigt auf der Übersicht, wenn keine Domain aktiv ist. `GET /admin/v1/domains` trägt `notice` auch ohne Domain.
 Grund: Zahlen und Gründe widersprachen sich; der Rückweg verlangte einen zweiten Zugang; eine ungeprüfte Domain nahm Formulare unbemerkt vom Netz.
+
+## 2026-12-22: „Sicherheitsprüfung abgeschlossen“ in den Einstellungen abschaltbar (Karte 4E74AE45)
+Entscheidung: Neue Einstellung `done_message = "on"|"off"` in `[defaults]` und je Einbindung, Standard `on`, änderbar per Datei (neue Datenbank), API und MCP. Bei `off` sagt die Antwort auf `challenge` `done_message: false` (sonst fehlt das Feld), und das Widget verhält sich wie bei `hide-complete`; `data-status` bzw. `status` am Formular geht vor. Ersetzt für die Darstellung den Satz vom 21.12., sie gehöre nur zur Seite.
+Grund: Lino will die Zeile überall abschalten können, ohne eingebauten Code zu ändern. Ein An/Aus-Schalter statt der drei Werte von `data-status`, weil nur der Abschluss verlangt ist. Eine Verwaltungsseite bekommt die eigenständige Torwache hier nicht (PR 56 offen; der Schalter für Menschen kommt auf die Torwache-Seite im Newsletter-System).
+Grenze: Ein älteres Image kennt den Schlüssel nicht und startet mit gespeichertem Wert nicht; vor einem Rückweg mit `null` zurücknehmen.

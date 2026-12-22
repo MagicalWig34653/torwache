@@ -146,6 +146,7 @@ fn values(i: &Integration, loaded: &[IpList]) -> Value {
         .collect();
     json!({
         "active": on(&i.active),
+        "done_message": on(&i.done_message),
         "hosts": value(i.hosts.value.clone(), &i.hosts),
         "min_age": {
             "mode": on(&i.min_age_on),

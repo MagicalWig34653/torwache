@@ -93,10 +93,11 @@
       // Allow for timer rounding at the boundary of the server's minimum age.
       new Promise(resolve => setTimeout(resolve, task.min_age_ms + 50)),
     ]);
+    const doneMessage = task.done_message !== false;
     const issued = Date.now();
     const { token } = await post("solve", { challenge: task.challenge, nonce }, signal);
     if (!token || Date.now() - issued >= refreshAfter) throw Error("Missing or stale token");
-    return { token, issued };
+    return { token, issued, doneMessage };
   }
 
   function render(target, options = {}) {
@@ -113,7 +114,9 @@
     const field = document.createElement("input");
     field.type = "hidden";
     field.name = "cf-turnstile-response";
-    const presentation = option("status");
+    // What the form says wins over the setting, which arrives with each task.
+    const own = option("status");
+    let presentation = own;
     const status = document.createElement("span");
     status.className = "torwache-status";
     status.dataset.state = "idle";
@@ -198,6 +201,7 @@
       }
       if (controller.signal.aborted) return;
       failures = 0;
+      presentation = own ?? (result.doneMessage ? null : "hide-complete");
       field.value = result.token;
       expires = result.issued + refreshAfter;
       timer = setTimeout(resume, Math.max(0, expires - Date.now()));

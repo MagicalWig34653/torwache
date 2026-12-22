@@ -271,6 +271,12 @@ test("defaults, IP lists, domains, access, sign out and in again", async ({ page
   await expect(page.getByText(/Versuche bis schwerer von „Standardwert“ auf „20“/)).toBeVisible();
   await expect(page.getByRole("option", { name: "1 Sekunde", exact: true })).toHaveCount(1);
   await shot(page, "10-defaults");
+  // changed by API or MCP only: the history still names it
+  expect(await page.evaluate(async () => (await fetch("/admin/v1/defaults", {
+    method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ done_message: "off" }),
+  })).status)).toBe(200);
+  await page.reload();
+  await expect(page.getByText("Hinweis nach der Prüfung von „Standardwert“ auf „Aus“")).toBeVisible();
 
   await nav.getByRole("link", { name: "IP-Listen" }).click();
   await expect(page.getByRole("heading", { name: "Keine Liste eingerichtet" })).toBeVisible();

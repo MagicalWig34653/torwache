@@ -139,6 +139,7 @@ const fieldNames: Record<string, string> = {
   'rate.reject_at': 'Versuche bis abgewiesen', // history written before the rate stopped refusing
   'rate.window_s': 'Zeitraum der Versuche (Sekunden)',
   'automation.mode': 'Automatisierter Browser',
+  done_message: 'Hinweis nach der Prüfung',
   'ip_lists.tor.mode': 'Tor-Netz',
   'ip_lists.spamhaus_drop.mode': 'Spamhaus-Sperrliste',
   'ip_lists.datacenter.mode': 'Rechenzentren',
