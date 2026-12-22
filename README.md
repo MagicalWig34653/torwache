@@ -136,6 +136,11 @@ nur diese Einbindung nimmt nichts an (`secret_missing`).
 Grund (`used`, `expired`, `too_early`, `bad_secret`, `bad_origin` …) und Erschwernisse je Mechanismus
 (`rate_raised`, `rate_slowed`, `automation_raised`, `tor_raised` …). Geschrieben wird alle zehn Sekunden und beim Beenden.
 
+**Ungewöhnlich viel Betrieb:** Hat eine Einbindung in dieser oder der letzten Stunde mindestens 100 Aufgaben und mindestens
+dreimal so viele wie in ihrer üblichen Spitzenstunde, nennt die Statistik das unter `surge` (Beginn der Stunde, Aufgaben,
+üblicher Wert) und das Log einmal je Stunde. Es wird nichts erschwert. So fällt Versand über viele Adressen auf, den die
+Rate je Adresse nicht sieht; langsam verteilten Versand unter der Schwelle erkennt Torwache nicht.
+
 ## Widget und Wechsel von Turnstile
 
 Für eine bestehende Seite wie [das Kontaktformular](browser/contact.html) ändern sich im Browser nur die

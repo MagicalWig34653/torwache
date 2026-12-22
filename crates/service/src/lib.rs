@@ -258,6 +258,8 @@ pub struct Service {
     ceremonies: Mutex<auth::Ceremonies>,
     /// Set by "update now"; the thread that keeps the IP lists fresh takes it.
     refresh: AtomicBool,
+    /// Per integration the latest hour whose surge is already in the log.
+    surges_logged: Mutex<BTreeMap<String, u64>>,
 }
 
 impl Deref for Service {
@@ -301,6 +303,7 @@ impl Service {
             lists_dir: paths.lists,
             origin: None,
             ceremonies: Mutex::default(),
+            surges_logged: Mutex::default(),
             refresh: AtomicBool::new(false),
         };
         service.load_domains()?;
@@ -334,12 +337,37 @@ impl Service {
         warnings
     }
 
+    /// For the log: integrations with unusual traffic, each hour once.
+    pub fn surge_warnings(&self, now_ms: u64) -> Vec<String> {
+        let surges = self.guard.surges(now_ms).unwrap_or_else(|e| {
+            eprintln!("{e}");
+            BTreeMap::new()
+        });
+        let mut logged = self
+            .surges_logged
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        surges
+            .into_iter()
+            .filter(|(name, surge)| logged.insert(name.clone(), surge.time) < Some(surge.time))
+            .map(|(name, surge)| {
+                format!(
+                    "warning: [integration.{name}] unusual traffic: {} challenges within one hour, usually at most {}",
+                    surge.challenges, surge.usual
+                )
+            })
+            .collect()
+    }
+
     /// Regular upkeep: forgets what has expired and writes what was counted.
     pub fn maintain(&self, now_ms: u64) {
         if let Err(e) = self.guard.flush().and_then(|()| self.guard.prune(now_ms)) {
             eprintln!("{e}");
         }
         self.db.prune(now_ms);
+        for warning in self.surge_warnings(now_ms) {
+            eprintln!("{warning}");
+        }
     }
 
     /// Asks for every loaded IP list to be fetched now instead of when it is due. The names of
