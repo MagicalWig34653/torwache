@@ -185,6 +185,9 @@ test("sign in, create a way in with a preview, keep its key, see the numbers, ch
     const again = await request.post(host.api + "/v1/challenge", { headers: { Origin: origin }, data: { sitekey, action: "contact" } });
     expect(again.status()).toBe(200);
   }
+  // first what the service counted, so that a failure says which side is wrong
+  const counted = () => page.evaluate(async () => (await (await fetch("/admin/v1/stats?resolution=day")).json()).integrations.kontaktformular.totals);
+  await expect.poll(counted).toMatchObject({ challenge: 71, rate_raised: 44, rate_slowed: 8 });
   await page.getByRole("link", { name: "Übersicht" }).first().click();
   // tries 20 to 71 of this address, the slowed ones included
   await expect(page.getByTestId("raised")).toHaveText("52");
