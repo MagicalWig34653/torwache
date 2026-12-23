@@ -2,7 +2,8 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { chromium, test, expect } from "@playwright/test";
+import { chromium } from "@playwright/test";
+import { test, expect } from "./e2e-system-links.mjs";
 import { fixture } from "./fixture.mjs";
 import { report } from "./local-report.mjs";
 

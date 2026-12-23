@@ -1,0 +1,75 @@
+version: '3.8'
+# Swarm stack: exactly one instance (SQLite on a node-local volume), reached through an external reverse proxy.
+# Configure via .env.example (setup.sh writes the .env) and the external Swarm secrets referenced at the bottom.
+services:
+  torwache:
+    image: ${TORWACHE_IMAGE:-ghcr.io/magicalwig34653/torwache:latest}
+    networks: [default]
+    environment:
+      TORWACHE_LIST_TOR: "${TORWACHE_LIST_TOR:-off}"
+      TORWACHE_LIST_SPAMHAUS_DROP: "${TORWACHE_LIST_SPAMHAUS_DROP:-off}"
+      TORWACHE_LIST_DATACENTER: "${TORWACHE_LIST_DATACENTER:-off}"
+      TORWACHE_PROXIES: "${TORWACHE_PROXIES:-}"
+      TORWACHE_PUBLIC_HOST: "${TORWACHE_PUBLIC_HOST:-}"
+      TORWACHE_PUBLIC_IPS: "${TORWACHE_PUBLIC_IPS:-}"
+      TORWACHE_DNS_SERVER: "${TORWACHE_DNS_SERVER:-}"
+      TORWACHE_ADMIN_ADDRESS: "${TORWACHE_ADMIN_ADDRESS:-127.0.0.1:8081}"
+    configs:
+      - source: settings
+        target: /etc/torwache/torwache.toml
+      - source: healthcheck
+        target: /healthcheck.sh
+    secrets:
+      - torwache_key
+      - admin_token
+      - contact_secret
+    volumes:
+      - data:/var/lib/torwache
+    healthcheck:
+      test: [CMD, /bin/sh, /healthcheck.sh]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.labels.torwache == true
+      resources:
+        limits:
+          cpus: '${TORWACHE_CPU_LIMIT:-0}'
+          memory: ${TORWACHE_MEMORY_LIMIT:-0}
+      update_config:
+        parallelism: 1
+        delay: 5s
+        order: stop-first
+        monitor: 30s
+        failure_action: rollback
+      rollback_config:
+        parallelism: 1
+        order: stop-first
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+networks:
+  default:
+    driver: overlay
+    attachable: true
+volumes:
+  data:
+configs:
+  settings:
+    file: ${TORWACHE_SETTINGS_FILE:-../../settings.local.toml}
+  healthcheck:
+    file: ./healthcheck.sh
+secrets:
+  torwache_key:
+    external: true
+    name: ${TORWACHE_KEY_SECRET:-torwache_torwache_key}
+  admin_token:
+    external: true
+    name: ${ADMIN_TOKEN_SECRET:-torwache_admin_token}
+  contact_secret:
+    external: true
+    name: ${CONTACT_SECRET_SECRET:-torwache_contact_secret}

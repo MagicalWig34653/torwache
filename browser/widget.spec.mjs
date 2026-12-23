@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./e2e-system-links.mjs";
 import { fixture } from "./fixture.mjs";
 
 let host;

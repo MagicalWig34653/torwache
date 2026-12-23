@@ -4,3 +4,6 @@
 /.env.new
 /settings.local.toml
 /stack.override.yml
+/.env.bak*
+/.env.retire
+/.env.??????

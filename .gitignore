@@ -2,3 +2,9 @@
 /browser/node_modules
 /browser/test-results
 /browser/local-results
+/.env.bak*
+/.env.retire
+/.env
+/secrets/
+/backups/
+/settings.local.toml

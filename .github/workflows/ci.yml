@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: ShellCheck
-        run: shellcheck -x deploy/*.sh deploy/branch/*.sh tests/*.sh
+        run: shellcheck -x deploy/*.sh deploy/branch/*.sh deploy/swarm/*.sh scripts/*.sh tests/*.sh
       - run: tests/deploy-update.sh
       - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
       - run: cargo fmt --all --check
