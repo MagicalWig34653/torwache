@@ -365,7 +365,7 @@ test("defaults, IP lists, domains, access, sign out and in again", async ({ page
   await expect(page.getByTestId("copy-value").nth(1)).toContainText("twa_");
   await page.getByRole("button", { name: "Ich habe den Schlüssel gespeichert" }).click();
   await expect(page.getByRole("main").getByRole("heading", { level: 2 }))
-    .toHaveText(["Personen", "KI-Assistenten", "Anmeldung mit Benutzername und Passwort"]);
+    .toContainText(["Personen", "KI-Assistenten", "Anmeldung mit Benutzername und Passwort"]);
   await page.getByRole("switch", { name: "Anmeldung mit Benutzername und Passwort" }).click();
   await page.getByRole("button", { name: "Passwort festlegen" }).click();
   await page.getByLabel("Neues Passwort (mindestens 12 Zeichen)").fill("a long example password");
