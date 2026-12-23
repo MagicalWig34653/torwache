@@ -265,6 +265,7 @@ test("service outage, retry, recovery on input and failed submission", async ({p
   await expect(status).toHaveText(retry);
   await shot(page, "retry");
   await expect(status).toHaveText(failure, {timeout:35000});
+  await expect(page.locator("button canvas.torwache-seal")).toHaveAttribute("data-state", "unavailable");
   await shot(page, "failure");
   await host.start();
   await page.keyboard.type(" ");
@@ -576,4 +577,74 @@ test("the settings hide the done message; an attribute on the form wins", async 
   await page.evaluate(() => turnstile.render(".cf-turnstile", {sitekey: "sk_contact_0001", action: "contact", status: "visible"}));
   await solved();
   expect(await hidden()).toBe(false);
+});
+
+const seal = "button canvas.torwache-seal";
+// The seal is drawn on a canvas: count painted pixels instead of comparing images.
+const painted = locator => locator.evaluate(canvas =>
+  canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data.filter((v, i) => i % 4 === 3 && v > 40).length);
+
+test("the seal sits in the submit button and follows the check", async ({page}) => {
+  await page.goto(host.url);
+  const mark = page.locator(seal);
+  await expect(mark).toHaveAttribute("data-state", "done");
+  // The page replaced the button text when the token arrived; the seal stays.
+  await expect(page.getByRole("button")).toHaveText("Nachricht senden");
+  await expect(page.getByRole("button", {name: "Nachricht senden", exact: true})).toHaveCount(1);
+  await expect(mark).toHaveCount(1);
+  await expect(mark).toHaveAttribute("aria-hidden", "true");
+  expect(await mark.boundingBox()).toMatchObject({width: 42, height: 42});
+  expect(await painted(mark)).toBeGreaterThan(500);
+  await page.evaluate(() => turnstile.remove());
+  await expect(mark).toHaveCount(0);
+});
+
+test("the seal can be restyled by the page's stylesheet", async ({page}) => {
+  await page.goto(host.url);
+  await page.addStyleTag({content: "button .torwache-seal { width: 30px; height: 30px; color: rgb(200, 0, 0) }"});
+  const mark = page.locator(seal);
+  await expect(mark).toHaveAttribute("data-state", "done");
+  expect(await mark.boundingBox()).toMatchObject({width: 30, height: 30});
+  // Redrawn at the new size and in the new colour.
+  await expect.poll(() => mark.evaluate(canvas => {
+    const data = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+    let red = 0, other = 0;
+    for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 100) data[i] > 150 && data[i + 1] < 60 ? red++ : other++;
+    return canvas.width === Math.round(30 * devicePixelRatio) && red > other;
+  })).toBe(true);
+});
+
+test("the seal can be switched off per form", async ({page}) => {
+  await page.goto(host.url + "/explicit");
+  await page.evaluate(sitekey => turnstile.render(".cf-turnstile", {sitekey, action: "contact", seal: "off"}), host.sitekey);
+  await expect(page.locator(field)).toHaveValue(/.+/);
+  await expect(page.locator("canvas")).toHaveCount(0);
+  await page.evaluate(sitekey => {
+    turnstile.remove();
+    const element = document.querySelector(".cf-turnstile");
+    element.dataset.seal = "off";
+    turnstile.render(element, {sitekey, action: "contact"});
+  }, host.sitekey);
+  await expect(page.locator(field)).toHaveValue(/.+/);
+  await expect(page.locator("canvas")).toHaveCount(0);
+});
+
+test("a submit button added later gets the seal, other buttons do not", async ({page}) => {
+  await page.goto(host.url + "/three");
+  await page.evaluate(async sitekey => {
+    await window.load();
+    const form = document.querySelector("form");
+    form.insertAdjacentHTML("beforeend", '<button type="button">Abbrechen</button>');
+    turnstile.render("#w1", {sitekey, action: "contact"});
+    form.insertAdjacentHTML("beforeend", "<button>Senden</button>");
+  }, host.sitekey);
+  await expect(page.getByRole("button", {name: "Senden"}).locator("canvas")).toHaveAttribute("data-state", "done");
+  await expect(page.getByRole("button", {name: "Abbrechen"}).locator("canvas")).toHaveCount(0);
+});
+
+test("the seal is animated only without reduced motion", async ({page}) => {
+  await page.emulateMedia({reducedMotion: "no-preference"});
+  await page.goto(host.url);
+  await expect(page.locator(seal)).toHaveAttribute("data-state", "done");
+  await expect.poll(() => painted(page.locator(seal))).toBeGreaterThan(500);
 });
