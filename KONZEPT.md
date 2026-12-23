@@ -2,8 +2,8 @@
 
 Stand 23.12.2026, Fassung 5 mit **Nachtrag „Einbettung und Eigenbetrieb“** (Abschnitt 15). **Gebaut und getestet:** der Kern
 (`verification`) samt Einbettungsschnittstelle, der Dienst mit SQLite-Datenbank, Verwaltungs-API, MCP und Statistik, IP-Listen, Widget,
-Image und Stack für Compose und Swarm (Branch `deploy`). Der erste Einbau in ein Gastsystem (Newsletter) ist gemergt. **Offen:** die Management-PWA; die Anbindung des Formular-Backends
-ist gebaut, aber nicht gemergt und nicht ausgerollt.
+Management-PWA, Image und Stack für Compose und Swarm (Branch `deploy`). Der erste Einbau in ein Gastsystem (Newsletter) ist gemergt.
+**Offen:** die Baukarten in Abschnitt 15; die Anbindung ist nur im alten Formular-Server (PHP) gebaut, nicht gemergt und nicht ausgerollt.
 Die Entscheidungen stehen in Abschnitt 14 und in `docs/entscheidungen.md`. Zahlen zur Wirkung sind Festlegungen oder Vorschläge, keine Messwerte.
 
 Öffentliches Repository: <https://github.com/MagicalWig34653/torwache>
@@ -24,7 +24,7 @@ Abschnitt 5 zu IP-Listen).
 - Eigene API unter `/v1/`; dazu eine schmale Turnstile-Umstiegsschicht.
 - Neustart und Ablauf führen zu keiner Ablehnung durch alte Tokens; beim Update bleibt eine kurze Ausfalllücke (Abschnitt 7).
 - Entscheidungen (beschlossen am 07.12.2026): Abschnitt 14.
-- **Nachtrag 20.12.2026:** ein Kern für zwei Betriebsarten, eingebettet (zuerst im Newsletter-System, Pilot) und eigenständig mit eigener Datenbank, Management-PWA und API; Schalter und Statistik je Eingangsweg. Nach der Vorgabe vom 21.12. sollen die Formulare die eigenständige Torwache nutzen; die Anbindung ist gebaut, noch nicht gemergt und nicht ausgerollt (Abschnitt 15).
+- **Nachtrag 20.12.2026:** ein Kern für zwei Betriebsarten, eingebettet (zuerst im Newsletter-System, Pilot) und eigenständig mit eigener Datenbank, Management-PWA und API; Schalter und Statistik je Eingangsweg. Nach der Vorgabe vom 21.12. sollen die Formulare die eigenständige Torwache nutzen; die Anbindung ist nur im alten Formular-Server (PHP) gebaut, noch nicht gemergt und nicht ausgerollt (Abschnitt 15).
 
 ## 1. Bedrohungsmodell
 
@@ -79,7 +79,7 @@ Aufgaben selbst werden nicht gespeichert (signiert, zustandslos). Die Rate je IP
 - `action` trennt Formulare, damit ein Token des Kontaktformulars nicht für ein anderes Formular gilt.
 - Fehlergründe sind feste Kennungen (`expired`, `used`, `bad_signature`, `wrong_action`, `bad_secret`, `before_start` für Aufgaben von vor dem Anlegen der Datenbank, `too_early` für zu früh gelöste Aufgaben bei `/v1/solve`, dazu `bad_solution`, `bad_sitekey`, `bad_origin`, `bad_request`, `unavailable`); keine Details über Signale.
 - `GET /healthz`; die Zahlen je Ergebnis und Einbindung (ohne IP) liefert die Verwaltung.
-- Verwaltet wird über Verwaltungs-API und MCP auf eigener Adresse (Abschnitt 6); Secrets bleiben Dateien. Die Management-PWA folgt (Abschnitt 15).
+- Verwaltet wird über Verwaltungs-API und MCP auf eigener Adresse (Abschnitt 6); Secrets bleiben Dateien. Für Menschen gibt es dazu die Management-PWA (Abschnitt 15).
 
 ## 4. Signale: was taugt, was ist Theater
 
@@ -252,7 +252,7 @@ Je Einbindung gehören dazu: Name, `sitekey`, Verweis auf das Secret, erlaubte `
   was geerbt und was eigen ist.
 - **Zahlen** je Einbindung und Mechanismus über die Verwaltung; `GET /healthz` zeigt je Einbindung nur `ok`, `weakened`, `off` oder
   `secret_missing` (Secret-Datei fehlt; nur diese Einbindung nimmt nichts an).
-- **Für Menschen** folgt die Management-PWA auf derselben API (Abschnitt 15, ersetzt Entscheidung 7); Tastatur, VoiceOver, hell und dunkel
+- **Für Menschen** gibt es die Management-PWA auf derselben API (Abschnitt 15, ersetzt Entscheidung 7); Tastatur, VoiceOver, hell und dunkel
   gelten dort.
 
 ### Wirkung auf Statuscodes und Texte bei Ablehnung
@@ -395,8 +395,8 @@ Nicht angeboten: sichtbare Varianten, `cData`, Idempotenzschlüssel, reCAPTCHA-E
 
 ## 10. Anbindung an einen Formular-Server
 
-Nach der Vorgabe vom 21.12.2026 soll der Formular-Server die eigenständige Torwache nutzen; die Anbindung ist gebaut, noch nicht gemergt
-und nicht ausgerollt (Abschnitt 15, „Formular-Backend“). Ein eingebautes Modul
+Nach der Vorgabe vom 21.12.2026 soll der Formular-Server die eigenständige Torwache nutzen; die Anbindung ist im alten Formular-Server (PHP) gebaut, noch nicht
+gemergt und nicht ausgerollt, der neue fehlt noch (Abschnitt 15, „Formular-Backend“). Ein eingebautes Modul
 kommt später, der Weg ist offen. Die Punkte unten sind die Vorlage für beides, nicht der Stand der Anbindung.
 
 - Anbieter je Formular wählbar (`turnstile`, `own`, `off`); ohne Angabe bleibt alles wie bisher.
