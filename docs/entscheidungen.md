@@ -484,3 +484,7 @@ Reverse Proxy hängt dafür im Stack-Netz.
 Grund: main hat die Swarm-Einrichtung auf die Vorlage umgestellt; ohne die Frage wäre die Verwaltungsseite dort nur per
 Handeintrag einschaltbar gewesen.
 Nachtrag: Die Stufen beim Rechenaufwand folgen dem neuen Standard (Karte 4B399C1C): „Normal“ ist 18 Bit, „Leicht“ 16, „Hoch“ 20, „Sehr hoch“ 22.
+
+## 2026-12-23: Konzept-Nachtrag auf den Stand gebracht (Karte 29214EA5)
+Entscheidung: KONZEPT.md Abschnitt 15 bleibt der eine Nachtrag und wird ergänzt: Einbau ins Newsletter-System wie gebaut, Formular-Backend über die eigenständige Torwache (Lino, 21.12.: eigenständiger Betrieb soll auch für die Formulare genutzt werden; ersetzt „Formular-Server ruht“ vom 20.12. insoweit), Regel „jede Funktion in PWA und MCP genau einmal“, Fallbeispiel Wiederholungsangriff als offene Anforderungen. „Branch `deploy` ohne Verlauf“ heißt: ohne Quelltext und Verlauf von `main`; Anhängen und Fast-Forward bleiben (20.12.).
+Grund: Der Nachtrag vom 20.12. war durch Linos Vorgabe vom 21.12. und den gemergten Newsletter-Einbau überholt.
