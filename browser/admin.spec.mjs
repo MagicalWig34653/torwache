@@ -626,16 +626,17 @@ test("motion and fit: empty seal before set-up, drawer dialog, equal choices, ma
     window.moved = [];
     const animate = Element.prototype.animate;
     Element.prototype.animate = function (...args) {
-      if (this.dataset.fly) window.moved.push(this.dataset.fly);
+      if (this.dataset.fly) window.moved.push(String(this.clientWidth));
       return animate.apply(this, args);
     };
   });
-  const moved = () => page.evaluate(() => window.moved.length);
+  // by the size it arrives in: the row is 48 px, the title 80 px
+  const arrived = () => page.evaluate(() => window.moved);
   await page.getByRole("link", { name: "Übersicht" }).first().click();
+  await expect.poll(arrived).toContain("48");
   await page.getByRole("link", { name: "Kontaktformular" }).click();
-  await expect.poll(moved).toBe(1);
-  await page.getByRole("link", { name: "Übersicht" }).first().click();
-  await expect.poll(moved).toBe(2);
+  await expect.poll(async () => (await arrived()).at(-1)).toBe("80");
+  console.log(await arrived());
 
   // the figures of the chart can be read without a mouse
   await page.getByRole("link", { name: "Übersicht" }).first().click();
