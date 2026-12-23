@@ -59,7 +59,23 @@ main() {
         fi
     fi
     [ "$ADOPTING" = 1 ] || load_env
-    if [ "$MODE" = swarm ]; then need_manager; else need_compose; fi
+    if [ "$MODE" = swarm ]; then
+        need_manager
+        # a Swarm installation is updated the way every server project is: deploy/swarm/update.sh
+        if [ "$ADOPTING" = 0 ]; then
+            set --
+            [ -z "$TAG" ] || set -- "$@" --tag "$TAG"
+            [ "$ROLLBACK" = 0 ] || set -- "$@" --rollback
+            [ "$REDEPLOY" = 0 ] || set -- "$@" --redeploy
+            [ "$SKIP_BACKUP" = 0 ] || set -- "$@" --skip-backup
+            [ "$NO_PULL" = 0 ] || set -- "$@" --no-pull
+            [ "$DRY" = 0 ] || set -- "$@" --dry-run
+            [ "$YES" = 0 ] || set -- "$@" --yes
+            exec "$ROOT/deploy/swarm/update.sh" "$@"
+        fi
+    else
+        need_compose
+    fi
 
     CURRENT=$IMAGE
     PREVIOUS=$(env_get TORWACHE_IMAGE_PREVIOUS)

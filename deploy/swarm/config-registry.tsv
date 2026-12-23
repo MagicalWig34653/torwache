@@ -1,0 +1,2 @@
+#key	group	type	default	unit	min	max	choices	apply	secret	summary
+# Torwache führt keine eigenen Umgebungs-Einstellungen: Einbindungen, Raten und IP-Listen stellt seine Verwaltung ein.

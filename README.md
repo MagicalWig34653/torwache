@@ -135,8 +135,8 @@ ausführen kann, macht einen neuen Link (gültig 15 Minuten, einmal; die Befehle
 [docs/deployment.md](docs/deployment.md#passkey-verloren)):
 
 ```sh
-# Swarm (guard ist der Stack-Name)
-docker exec "$(docker ps -q --filter label=com.docker.swarm.service.name=guard_torwache)" torwache recovery-link
+# Swarm (torwache ist der Stack-Name, bei älteren Stacks meist guard)
+docker exec "$(docker ps -q --filter label=com.docker.swarm.service.name=torwache_torwache)" torwache recovery-link
 # Compose, im Betriebsordner
 docker compose -f stack.yml exec torwache torwache recovery-link
 ```

@@ -44,6 +44,8 @@ stop_service || fail "Dienst nicht angehalten; nichts geändert"
 docker run --rm -i --user 0 --network none -v "$(data_volume):/data" --entrypoint sh "$IMAGE" -c \
     'find /data -mindepth 1 -delete && tar -C /data -xzf -' <"$FROM/data.tar.gz" ||
     fail "Zurückspielen gescheitert; Dienst bleibt angehalten. Erneut ausführen."
+# an installation of deploy/swarm/setup.sh has no secrets/ yet
+[ -d secrets ] || (umask 077; mkdir secrets)
 for file in "$FROM"/secrets/*; do
     [ -f "$file" ] || continue
     name=${file##*/}
@@ -54,7 +56,12 @@ for file in "$FROM"/secrets/*; do
         note "secrets/$name ist anders als in der Sicherung und bleibt, wie es ist"
     fi
 done
-start_service || fail "Dienst nicht gestartet"
+if [ "$MODE" = swarm ]; then
+    # deploy, not only scale up: after a failed update Swarm has gone back to another image than .env names
+    deploy_service || { show_logs; fail "Der Dienst meldet sich nicht gesund (Log oben)"; }
+else
+    start_service || fail "Dienst nicht gestartet"
+fi
 wait_healthy || { show_logs; fail "Der Dienst meldet sich nicht gesund (Log oben)"; }
 health_report || warn "Der Dienst läuft, aber nicht alles ist in Ordnung."
 step "Zurückgespielt"

@@ -507,3 +507,37 @@ fn a_solution_turned_away_counts_as_rejected() {
     assert_eq!(signup.totals["too_early"], 1);
     assert_eq!((signup.passed, signup.rejected), (0, 1));
 }
+
+/// The bits of the last of `requests` challenges from one address.
+fn bits_after(config: &str, requests: u32) -> u8 {
+    let integrations = settings::load(config, &[]).unwrap();
+    let settings = Settings::new(integrations, |_, _| Ok(SECRET.into())).unwrap();
+    let key = SigningKey::new(&[7; 32]).unwrap();
+    let guard = Guard::new(key, settings, &[], Box::new(HostStore::default()));
+    let request = Request {
+        automation: true,
+        ..request("sk_signup")
+    };
+    let origin = Some("https://www.example.org");
+    let mut bits = 0;
+    for _ in 0..requests {
+        let issued = guard.challenge(&request, origin, ip("192.0.2.7"), T);
+        bits = issued.unwrap().bits;
+    }
+    bits
+}
+
+/// A native program computes four times as much as with 16 bits, and no surcharge makes a
+/// challenge harder than the hardest one a visitor could get from the rate before.
+#[test]
+fn built_in_difficulty_is_18_bits_and_surcharges_stop_at_22() {
+    let signup = "[integration.signup]\nsitekey = \"sk_signup\"\nsecret_file = \"x\"\n\
+                  hosts = [\"www.example.org\"]\n";
+    assert_eq!(bits_after(signup, 1), 18);
+    assert_eq!(bits_after(signup, 128), 22);
+    let raise = "automation = { mode = \"raise\", extra_bits = 6 }\n";
+    assert_eq!(bits_after(&format!("{signup}{raise}"), 128), 22);
+    // an operator who chose a base of 22 or less never gets more than 22
+    let heavy = format!("{signup}{raise}pow = {{ bits = 21 }}\n");
+    assert_eq!(bits_after(&heavy, 1), 22);
+}

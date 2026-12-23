@@ -67,14 +67,36 @@ case "$MODE" in
     *) fail "--mode ist compose oder swarm" ;;
 esac
 case "$STACK" in *[!A-Za-z0-9_-]* | '') fail "Stack-Name nur aus Buchstaben, Ziffern, - und _" ;; esac
-# An installation from before these scripts is taken over by update.sh, never set up a second time.
+# Swarm is set up the way every server project is (deploy/swarm/setup.sh); --mode swarm leads there.
 if [ "$MODE" = swarm ]; then
-    ! docker service inspect "$(service_name)" >/dev/null 2>&1 ||
-        fail "Der Dienst $(service_name) läuft schon: ./update.sh übernimmt ihn"
-else
-    [ -z "$(TORWACHE_IMAGE=unused compose ps -a -q torwache 2>/dev/null)" ] ||
-        fail "Zu diesem Ordner gibt es schon Container: ./update.sh übernimmt sie"
+    if [ -n "$RESTORE" ]; then
+        # keys and settings of the old server, before the wizard reads them
+        (umask 077; mkdir -p secrets)
+        for file in "$RESTORE"/secrets/*; do
+            [ ! -f "$file" ] || [ -e "secrets/${file##*/}" ] || cp "$file" secrets/
+        done
+        for file in .env settings.local.toml stack.override.yml; do
+            [ ! -f "$RESTORE/$file" ] || [ -e "$file" ] || cp "$RESTORE/$file" "$file"
+        done
+    fi
+    set --
+    [ -z "$STACK_ARG" ] || set -- "$@" --stack "$STACK_ARG"
+    [ "$TAG" = latest ] || set -- "$@" --tag "$TAG"
+    [ "$YES" = 0 ] || set -- "$@" --non-interactive --yes
+    [ "$DRY" = 0 ] || set -- "$@" --dry-run
+    [ -z "$HOST" ] || export SETUP_HOST="$HOST"
+    [ -z "$PROXIES" ] || export SETUP_TORWACHE_PROXIES="$PROXIES"
+    [ -z "$ADMIN_URL" ] || export SETUP_TORWACHE_ADMIN_ORIGIN="$ADMIN_URL"
+    [ -z "$PUBLIC_URL" ] || export SETUP_TORWACHE_PUBLIC_URL="$PUBLIC_URL"
+    [ -z "$PUBLIC_HOST" ] || export SETUP_TORWACHE_PUBLIC_HOST="$PUBLIC_HOST"
+    [ -z "$PUBLIC_IPS" ] || export SETUP_TORWACHE_PUBLIC_IPS="$PUBLIC_IPS"
+    bash "$ROOT/deploy/swarm/setup.sh" "$@" || exit
+    if [ -n "$RESTORE" ] && [ "$DRY" = 0 ]; then "$ROOT/restore.sh" "$RESTORE" --yes --skip-backup; fi
+    exit 0
 fi
+# An installation from before these scripts is taken over by update.sh, never set up a second time.
+[ -z "$(TORWACHE_IMAGE=unused compose ps -a -q torwache 2>/dev/null)" ] ||
+    fail "Zu diesem Ordner gibt es schon Container: ./update.sh übernimmt sie"
 
 if [ -z "$RESTORE" ] && [ ! -f settings.local.toml ]; then
     if [ -z "$HOST" ]; then
@@ -96,17 +118,6 @@ if [ "$DRY" = 1 ]; then
     exit 0
 fi
 confirm "Jetzt einrichten und starten?"
-
-label_node=
-if [ "$MODE" = swarm ]; then
-    labelled=$(docker node ls -q --filter node.label=torwache=true)
-    self=$(docker info -f '{{.Swarm.NodeID}}')
-    if [ -z "$labelled" ]; then
-        label_node=$self
-    elif [ "$labelled" != "$self" ]; then
-        fail "Ein anderer Knoten trägt das Label torwache=true: die Skripte dort ausführen (er muss Manager sein)"
-    fi
-fi
 
 step "Schlüssel"
 (
@@ -147,7 +158,6 @@ fi
 chmod 644 settings.local.toml
 
 env_set TORWACHE_MODE "$MODE"
-[ "$MODE" != swarm ] || env_set TORWACHE_STACK "$STACK"
 env_set TORWACHE_SETTINGS_FILE ./settings.local.toml
 [ -z "$PROXIES" ] || env_set TORWACHE_PROXIES "$PROXIES"
 if [ -n "$RESTORE" ]; then
@@ -172,7 +182,6 @@ if [ "$NO_PULL" = 0 ]; then docker pull -q "$TARGET" >/dev/null || fail "Image $
 have_image "$TARGET" || fail "Image $TARGET fehlt auf diesem Rechner"
 TARGET=$(pin_image "$TARGET")
 env_set TORWACHE_IMAGE "$TARGET"
-[ -z "$label_node" ] || docker node update --label-add torwache=true "$label_node" >/dev/null
 
 step "Start"
 if ! deploy_service; then

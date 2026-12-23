@@ -46,6 +46,12 @@ load_env() { # .env wins over values left in the shell
     STACK=$(env_get TORWACHE_STACK)
     STACK=${STACK:-guard}
     IMAGE=$(env_get TORWACHE_IMAGE)
+    # an env file of deploy/swarm/setup.sh names the tag only
+    tag=$(env_get TORWACHE_IMAGE_TAG)
+    if [ -z "$IMAGE" ] && [ -n "$tag" ]; then
+        IMAGE="$(image_repo):$tag"
+        MODE=${MODE:-swarm}
+    fi
 }
 image_repo() {
     repo=${TORWACHE_IMAGE_REPO:-$(env_get TORWACHE_IMAGE_REPO)}
@@ -74,12 +80,8 @@ compose() {
 quiet() { # COMMAND...: Docker's progress and notes only matter when it fails
     out=$("$@" 2>&1) || { printf '%s\n' "$out" | grep -v 'level=warning' >&2 || true; return 1; }
 }
-stack_deploy() {
-    if [ -f "$ROOT/stack.override.yml" ]; then
-        docker stack deploy --resolve-image never -c "$ROOT/stack.yml" -c "$ROOT/stack.override.yml" "$STACK"
-    else
-        docker stack deploy --resolve-image never -c "$ROOT/stack.yml" "$STACK"
-    fi
+stack_deploy() { # the one way a Swarm stack is deployed
+    STACK="$STACK" TORWACHE_IMAGE="$IMAGE" ENV_FILE="$ENV_FILE" "$ROOT/scripts/swarm-deploy.sh"
 }
 service_name() { printf '%s_torwache' "$STACK"; }
 container_id() { # the running container on this host, or nothing
@@ -137,7 +139,7 @@ show_logs() {
 # What a deploy reads besides the image: a change here means "deploy again".
 files_fingerprint() {
     {
-        for f in stack.yml stack.override.yml; do
+        for f in stack.yml stack.override.yml deploy/swarm/stack.yaml deploy/swarm/stack.port.yaml scripts/swarm-deploy.sh; do
             if [ -f "$ROOT/$f" ]; then cat "$ROOT/$f"; fi
         done
         [ ! -f "$ENV_FILE" ] || grep -v '^TORWACHE_\(IMAGE\|DEPLOYED\|LAST_BACKUP\)' "$ENV_FILE" || true
@@ -283,6 +285,16 @@ make_backup() { # KEEP -> BACKUP
         mkdir -p "$ROOT/backups" "$BACKUP.partial/secrets"
     )
     chmod 700 "$ROOT/backups"
+    # an installation of deploy/swarm/setup.sh keeps its keys only as Swarm secrets: read them while the service runs
+    if [ "$MODE" = swarm ]; then
+        id=$(container_id)
+        for name in torwache_key admin_token contact_secret; do
+            [ -f "$ROOT/secrets/$name" ] && continue
+            [ -n "$id" ] && (umask 077; docker exec "$id" cat "/run/secrets/$name" >"$BACKUP.partial/secrets/$name" 2>/dev/null) && continue
+            rm -f "$BACKUP.partial/secrets/$name"
+            warn "Schlüssel $name nicht lesbar (Dienst läuft nicht): er fehlt in dieser Sicherung."
+        done
+    fi
     stop_service || fail "Dienst für die Sicherung nicht angehalten"
     ok=1
     (

@@ -1,0 +1,4 @@
+# Ausführliche Erklärungen für settings.sh (--info KEY und Menü). Spalten: key<TAB>Text; \n = Zeilenumbruch.
+TORWACHE_PROXIES	Hinter einem Reverse Proxy sieht Torwache nur dessen Adresse.\nSteht sie hier, gilt sein X-Forwarded-For und jede besuchende Person hat ihre eigene Rate.
+TORWACHE_PORT	Der Reverse Proxy (TLS) zeigt auf diesen Port des Knotens mit dem Label torwache=true.\nVor direktem Zugriff von außen per Firewall schützen.
+TORWACHE_IMAGE_TAG	update.sh setzt ihn auf das neueste sha-Tag.\nMit --tag lässt sich ein bestimmter Stand wählen.

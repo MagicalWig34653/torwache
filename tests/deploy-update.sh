@@ -10,7 +10,7 @@ out=$(ROOT=deploy sh -c '. deploy/lib.sh; quiet sh -c "echo level=warning msg=re
 test "$out" = "real error"
 git init -q --bare "$dir/remote"
 git init -q -b main "$dir/main"
-git archive "$(git write-tree)" deploy docs tests > "$dir/source.tar"
+git archive "$(git write-tree)" deploy docs scripts tests .env.example > "$dir/source.tar"
 tar -xf "$dir/source.tar" -C "$dir/main"
 cd "$dir/main"
 git config user.name "Deployment test"

@@ -29,11 +29,10 @@ fn config(strict: bool) -> (String, u8) {
     let bits = match (cfg!(debug_assertions), strict) {
         (true, false) => 10,
         (true, true) => 11,
-        (false, false) => 16,
-        (false, true) => 17,
+        (false, false) | (false, true) => 18,
     };
     // the standard profile of the release build writes down no setting at all
-    let pow = if bits == 16 {
+    let pow = if bits == 18 {
         String::new()
     } else {
         format!("pow = {{ bits = {bits} }}\n")

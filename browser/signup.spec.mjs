@@ -2,7 +2,8 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { chromium, test, expect } from "@playwright/test";
+import { chromium } from "@playwright/test";
+import { test, expect } from "./e2e-system-links.mjs";
 import { fixture } from "./fixture.mjs";
 import { report } from "./local-report.mjs";
 
@@ -22,7 +23,7 @@ async function signup(browser, session, host, profile, name) {
     const {bits, min_age_ms} = await (await challenge).json();
     // The disguised browser hides `webdriver`; it still names itself headless and is reported.
     expect(await page.evaluate(() => navigator.webdriver)).toBe(name !== "stealth");
-    expect(bits).toBe(profile === "standard" ? 16 : 19);
+    expect(bits).toBe(profile === "standard" ? 18 : 20);
     expect(min_age_ms).toBe(1500);
     const email = page.getByLabel("Ihre E-Mail-Adresse");
     if (name !== "browser") await email.pressSequentially("alex@example.org", {delay:85});
