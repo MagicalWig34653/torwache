@@ -5,6 +5,7 @@
   import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
   import { Label } from '$lib/components/ui/label';
+  import Seal from '$lib/components/Seal.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
 
   let { done }: { done: () => void } = $props();
@@ -38,7 +39,10 @@
   }
 </script>
 
-<main class="mx-auto grid min-h-dvh max-w-sm content-center gap-5 p-6">
+<div class="band"></div>
+<main class="mx-auto grid min-h-[calc(100dvh-34px)] max-w-md content-center p-4 sm:p-6">
+<div class="frame grid gap-5 p-6 sm:p-8">
+  <div class="flex justify-center"><Seal name="Torwache" state={step ? 'ok' : 'off'} size="size-24" /></div>
   <h1>
     {step?.kind === 'passkey' ? 'Weiteren Passkey anlegen' : step?.kind === 'recovery' ? 'Neuen Passkey einrichten' : 'Zugang einrichten'}
   </h1>
@@ -65,4 +69,5 @@
     <p role="alert" class="text-destructive">{error}</p>
     {#if !step}<a href="/" class="lk text-link">Zur Anmeldung</a>{/if}
   {/if}
+</div>
 </main>

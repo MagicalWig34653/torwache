@@ -496,4 +496,12 @@ CSS (Größe, `color`, `--torwache-seal-accent`); keine Servereinstellung. Knopf
 sind. Die Grundregel steht in einem konstruierten Stylesheet mit der Gewichtung eines `canvas`-Selektors, damit jede
 Klasse der Seite gewinnt und eine strenge CSP nicht stört.
 Grund: Das Siegel soll aussehen wie in der Vorlage und zur Website passen, ohne Funktionen oder Texte der Seite zu
-ändern. Die Verwaltungsseite (PR 56) kam während des Baus auf main und bekommt die Designsprache in einem eigenen Schritt.
+ändern. Die Verwaltungsseite (PR 56) kam während des Baus auf main und bekommt die Designsprache in einem eigenen Schritt (nächster Eintrag).
+
+## 2026-12-23: Verwaltungsseite in der Designsprache (Karte EE547697)
+Entscheidung: Die Seite übernimmt die Vorlage: Seitenleiste mit doppeltem Rahmen und Zierband (am Handy untere Leiste),
+gerade Ecken, ein Siegel je Eingangsweg (ganz = geschützt, zerrissen = abgeschwächt oder Fehler, leere Ringe = aus;
+der Zustand steht immer auch als Text daneben), Verlauf als Linienband mit roten Rissen. Die Schriften Bodoni Moda und
+Libre Franklin (SIL OFL, Lizenzen unter `frontend/public/licenses/`) liegen als Dateien im Programm. Bedienung,
+Seiten und Texte bleiben; nur die Legende des Verlaufs heißt jetzt „Grüne Linien: bestanden. Rote Risse: abgewiesen.“
+Grund: nur das Aussehen ändert sich. Nichts von fremden Servern (CSP `default-src 'self'`, Datenschutz).

@@ -114,9 +114,9 @@
     <p class="max-w-2xl text-muted-foreground">Alle Eingangswege, {range.since}. Ein Eingangsweg ist eine Stelle, an der Besucher etwas abschicken.</p>
   </div>
   {#if rows.length}
-    <div role="group" aria-label="Zeitraum" class="grid w-full auto-cols-fr grid-flow-col shadow-[inset_0_0_0_1.5px_var(--line)] sm:w-auto">
+    <div role="group" aria-label="Zeitraum" class="grid w-full auto-cols-auto grid-flow-col shadow-[inset_0_0_0_1.5px_var(--line)] sm:w-auto">
       {#each ranges as r}
-        <button type="button" aria-pressed={range === r} onclick={() => (range = r)} class="min-h-11 px-3.5 text-sm transition-colors {range === r ? 'bg-primary text-primary-foreground' : 'hover:bg-wash'}">{r.label}</button>
+        <button type="button" aria-pressed={range === r} onclick={() => (range = r)} class="min-h-11 px-2 text-sm whitespace-nowrap sm:px-3.5 transition-colors {range === r ? 'bg-primary text-primary-foreground' : 'hover:bg-wash'}">{r.label}</button>
       {/each}
     </div>
   {/if}
