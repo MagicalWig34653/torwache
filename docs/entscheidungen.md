@@ -459,3 +459,12 @@ Begründete Abweichungen von der Vorlage (Torwache ist ein Dienst mit SQLite, oh
 - Abweichung VORLAGE-SECRET[github_app_client_secret]: Torwache hat keine GitHub-Anbindung.
 - Abweichung VORLAGE-SECRET[smtp_password]: Torwache verschickt keine Mails.
 - Abweichung VORLAGE-SECRET[settings_key_previous]: Es gibt keinen Konfigurationsschlüssel zum Rotieren.
+
+## 2026-12-23: Siegel im Absendeknopf (Karte EE547697)
+Entscheidung: Das Widget zeichnet das Siegel der Designsprache selbst als `canvas.torwache-seal` in den ersten
+Absendeknopf des Formulars, standardmäßig an. Abschalten je Formular mit `data-seal="off"` bzw. `seal`, gestalten mit
+CSS (Größe, `color`, `--torwache-seal-accent`); keine Servereinstellung. Knopftexte und Statuszeile bleiben wie sie
+sind. Die Grundregel steht in einem konstruierten Stylesheet mit der Gewichtung eines `canvas`-Selektors, damit jede
+Klasse der Seite gewinnt und eine strenge CSP nicht stört.
+Grund: Das Siegel soll aussehen wie in der Vorlage und zur Website passen, ohne Funktionen oder Texte der Seite zu
+ändern. Die Verwaltungsseite (PR 56) ist Entwurf und bleibt unberührt.
