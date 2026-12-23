@@ -142,7 +142,7 @@
           <li class="border-b-[1.5px] border-hairline py-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="min-w-0">
-                <p class="font-semibold break-words">{person.name}{#if person.me}<span class="ml-1 font-normal text-muted-foreground">(du)</span>{/if}</p>
+                <p class="title break-words">{person.name}{#if person.me}<span class="ml-1 font-normal text-muted-foreground">(du)</span>{/if}</p>
                 <p class="text-sm text-muted-foreground">
                   {person.passkeys.length === 1 ? '1 Passkey' : `${person.passkeys.length} Passkeys`}{person.has_password ? ' und Passwort' : ''} · {lastUsed(person) ? `zuletzt ${ago(lastUsed(person))}` : 'noch nie angemeldet'}
                 </p>
@@ -189,7 +189,7 @@
           {#each load.data.keys as key (key.id)}
             <li class="flex flex-wrap items-center justify-between gap-2 border-b-[1.5px] border-hairline py-3">
               <div class="min-w-0">
-                <p class="font-semibold break-words">{key.name}</p>
+                <p class="title break-words">{key.name}</p>
                 <p class="text-sm text-muted-foreground">{key.write ? 'Lesen und ändern' : 'Nur lesen'} · {key.last_used ? `zuletzt ${ago(key.last_used)}` : 'noch nie benutzt'}</p>
               </div>
               <Button variant="destructive" onclick={() => confirm(`„${key.name}“ widerrufen?`, 'Der Assistent verliert sofort den Zugriff. Für einen neuen Zugriff verbindest du ihn neu.', 'Zugriff widerrufen', `/admin/v1/agent-keys/${key.id}`)}>Widerrufen</Button>
