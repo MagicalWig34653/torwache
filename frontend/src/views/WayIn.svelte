@@ -71,11 +71,21 @@
   let dialog = $state<'install' | 'rotate' | 'delete' | 'host' | null>(null);
   let secret = $state('');
 
-  function addHost(e: SubmitEvent) {
+  let hostError = $state('');
+  async function addHost(e: SubmitEvent) {
     e.preventDefault();
     const host = hostOf(newHost);
     const hosts = shown.values.hosts.value;
-    if (host && !hosts.includes(host)) draft.edit({ hosts: [...hosts, host] });
+    if (host && !hosts.includes(host)) {
+      // asked first, so that a wrong address never becomes an entry
+      try {
+        await api('PATCH', `${path()}?dry_run=true`, { hosts: [...hosts, host] });
+      } catch (error) {
+        hostError = (error as Error).message;
+        return;
+      }
+      draft.edit({ hosts: [...hosts, host] });
+    }
     newHost = '';
     dialog = null;
   }
@@ -164,7 +174,7 @@
               {:else}<span class="w-2"></span>{/if}
             </li>
           {/each}
-          <li><button type="button" class="lk min-h-11 text-link" onclick={() => (dialog = 'host')}>Website hinzufügen</button></li>
+          <li><button type="button" class="lk min-h-11 text-link" onclick={() => ((hostError = ''), (dialog = 'host'))}>Website hinzufügen</button></li>
         </ul>
         <p class="mb-1 text-sm font-medium">Kennung für die Website</p>
         <p class="break-all"><code class="mr-3">{way.sitekey}</code> <button type="button" class="lk min-h-11 text-link" onclick={() => (dialog = 'install')}>Einbau-Anleitung</button></p>
@@ -206,7 +216,8 @@
 {#if dialog === 'host'}
   <Dialog title="Website hinzufügen" close={() => (dialog = null)}>
     <form class="grid gap-3" onsubmit={addHost}>
-      <div class="grid gap-2"><Label for="host">Website, auf der das Formular steht</Label><Input id="host" required placeholder="shop.example.org" bind:value={newHost} /></div>
+      <div class="grid gap-2"><Label for="host">Website, auf der das Formular steht</Label><Input id="host" required placeholder="shop.example.org" aria-invalid={hostError ? true : undefined} aria-describedby={hostError ? 'host-error' : undefined} oninput={() => (hostError = '')} bind:value={newHost} /></div>
+      {#if hostError}<p id="host-error" role="alert" class="text-destructive">{hostError}</p>{/if}
       <div class="flex justify-end gap-2">
         <Button variant="outline" onclick={() => (dialog = null)}>Abbrechen</Button>
         <Button type="submit">Übernehmen</Button>

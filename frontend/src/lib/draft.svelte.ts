@@ -87,7 +87,7 @@ export function differences(before: any, after: any): string[] {
     if (was !== is) out.push(`${check.label} von „${was}“ auf „${is}“`);
     else {
       const rank = (values: any) => Math.max(...check.settled(values).map((s) => ['built_in', 'defaults', 'integration'].indexOf(s.from)));
-      if (rank(before) !== rank(after)) out.push(`${check.label}: ${rank(after) < rank(before) ? 'wieder Standardwert' : 'eigener Wert'}, unverändert „${is}“`);
+      if (rank(before) !== rank(after)) out.push(`${check.label}: ${rank(after) < rank(before) ? `wieder ${rank(before) === 1 ? 'Voreinstellung' : 'Standardwert'}` : 'eigener Wert'}, unverändert „${is}“`);
     }
   }
   const list = (v: any) => v.join(', ') || 'keine';

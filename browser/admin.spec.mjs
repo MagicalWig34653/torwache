@@ -284,7 +284,7 @@ test("defaults, IP lists, domains, access, sign out and in again", async ({ page
   await expect(page.getByRole("region", { name: "Ungespeicherte Änderungen" })).toContainText("Streng");
   await page.getByRole("button", { name: "Speichern" }).click();
   await expect(page.getByLabel("Versuche je Adresse", { exact: true })).toHaveValue("strict");
-  await expect(page.getByText(/Versuche je Adresse von „Standardwert“ auf „Streng“/)).toBeVisible();
+  await expect(page.getByText(/Versuche je Adresse von „Voreinstellung“ auf „Streng“/)).toBeVisible();
   await expect(page.getByRole("option", { name: "1 Sekunde", exact: true })).toHaveCount(1);
   await shot(page, "10-defaults");
   // changed by API or MCP only: the history still names it
@@ -292,7 +292,7 @@ test("defaults, IP lists, domains, access, sign out and in again", async ({ page
     method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ done_message: "off" }),
   })).status)).toBe(200);
   await page.reload();
-  await expect(page.getByText("Hinweis nach der Prüfung von „Standardwert“ auf „Aus“")).toBeVisible();
+  await expect(page.getByText("Hinweis nach der Prüfung von „Voreinstellung“ auf „Aus“")).toBeVisible();
 
   await nav.getByRole("link", { name: "IP-Listen" }).click();
   await expect(page.getByRole("heading", { name: "Keine Liste eingerichtet" })).toBeVisible();
@@ -568,7 +568,7 @@ test("hig: the page speaks in the words of its choices, marks wrong input and sa
   await bar.getByRole("button", { name: "Speichern" }).click();
   await expect(bar).toHaveCount(0);
   // the history names the choice, not the numbers behind it
-  await expect(page.getByText("Versuche je Adresse von „Standardwert“ auf „Streng“")).toBeVisible();
+  await expect(page.getByText("Versuche je Adresse von „Voreinstellung“ auf „Streng“")).toBeVisible();
   await expect(page.locator("main")).not.toContainText("Versuche bis");
   await page.getByRole("button", { name: "Versuche je Adresse zurücksetzen" }).click();
   await expect(bar).toContainText("Versuche je Adresse");
@@ -703,6 +703,15 @@ test("hig: unsaved changes survive an ended session, code is never cut off, wron
   const cut = await page.getByTestId("copy-value").evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth).length);
   expect(cut).toBe(0);
   await page.getByRole("button", { name: "Ich habe den Schlüssel gespeichert" }).click();
+
+  // a wrong website stays in its dialog
+  await page.getByRole("link", { name: "Kontaktformular" }).click();
+  await page.getByRole("button", { name: "Website hinzufügen" }).click();
+  await website.fill("not a website!");
+  await page.getByRole("button", { name: "Übernehmen" }).click();
+  await expect(website).toHaveAttribute("aria-invalid", "true");
+  await page.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(page.getByRole("region", { name: "Ungespeicherte Änderungen" })).toHaveCount(0);
 
   await page.getByRole("navigation").getByRole("link", { name: "Standardwerte" }).click();
   const effort = page.getByLabel("Rechenaufwand", { exact: true });

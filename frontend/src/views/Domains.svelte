@@ -72,7 +72,7 @@
   aktiven Domains.
 </p>
 
-{#if failed}<p id="domain-error" role="alert" class="mb-3 text-destructive">{failed}</p>{/if}
+{#if failed && !addFailed}<p role="alert" class="mb-3 text-destructive">{failed}</p>{/if}
 
 {#if load.error}
   <LoadError message={load.error} retry={() => load.reload()} />
@@ -88,6 +88,7 @@
         </div>
         <Button type="submit" work={busy === 'add' ? work.state : ''} disabled={busy !== ''}>Eintragen</Button>
       </form>
+      {#if addFailed}<p id="domain-error" role="alert" class="mt-1 text-sm text-destructive">{failed}</p>{/if}
     </Card>
 
     {#each load.data.domains as d (d.name)}
