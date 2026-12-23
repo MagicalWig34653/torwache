@@ -116,11 +116,10 @@
       <Seal {name} state={torn ? 'bad' : sealOf(load.data.unreachable ? 'unreachable' : way.state)} size="size-12 sm:size-20" travel={name} />
       <div class="min-w-0">
         <h1 class="break-words hyphens-auto max-sm:text-[1.625rem]">{shown.title}</h1>
-        <p class="break-words text-muted-foreground">{shown.values.hosts.value.join(', ')}</p>
+        <Badge state={load.data.unreachable ? 'unreachable' : way.state} />
       </div>
     </div>
     <div class="flex items-center gap-3">
-      <Badge state={load.data.unreachable ? 'unreachable' : way.state} />
       <span aria-hidden="true">Aktiv</span>
       <Switch label="Schutz aktiv" checked={shown.values.active.value === 'on'} change={(on) => draft.edit({ active: on ? 'on' : 'off' })} />
     </div>
@@ -139,14 +138,20 @@
     </p>
   {/if}
 
+  <!-- the last week in three parts, as under the name of a way in in the design -->
+  <dl class="mb-4 grid grid-cols-3 border-y-[1.5px] border-border" data-testid="way-figures">
+    {#each [['Bestanden', sum.passed ?? 0], ['Abgewiesen', sum.rejected ?? 0], ['Erschwert', raisedOf(sum)]] as [label, value], i}
+      <div class="min-w-0 border-hairline py-3.5 {i ? 'border-l-[1.5px] px-3 sm:px-5' : 'pr-3'}">
+        <dt>{label}</dt>
+        <dd class="figure {label === 'Abgewiesen' && value ? 'text-destructive' : ''}"><Count value={value as number} /></dd>
+        <dd class="text-sm text-muted-foreground">in 7 Tagen</dd>
+      </div>
+    {/each}
+  </dl>
+
   <div class="grid gap-4">
     <div class="grid gap-4 lg:grid-cols-[3fr_2fr]">
-      <Card title="Letzte 7 Tage">
-        <dl class="mb-4 flex gap-8">
-          {#each [['bestanden', sum.passed ?? 0], ['abgewiesen', sum.rejected ?? 0], ['erschwert', raisedOf(sum)]] as [label, value]}
-            <div class="flex flex-col-reverse"><dt class="text-sm text-muted-foreground">{label}</dt><dd class="figure"><Count value={value as number} /></dd></div>
-          {/each}
-        </dl>
+      <Card title="Verlauf">
         <Chart bars={bars(week, load.data.stats ? [load.data.stats] : [])} />
       </Card>
       <Card title="Allgemein">
