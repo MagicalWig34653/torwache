@@ -274,20 +274,105 @@ select {
   font: inherit;
 }
 
+/* choices: the same width in their column, an own triangle, and they unfold from the field */
 select {
   height: 2.75rem;
   border: 1.5px solid var(--input-line);
   border-radius: 0;
-  background: var(--surface);
+  appearance: none;
+  background: var(--surface)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0h10L5 6z' fill='%233d7a62'/%3E%3C/svg%3E")
+    no-repeat right 0.75rem center;
   color: var(--text);
-  padding: 0 0.75rem;
+  padding: 0 2rem 0 0.75rem;
   max-width: 100%;
 }
 
+@supports (appearance: base-select) {
+  select,
+  ::picker(select) {
+    appearance: base-select;
+  }
+
+  select {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-right: 0.75rem;
+    background-image: none;
+    cursor: pointer;
+  }
+
+  select::picker-icon {
+    transition: rotate 0.2s var(--ease);
+  }
+
+  select:open::picker-icon {
+    rotate: 180deg;
+  }
+
+  ::picker(select) {
+    border: 1.5px solid var(--input-line);
+    background: var(--surface);
+    color: var(--text);
+    padding: 0;
+    clip-path: inset(0 0 100% 0);
+    transition:
+      clip-path 0.2s var(--ease),
+      display 0.2s allow-discrete,
+      overlay 0.2s allow-discrete;
+  }
+
+  select:open::picker(select) {
+    clip-path: inset(0);
+  }
+
+  @starting-style {
+    select:open::picker(select) {
+      clip-path: inset(0 0 100% 0);
+    }
+  }
+
+  option {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    padding: 0 0.75rem;
+  }
+
+  option:hover,
+  option:focus-visible {
+    background: var(--wash);
+    outline: 0;
+  }
+}
+
+/* fields: the ring closes in, a corrected value gets a tick */
+input:focus-visible {
+  animation: ring 0.2s var(--ease);
+}
+
+@keyframes ring {
+  from {
+    outline-offset: -4px;
+  }
+}
+
+input[data-ok] {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%233d7a62' stroke-width='2.6'%3E%3Cpath d='M5 13l4 4L19 7'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.6rem center;
+  padding-right: 2.25rem;
+}
+
 dialog {
-  margin: auto;
-  width: min(32rem, calc(100vw - 2rem));
-  max-height: calc(100dvh - 2rem);
+  margin: 0 0 0 auto;
+  width: min(30rem, 100vw);
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow-y: auto;
   border: 1.5px solid var(--line);
   border-radius: 0;
   background: var(--surface);
@@ -299,18 +384,160 @@ dialog {
 }
 
 dialog[open] {
-  animation: enter 0.32s var(--ease);
+  animation: slip 0.32s var(--ease);
 }
 
 dialog::backdrop {
   background: rgb(0 0 0 / 0.55);
 }
 
-@keyframes enter {
+@keyframes slip {
   from {
-    opacity: 0;
-    transform: translateY(12px);
+    transform: translateX(100%);
   }
+}
+
+/* a button at work: a thread runs along its foot, then a tick is written or the frame tears */
+.bt[data-work='busy']::before {
+  content: '';
+  position: absolute;
+  inset: auto 3px 3px;
+  height: 3px;
+  background: repeating-linear-gradient(90deg, currentColor 0 8px, transparent 8px 14px);
+  animation: thread 0.45s linear infinite;
+}
+
+.bt[data-work='fail'] {
+  animation: tear 0.32s;
+}
+
+.tick path {
+  stroke-dasharray: 30;
+  animation: pen 0.32s ease-out;
+}
+
+@keyframes thread {
+  to {
+    background-position: 14px 0;
+  }
+}
+
+@keyframes pen {
+  from {
+    stroke-dashoffset: 30;
+  }
+}
+
+@keyframes tear {
+  20% {
+    translate: -5px;
+  }
+  45% {
+    translate: 4px;
+  }
+  70% {
+    translate: -2px;
+  }
+}
+
+/* text buttons and small signs answer a press */
+.lk {
+  transition: text-underline-offset 0.1s;
+}
+
+button[aria-label$='entfernen'] {
+  transition: rotate 0.2s var(--ease);
+}
+
+button[aria-label$='entfernen']:active {
+  rotate: -18deg;
+}
+
+/* the chosen entry of the time range and of the menu: the mark travels */
+.segmented::before,
+.menu::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: -1;
+  width: var(--w);
+  height: var(--h);
+  translate: var(--x) var(--y);
+  opacity: 0;
+  transition:
+    translate 0.24s var(--ease),
+    width 0.24s var(--ease),
+    height 0.24s var(--ease);
+  pointer-events: none;
+}
+
+.segmented[data-marked]::before {
+  opacity: 1;
+  background: var(--accent);
+}
+
+.menu[data-marked]::before {
+  opacity: 1;
+  box-shadow: inset 0 4px var(--accent);
+}
+
+@media (min-width: 48rem) {
+  .menu[data-marked]::before {
+    background: var(--wash);
+    box-shadow: inset 4px 0 var(--accent);
+  }
+}
+
+/* a row answers: the seal lifts, the arrow moves on */
+.row .seal,
+.row .arrow {
+  transition:
+    scale 0.2s var(--ease),
+    margin 0.2s var(--ease);
+}
+
+@media (hover: hover) {
+  .row:hover .seal {
+    scale: 1.08;
+  }
+  .row:hover .arrow {
+    margin-right: -4px;
+  }
+}
+
+.row:active .arrow {
+  margin-right: -6px;
+}
+
+/* a page runs in like a sheet */
+.page-in {
+  animation: sheet 0.22s var(--ease);
+}
+
+@keyframes sheet {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+}
+
+/* a short message is stamped on */
+.stamped {
+  animation: stamp 0.16s ease-out;
+}
+
+@keyframes stamp {
+  from {
+    scale: 1.07;
+    opacity: 0.2;
+  }
+}
+
+.tears {
+  /* stamped around their own middle, not around the corner of the chart */
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: stamp 0.32s ease-out;
 }
 
 /* placeholders in the shape of the content while it loads */
@@ -326,21 +553,14 @@ dialog::backdrop {
   }
 }
 
-/* the save bar rolls up */
+/* the save bar; how it rolls up and in is in lib/motion.ts */
 .savebar {
   background: var(--accent);
   color: var(--on-accent);
-  animation: roll 0.22s ease-out;
 }
 
 .savebar :focus-visible {
   outline-color: var(--on-accent);
-}
-
-@keyframes roll {
-  from {
-    clip-path: inset(100% 0 0 0);
-  }
 }
 
 @media (max-width: 22.4em) {
@@ -355,5 +575,10 @@ dialog::backdrop {
   *::after {
     animation: none !important;
     transition-duration: 0.01ms !important;
+  }
+
+  ::picker(select),
+  select::picker-icon {
+    transition: none !important;
   }
 }

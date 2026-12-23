@@ -134,7 +134,7 @@ test("filled", async ({ page, request }) => {
   await page.unrouteAll({ behavior: "ignoreErrors" });
 
   await nav(page, "Standardwerte");
-  await page.getByLabel("Versuche je Adresse").selectOption({ label: "Streng" });
+  await page.getByLabel("Versuche je Adresse", { exact: true }).selectOption({ label: "Streng" });
   await bar(page).getByRole("button", { name: "Speichern" }).click();
   await expect(bar(page)).toHaveCount(0);
   await page.getByLabel("Adresse oder Netz").fill("198.51.100.0/24");

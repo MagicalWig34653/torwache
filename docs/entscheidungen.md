@@ -506,6 +506,14 @@ Libre Franklin (SIL OFL, Lizenzen unter `frontend/public/licenses/`) liegen als 
 Seiten und Texte bleiben; nur die Legende des Verlaufs heißt jetzt „Linien: bestanden. Rote Risse: abgewiesen.“
 Grund: nur das Aussehen ändert sich. Nichts von fremden Servern (CSP `default-src 'self'`, Datenschutz).
 
+## 2026-12-23: Bewegungen der Verwaltungsseite (Karte EE547697)
+Entscheidung: Gebaut sind die Bewegungen der Designsprache aus Bordmitteln (CSS, Web Animations, Svelte), ohne neue
+Abhängigkeit; `frontend/src/lib/motion.ts` sammelt sie. Bei „weniger Bewegung“ steht jeder Endzustand sofort.
+Die aufklappende Auswahl gibt es nur, wo der Browser `appearance: base-select` kann; sonst bleibt seine eigene Liste.
+Nicht in der Verwaltung: Prüfung bestanden, abgewiesen, wandernde Lücke und Siegel im Absendeknopf zeigt das Widget;
+die Verwaltung prüft nichts. „Abschicken“ wartet nie auf eine Zeichnung; nur das Speichern lässt den Haken 0,4 s
+stehen und das Löschen das Siegel 0,5 s reißen, die Daten sind dann schon gespeichert.
+
 ## 2026-12-23: HIG-Maß der Verwaltungsseite und Bilder dafür
 Entscheidung: Jedes Bedienelement ist mindestens 44 × 44 px treffbar (Test in `browser/admin.spec.mjs`, gemessen an dem, was ein Finger trifft). Die Einstellungstabelle steht erst ab 1024 px dreispaltig. Bilder aller Ansichten entstehen nur auf Anforderung bei GitHub (`screenshots.yml`), nicht bei jedem PR.
 Grund: Apple HIG; auf dem Tablet war das Netz-Feld 26 px breit. 270 Bilder je PR wären verschwendet.

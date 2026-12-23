@@ -132,6 +132,18 @@ test("sign in, create a way in with a preview, keep its key, see the numbers, ch
   await expect(page.getByRole("link", { name: "Kontaktformular" })).toBeVisible();
   await expect(page.getByText("Aufgaben ausgegeben")).toBeVisible();
   await shot(page, "08-overview");
+  // the tears are stamped where they are: the scale of the stamp does not throw them aside
+  const shift = await page.locator("path.tears").first().evaluate((tear) => {
+    tear.style.animation = "none";
+    tear.style.setProperty("transition", "none", "important"); // or the scale is not there yet
+    const middle = () => { const box = tear.getBoundingClientRect(); return box.x + box.width / 2; };
+    const before = middle();
+    tear.style.scale = "1.07";
+    const after = middle();
+    tear.style.cssText = "";
+    return Math.abs(after - before);
+  });
+  expect(shift).toBeLessThan(2);
   for (const range of ["24 Std.", "30 Tage", "12 Monate"]) {
     await page.getByRole("button", { name: range }).click();
     await expect(page.getByRole("button", { name: range })).toHaveAttribute("aria-pressed", "true");
@@ -143,7 +155,7 @@ test("sign in, create a way in with a preview, keep its key, see the numbers, ch
 
   // many tries from one address make the check harder, nobody is turned away, and it is counted
   await page.getByRole("link", { name: "Kontaktformular" }).click();
-  await page.getByLabel("Versuche je Adresse").selectOption({ label: "Streng" });
+  await page.getByLabel("Versuche je Adresse", { exact: true }).selectOption({ label: "Streng" });
   await page.getByRole("region", { name: "Ungespeicherte Änderungen" }).getByRole("button", { name: "Speichern" }).click();
   await expect(page.getByRole("region", { name: "Ungespeicherte Änderungen" })).toHaveCount(0); // saved before the tries arrive
   await expect(page.getByText("Ab 20 Versuchen in 5 Minuten schwerer, ab 64 deutlich schwerer.")).toBeVisible();
@@ -269,10 +281,10 @@ test("defaults, IP lists, domains, access, sign out and in again", async ({ page
   const nav = page.getByRole("navigation");
 
   await nav.getByRole("link", { name: "Standardwerte" }).click();
-  await page.getByLabel("Versuche je Adresse").selectOption({ label: "Streng" });
+  await page.getByLabel("Versuche je Adresse", { exact: true }).selectOption({ label: "Streng" });
   await expect(page.getByRole("region", { name: "Ungespeicherte Änderungen" })).toContainText("Streng");
   await page.getByRole("button", { name: "Speichern" }).click();
-  await expect(page.getByLabel("Versuche je Adresse")).toHaveValue("strict");
+  await expect(page.getByLabel("Versuche je Adresse", { exact: true })).toHaveValue("strict");
   await expect(page.getByText(/Versuche je Adresse von „Standardwert“ auf „Streng“/)).toBeVisible();
   await expect(page.getByRole("option", { name: "1 Sekunde", exact: true })).toHaveCount(1);
   await shot(page, "10-defaults");
@@ -553,7 +565,7 @@ test("hig: the page speaks in the words of its choices, marks wrong input and sa
   const bar = page.getByRole("region", { name: "Ungespeicherte Änderungen" });
   const nav = page.getByRole("navigation");
   await nav.getByRole("link", { name: "Standardwerte" }).click();
-  await page.getByLabel("Versuche je Adresse").selectOption({ label: "Streng" });
+  await page.getByLabel("Versuche je Adresse", { exact: true }).selectOption({ label: "Streng" });
   await bar.getByRole("button", { name: "Speichern" }).click();
   await expect(bar).toHaveCount(0);
   // the history names the choice, not the numbers behind it
@@ -581,4 +593,92 @@ test("hig: the page speaks in the words of its choices, marks wrong input and sa
   await page.context().clearCookies();
   await nav.getByRole("link", { name: "Domains" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Du wurdest abgemeldet" })).toBeVisible();
+});
+
+test("motion and fit: empty seal before set-up, drawer dialog, equal choices, marks, figures", async ({ page }) => {
+  // the other tests run with less motion (playwright.config.mjs); this one wants to see it
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await passkeys(page);
+  await page.goto(host.setup);
+  await expect(page.getByRole("button", { name: "Passkey anlegen" })).toBeVisible();
+  // nothing is set up yet, so the seal does not say "passed"
+  await expect(page.locator("canvas.seal")).toHaveAttribute("data-state", "off");
+  await page.getByLabel("Dein Name").fill("Alex Beispiel");
+  await page.getByRole("button", { name: "Passkey anlegen" }).click();
+
+  await page.getByRole("button", { name: "Eingangsweg anlegen" }).click();
+  const dialog = page.getByRole("dialog");
+  // the dialog comes from the right and takes the whole height
+  await expect.poll(async () => dialog.boundingBox().then((b) => [Math.round(b.x + b.width), Math.round(b.height)])).toEqual([1280, 900]);
+  await page.getByLabel("Name", { exact: true }).fill("Kontaktformular");
+  await page.getByLabel("Website, auf der das Formular steht").fill("www.example.org");
+  await page.getByRole("button", { name: "Vorschau ansehen" }).click();
+  await page.getByRole("button", { name: "Anlegen", exact: true }).click();
+  await page.getByRole("button", { name: "Ich habe den Schlüssel gespeichert" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // the seal travels from the row to the title and back
+  await page.evaluate(() => {
+    window.moved = [];
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (...args) {
+      if (this.dataset.fly) window.moved.push(String(this.clientWidth));
+      return animate.apply(this, args);
+    };
+  });
+  // by the size it arrives in: the row is 48 px, the title 80 px
+  const arrived = () => page.evaluate(() => window.moved);
+  await page.getByRole("link", { name: "Übersicht" }).first().click();
+  await expect.poll(arrived).toContain("48");
+  await page.getByRole("link", { name: "Kontaktformular" }).click();
+  await expect.poll(async () => (await arrived()).at(-1)).toBe("80");
+
+  // the figures of the chart can be read without a mouse
+  await page.getByRole("link", { name: "Übersicht" }).first().click();
+  await page.locator("figure svg rect").last().dispatchEvent("click");
+  await expect(page.getByTestId("readout").first()).toContainText("bestanden");
+
+  // the mark under the chosen time range and menu entry has a place to travel to
+  const mark = (label) => page.getByRole(label[0], { name: label[1] }).evaluate((e) => parseFloat(e.style.getPropertyValue("--x") || "-1"));
+  const before = await mark(["group", "Zeitraum"]);
+  await page.getByRole("button", { name: "30 Tage" }).click();
+  await expect.poll(() => mark(["group", "Zeitraum"])).toBeGreaterThan(before);
+
+  await page.getByRole("link", { name: "Standardwerte" }).click();
+  await expect(page.locator("select").first()).toBeVisible();
+  const widths = await page.locator("select").evaluateAll((all) => all.map((s) => Math.round(s.getBoundingClientRect().width)));
+  expect(new Set(widths).size).toBe(1);
+
+  // a change brings the save bar; saving takes it away again
+  await page.locator("#check-min_age").selectOption({ index: 0 });
+  const bar = page.getByRole("region", { name: "Ungespeicherte Änderungen" });
+  await bar.getByRole("button", { name: "Speichern" }).click();
+  await expect(bar).toHaveCount(0);
+
+  // deleting: the question goes, then the seal tears, then the list is back
+  await page.getByRole("link", { name: "Übersicht" }).first().click();
+  await page.getByRole("link", { name: "Kontaktformular" }).click();
+  await page.getByRole("button", { name: "Löschen …" }).click();
+  await page.getByRole("button", { name: "Eingangsweg löschen" }).click();
+  await expect(page.locator('canvas.seal[data-state="bad"]')).toBeVisible();
+  // and it tears where it is looked at, though the button is far down the page
+  await expect(page.locator("canvas.seal")).toBeInViewport({ ratio: 0.9, timeout: 400 });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Übersicht" })).toBeVisible();
+
+  // with less motion everything stands at once
+  const running = () => page.evaluate(() => document.getAnimations()
+    .filter((a) => a.effect.getTiming().duration > 1)
+    .map((a) => `${a.animationName ?? a.transitionProperty ?? ""} ${a.effect.target?.className}`));
+  await expect.poll(running).toEqual([]); // what the steps before started has ended
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.getByRole("link", { name: "Standardwerte" }).click();
+  expect(await running()).toEqual([]);
+  await page.getByRole("link", { name: "Übersicht" }).first().click();
+  await page.getByRole("button", { name: "Eingangsweg anlegen" }).click();
+  expect(await running()).toEqual([]);
+  await page.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Eingangsweg anlegen" })).toBeFocused();
 });
