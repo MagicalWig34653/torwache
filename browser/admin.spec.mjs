@@ -76,6 +76,8 @@ test("sign in, create a way in with a preview, keep its key, see the numbers, ch
   // the list behind already knows the new way in
   await expect(page.locator('a[href="/integrations/kontaktformular"]')).toHaveCount(1);
   await page.getByRole("button", { name: "Ich habe den Schlüssel gespeichert" }).click();
+  await expect(page.getByRole("main").getByRole("heading", { level: 2 }))
+    .toHaveText(["Personen", "KI-Assistenten", "Anmeldung mit Benutzername und Passwort"]);
 
   await expect(page.getByRole("heading", { name: "Kontaktformular" })).toBeVisible();
   await expect(page.locator("body")).not.toContainText(secret);
@@ -658,6 +660,11 @@ test("motion and fit: empty seal before set-up, drawer dialog, equal choices, ma
 
   // the mark under the chosen time range and menu entry has a place to travel to
   const mark = (label) => page.getByRole(label[0], { name: label[1] }).evaluate((e) => parseFloat(e.style.getPropertyValue("--x") || "-1"));
+  // the range choice sits to the right of the headline, as in the design
+  const headline = await page.getByRole("heading", { level: 1 }).boundingBox();
+  const choice = await page.getByRole("group", { name: "Zeitraum" }).boundingBox();
+  expect(choice.x).toBeGreaterThan(headline.x + 300);
+  expect(choice.y).toBeLessThan(headline.y + headline.height + 40);
   const before = await mark(["group", "Zeitraum"]);
   await page.getByRole("button", { name: "30 Tage" }).click();
   await expect.poll(() => mark(["group", "Zeitraum"])).toBeGreaterThan(before);
