@@ -665,6 +665,8 @@ test("motion and fit: empty seal before set-up, drawer dialog, equal choices, ma
   await page.getByRole("button", { name: "Löschen …" }).click();
   await page.getByRole("button", { name: "Eingangsweg löschen" }).click();
   await expect(page.locator('canvas.seal[data-state="bad"]')).toBeVisible();
+  // and it tears where it is looked at, though the button is far down the page
+  await expect(page.locator("canvas.seal")).toBeInViewport({ ratio: 0.9, timeout: 400 });
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Übersicht" })).toBeVisible();
 
