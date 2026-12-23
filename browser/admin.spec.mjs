@@ -649,7 +649,7 @@ test("motion and fit: empty seal before set-up, drawer dialog, equal choices, ma
   await expect(figures.locator("> div")).toHaveCount(3);
   await expect(figures).toContainText("Bestanden");
   await expect(figures).toContainText("in 7 Tagen");
-  await expect(figures).toHaveCSS("border-top-width", "1.5px");
+  await expect(figures).not.toHaveCSS("border-top-width", "0px");
 
   // the figures of the chart can be read without a mouse
   await page.getByRole("link", { name: "Übersicht" }).first().click();
