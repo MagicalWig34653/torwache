@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { passkeys, service, visit } from "./admin-host.mjs";
-import { smallTargets } from "./targets.mjs";
+import { settle, smallTargets } from "./targets.mjs";
 
 test.skip(({ browserName }) => browserName !== "chromium", "virtual passkeys need Chromium");
 
@@ -754,6 +754,7 @@ test("hig: keyboard reaches every control, nothing overflows when zoomed or in l
     // 200 % and 400 % zoom of a 1280 px window, and a phone held sideways
     for (const [width, height] of [[640, 450], [320, 640], [844, 390]]) {
       await page.setViewportSize({ width, height });
+      await settle(page);
       const wide = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth
         ? [...document.querySelectorAll("body *")].filter((e) => e.getBoundingClientRect().right > innerWidth + 1)
           .map((e) => `${e.tagName} ${Math.round(e.getBoundingClientRect().width)} ${e.getAttribute("class")?.slice(0, 50)} ${e.textContent.trim().slice(0, 30)}`)
