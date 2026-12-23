@@ -273,7 +273,7 @@ test("defaults, IP lists, domains, access, sign out and in again", async ({ page
   await expect(page.getByRole("region", { name: "Ungespeicherte Änderungen" })).toContainText("Streng");
   await page.getByRole("button", { name: "Speichern" }).click();
   await expect(page.getByLabel("Versuche je Adresse")).toHaveValue("strict");
-  await expect(page.getByText(/Versuche bis schwerer von „Standardwert“ auf „20“/)).toBeVisible();
+  await expect(page.getByText(/Versuche je Adresse von „Standardwert“ auf „Streng“/)).toBeVisible();
   await expect(page.getByRole("option", { name: "1 Sekunde", exact: true })).toHaveCount(1);
   await shot(page, "10-defaults");
   // changed by API or MCP only: the history still names it

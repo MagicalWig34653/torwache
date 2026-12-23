@@ -73,7 +73,10 @@ export function differences(before: any, after: any): string[] {
   for (const check of checks) {
     const [was, is] = [said(before, check), said(after, check)];
     if (was !== is) out.push(`${check.label} von „${was}“ auf „${is}“`);
-    else if (check.settled(before).some((s, i) => s.from !== check.settled(after)[i].from)) out.push(`${check.label}: andere Herkunft, gleicher Wert`);
+    else {
+      const rank = (values: any) => Math.max(...check.settled(values).map((s) => ['built_in', 'defaults', 'integration'].indexOf(s.from)));
+      if (rank(before) !== rank(after)) out.push(`${check.label}: ${rank(after) < rank(before) ? 'wieder Standardwert' : 'eigener Wert'}, unverändert „${is}“`);
+    }
   }
   const list = (v: any) => v.join(', ') || 'keine';
   if (list(before.exempt_ips.value) !== list(after.exempt_ips.value)) out.push(`Ausnahmen: ${list(after.exempt_ips.value)}`);

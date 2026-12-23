@@ -102,6 +102,8 @@ html {
 
 body {
   margin: 0;
+  /* sideways on a phone the notch must not cover the menu or the text */
+  padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
   background: var(--page);
   color: var(--text);
   font-family: var(--font-sans);

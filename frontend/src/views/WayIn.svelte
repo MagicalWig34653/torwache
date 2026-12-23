@@ -49,6 +49,9 @@
 
   const draft = new Draft(path);
   $effect(() => guardLeaving(() => draft.dirty));
+  $effect(() => {
+    if (load.data) document.title = `${load.data.way.title} · Torwache`;
+  });
   const way = $derived(load.data?.way);
   const shown = $derived(draft.preview?.integration ?? way);
   const sum = $derived(load.data?.stats ? totals([load.data.stats]) : {});
@@ -160,7 +163,7 @@
 
     <Card title="Einstellungen">
       <p class="mb-1 text-sm text-muted-foreground">Ohne eigenen Wert gilt der Standardwert.</p>
-      <Checks shown={shown.values} draft={draft.patch} edit={(p) => draft.edit(p)} origin="way" />
+      <Checks shown={shown.values} draft={draft.patch} edit={(p) => draft.edit(p)} origin="way" error={draft.error} />
     </Card>
 
     <Card title="Änderungen">

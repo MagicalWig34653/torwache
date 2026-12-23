@@ -1,5 +1,6 @@
 <script lang="ts">
   import { api, ApiError } from '$lib/api';
+  import { session } from '$lib/session.svelte';
   import { usePasskey } from '$lib/webauthn';
   import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
@@ -28,6 +29,7 @@
     error = '';
     try {
       await run();
+      session.ended = false;
       done();
     } catch (e) {
       error = e instanceof ApiError ? e.message : 'Die Anmeldung mit dem Passkey wurde abgebrochen.';
@@ -58,6 +60,7 @@
   {#if off}
     <p class="border-[1.5px] border-warning px-4 py-3 text-warning">Die Anmeldung ist auf diesem Server noch nicht eingerichtet. Wer Torwache betreibt, muss die Adresse dieser Seite hinterlegen.</p>
   {:else}
+    {#if session.ended}<p role="status" class="border-[1.5px] border-warning px-4 py-3 text-warning">Du wurdest abgemeldet. Bitte melde dich noch einmal an.</p>{/if}
     <Button size="lg" disabled={busy} onclick={passkey}>Mit Passkey anmelden</Button>
     {#if passwordOn}
       <form class="grid gap-3 border-t-[1.5px] border-hairline pt-4" onsubmit={withPassword}>

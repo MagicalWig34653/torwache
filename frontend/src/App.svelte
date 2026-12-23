@@ -24,7 +24,10 @@
     return true;
   });
   check.reload();
-  whenSignedOut(() => (session.me = null));
+  whenSignedOut(() => {
+    session.ended = !!session.me;
+    session.me = null;
+  });
 
   const pages = [
     { href: '/', label: 'Übersicht', icon: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z' },
@@ -37,6 +40,7 @@
   const here = $derived(way ? '/' : route.path);
   const title = $derived(pages.find((p) => p.href === here)?.label);
   $effect(() => {
+    route.path; // a way in names the tab itself; leaving it must name it again
     document.title = session.me ? `${title ?? 'Nicht gefunden'} · Torwache` : 'Torwache';
   });
 </script>

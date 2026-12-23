@@ -58,7 +58,9 @@ export async function api<T = any>(method: string, path: string, body?: unknown)
   if (answer.status === 401 && !path.startsWith('/admin/v1/auth/')) onSignedOut();
   const message =
     answer.status === 401 && path.startsWith('/admin/v1/auth/')
-      ? 'Die Anmeldung hat nicht geklappt.'
+      ? path.endsWith('password-login')
+        ? 'Die Anmeldung hat nicht geklappt. Prüfe Name und Passwort oder melde dich mit dem Passkey an.'
+        : 'Die Anmeldung hat nicht geklappt.'
       : words(answer.status, detail);
   throw new ApiError(answer.status, message, detail);
 }
