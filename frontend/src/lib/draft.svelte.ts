@@ -25,6 +25,7 @@ export class Draft {
 
   async edit(part: any) {
     this.patch = merge($state.snapshot(this.patch), part);
+    this.work.reset();
     const mine = ++this.#latest;
     try {
       const preview = await api('PATCH', `${this.#path()}?dry_run=true`, this.patch);
@@ -45,14 +46,15 @@ export class Draft {
 
   async save(after: () => Promise<unknown>) {
     this.busy = true;
+    const sent = this.#latest;
     try {
-      await this.work.run(async () => {
-        await api('PATCH', this.#path(), this.patch);
-        await after();
-      });
+      await this.work.run(() => api('PATCH', this.#path(), this.patch));
       // the tick is written before the bar rolls in
       if (!calm()) await new Promise((done) => setTimeout(done, 400));
-      this.discard();
+      await after();
+      // what was changed meanwhile stays unsaved
+      if (sent === this.#latest) this.discard();
+      else await this.edit({});
     } catch (e) {
       this.error = (e as Error).message;
     }

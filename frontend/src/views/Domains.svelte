@@ -40,7 +40,7 @@
       });
     } catch (e) {
       failed = (e as Error).message;
-      tear(document.querySelector('#domain'));
+      if (what === 'add') tear(document.querySelector('#domain'));
     }
     stop();
     busy = '';

@@ -44,6 +44,7 @@
 
   function open(kind: 'invite' | 'connect' | 'password') {
     name = password = failed = done = '';
+    work.reset();
     write = false;
     dialog = { kind };
   }

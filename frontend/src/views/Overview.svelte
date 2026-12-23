@@ -75,17 +75,21 @@
   let preview = $state<any>(null);
   let failed = $state('');
   let busy = $state(false);
-  const work = new Work();
+  // one per button: a tick belongs to what was done
+  const previewing = new Work();
+  const saving = new Work();
   let made = $state<{ secret: string; sitekey: string; name: string } | null>(null);
   const name = $derived(slug(title, rows.map((r) => r.name)));
   const body = () => ({ title: title.trim(), hosts: [hostOf(host)] });
 
   function open() {
     title = host = failed = '';
+    previewing.reset();
+    saving.reset();
     creating = 'form';
   }
 
-  async function step(run: () => Promise<void>) {
+  async function step(work: Work, run: () => Promise<void>) {
     busy = true;
     failed = '';
     try {
@@ -99,14 +103,14 @@
 
   const show = (e: SubmitEvent) => {
     e.preventDefault();
-    step(async () => {
+    step(previewing, async () => {
       preview = (await api('PATCH', `/admin/v1/integrations/${name}?dry_run=true`, body())).integration;
       creating = 'preview';
     });
   };
 
   const save = () =>
-    step(async () => {
+    step(saving, async () => {
       const answer = await api('PATCH', `/admin/v1/integrations/${name}`, body());
       creating = null;
       load.reload(); // the list behind the key already shows the new way in
@@ -232,7 +236,7 @@
         {#if failed}<p role="alert" class="text-destructive">{failed}</p>{/if}
         <div class="flex justify-end gap-2">
           <Button variant="outline" onclick={() => (creating = null)}>Abbrechen</Button>
-          <Button type="submit" work={work.state} disabled={busy}>Vorschau ansehen</Button>
+          <Button type="submit" work={previewing.state} disabled={busy}>Vorschau ansehen</Button>
         </div>
       </form>
     {:else}
@@ -247,8 +251,8 @@
       <p class="mb-3 text-sm text-muted-foreground">Alle Prüfungen starten mit den Standardwerten; ändern kannst du sie danach. Beim Anlegen entsteht ein geheimer Schlüssel, den du nur einmal siehst.</p>
       {#if failed}<p role="alert" class="mb-3 text-destructive">{failed}</p>{/if}
       <div class="flex justify-end gap-2">
-        <Button variant="outline" onclick={() => (creating = 'form')}>Zurück</Button>
-        <Button work={work.state} disabled={busy} onclick={save}>Anlegen</Button>
+        <Button variant="outline" onclick={() => (previewing.reset(), (creating = 'form'))}>Zurück</Button>
+        <Button work={saving.state} disabled={busy} onclick={save}>Anlegen</Button>
       </div>
     {/if}
   </Dialog>

@@ -2,7 +2,7 @@
   import { api, ApiError } from '$lib/api';
   import { hostOf, number } from '$lib/format';
   import { Load } from '$lib/load.svelte';
-  import { go, link, guardLeaving } from '$lib/router.svelte';
+  import { go, link, guardLeaving, route } from '$lib/router.svelte';
   import { session } from '$lib/session.svelte';
   import { differences, Draft, effect as visitorEffect } from '$lib/draft.svelte';
   import { sealOf, sentence, stateNames } from '$lib/settings';
@@ -86,9 +86,12 @@
   let torn = $state(false);
   async function remove() {
     await api('DELETE', path());
+    draft.discard(); // nothing left to save: a later save would create the way again
     dialog = null; // the question is gone, so that the seal is seen tearing
-    torn = true;
+    torn = true; // and nothing on this page can be used any more
+    const here = route.path;
     if (!calm()) await new Promise((done) => setTimeout(done, 540));
+    if (route.path !== here) return; // already somewhere else
     draft.discard(); // nothing left to save
     go('/');
   }
@@ -104,6 +107,7 @@
 {:else if !load.data}
   <div class="mt-3"><Skeleton /></div>
 {:else}
+  <div class="contents" inert={torn}>
   <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
     <div class="flex min-w-0 items-center gap-3 sm:gap-4">
       <Seal {name} state={torn ? 'bad' : sealOf(load.data.unreachable ? 'unreachable' : way.state)} size="size-12 sm:size-20" travel={name} />
@@ -193,6 +197,7 @@
   </div>
 
   <SaveBar {draft} {lines} {note} save={() => draft.save(() => load.reload())} />
+  </div>
 {/if}
 
 {#if dialog === 'host'}

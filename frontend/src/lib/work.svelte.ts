@@ -3,7 +3,13 @@ export class Work {
   state = $state<'' | 'busy' | 'done' | 'fail'>('');
   #timer = 0;
 
-  /** True when `run` succeeded; what it throws is passed on. */
+  /** For the next thing the same button stands for. */
+  reset() {
+    clearTimeout(this.#timer);
+    this.state = '';
+  }
+
+  /** The result of `run`; what it throws is passed on. */
   async run<T>(run: () => Promise<T>): Promise<T> {
     clearTimeout(this.#timer);
     this.state = 'busy';

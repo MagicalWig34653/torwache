@@ -557,4 +557,9 @@ button[aria-label$='entfernen']:active {
     animation: none !important;
     transition-duration: 0.01ms !important;
   }
+
+  ::picker(select),
+  select::picker-icon {
+    transition: none !important;
+  }
 }

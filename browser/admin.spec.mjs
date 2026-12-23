@@ -681,4 +681,5 @@ test("motion and fit: empty seal before set-up, drawer dialog, equal choices, ma
   expect(await running()).toEqual([]);
   await page.getByRole("button", { name: "Abbrechen" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Eingangsweg anlegen" })).toBeFocused();
 });

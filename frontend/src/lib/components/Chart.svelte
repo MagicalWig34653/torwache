@@ -29,6 +29,10 @@
   // tapping or pointing at a column says its figures, also without a mouse
   let picked = $state<number | null>(null);
   const read = $derived(picked === null ? null : bars[picked]);
+  $effect(() => {
+    bars; // another time range: the column picked before means something else now
+    picked = null;
+  });
 
   const lines = $derived(
     bars.length
@@ -64,7 +68,7 @@
 </script>
 
 <figure class="m-0">
-  <p class="min-h-6 text-sm tabular-nums" role="status" data-testid="readout">{read ? `${read.full}: ${number(read.passed)} bestanden, ${number(read.rejected)} abgewiesen` : ''}</p>
+  <p class="min-h-6 text-sm tabular-nums" data-testid="readout">{read ? `${read.full}: ${number(read.passed)} bestanden, ${number(read.rejected)} abgewiesen` : ''}</p>
   <svg viewBox="0 0 {W} {H}" preserveAspectRatio="none" class="block h-44 w-full overflow-visible sm:h-56" role="img" aria-label="Verlauf: {number(bars.reduce((a, b) => a + b.passed, 0))} bestanden, {number(bars.reduce((a, b) => a + b.rejected, 0))} abgewiesen">
     <path d="M0 {mid}H{W}" class="stroke-hairline" vector-effect="non-scaling-stroke" />
     <g fill="none" stroke-width="0.8" opacity="0.8">
@@ -73,7 +77,7 @@
     {#each bars as b, i}
       <!-- the figures are also in the label of the chart -->
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <g onpointerenter={() => (picked = i)} onclick={() => (picked = i)}>
+      <g onpointerenter={() => (picked = i)} onpointerleave={(e) => e.pointerType === 'mouse' && (picked = null)} onclick={() => (picked = i)}>
         <title>{b.full}: {number(b.passed)} bestanden, {number(b.rejected)} abgewiesen</title>
         <rect x={column * i} y="0" width={column} height={H} class="fill-transparent hover:fill-wash" />
         {#if tears[i]}<path d={tears[i]} fill="none" stroke-width="1.1" class="tears stroke-rejected" vector-effect="non-scaling-stroke" />{/if}

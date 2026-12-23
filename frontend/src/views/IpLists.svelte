@@ -16,17 +16,22 @@
   let note = $state('');
   let failed = $state('');
   let busy = $state(false);
+  // leaving the page ends the waiting and the running band
+  let gone = false;
+  let stop = () => {};
+  $effect(() => () => ((gone = true), stop()));
 
   async function refresh() {
     busy = true;
     failed = note = '';
-    const stop = flow();
+    stop = flow();
     try {
       await work.run(async () => {
       await api('POST', '/admin/v1/ip-lists/refresh');
       note = 'Die Listen werden jetzt geholt. Das dauert ein paar Sekunden.';
       for (const wait of [3000, 5000, 10000]) {
         await new Promise((r) => setTimeout(r, wait));
+        if (gone) return;
         await load.reload();
       }
       });
