@@ -87,7 +87,7 @@
         {#if !shown.exempt_ips.value.length}<li class="text-sm text-muted-foreground">keine</li>{/if}
       </ul>
       <form class="flex flex-wrap gap-2" onsubmit={addNetwork}>
-        <Input class="w-auto min-w-40 flex-1" aria-label="Adresse oder Netz" aria-invalid={exemptWrong} aria-describedby={exemptWrong ? 'exempt-error' : undefined} placeholder="198.51.100.0/24" bind:value={network} />
+        <Input class="w-auto min-w-40 flex-1" aria-label="Adresse oder Netz" aria-invalid={exemptWrong || undefined} aria-describedby={exemptWrong ? 'exempt-error' : undefined} placeholder="198.51.100.0/24" bind:value={network} />
         <Button variant="outline" type="submit">Hinzufügen</Button>
       </form>
       {#if exemptWrong}<p id="exempt-error" class="mt-1 text-sm text-destructive">{error}</p>{/if}

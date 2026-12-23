@@ -580,6 +580,9 @@ test("hig: the page speaks in the words of its choices, marks wrong input and sa
   await page.getByLabel("Adresse oder Netz").fill("not a network");
   await page.getByRole("button", { name: "Hinzufügen" }).click();
   await expect(page.getByLabel("Adresse oder Netz")).toHaveAttribute("aria-invalid", "true");
+  // no tick beside the error, not even after typing on
+  await page.getByLabel("Adresse oder Netz").fill("198.51.100.0/24");
+  await expect(page.getByLabel("Adresse oder Netz")).not.toHaveAttribute("data-ok");
   await bar.getByRole("button", { name: "Verwerfen" }).click();
 
   // the browser tab names the way in, and the list again afterwards
