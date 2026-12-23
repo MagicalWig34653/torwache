@@ -518,6 +518,9 @@ button[aria-label$='entfernen']:active {
 }
 
 .tears {
+  /* stamped around their own middle, not around the corner of the chart */
+  transform-box: fill-box;
+  transform-origin: center;
   animation: stamp 0.32s ease-out;
 }
 
