@@ -197,7 +197,7 @@
             {:else}
               <a href="/integrations/{w.name}" use:link class="title col-span-2 break-words after:absolute after:inset-0 xl:col-span-1">{w.title}</a>
             {/if}
-            <span class="order-3 col-span-2 text-sm break-all text-muted-foreground xl:order-none xl:col-span-1 xl:text-base">{w.values?.hosts.value.join(', ') ?? ''}</span>
+            <span class="order-3 col-span-2 min-w-0 text-sm break-words text-muted-foreground xl:order-none xl:col-span-1 xl:text-base">{w.values?.hosts.value.join(', ') ?? ''}</span>
             <span class="order-2 col-span-2 xl:order-none xl:col-span-1"><Badge state={w.state} /></span>
             <span class="order-4 col-start-2 text-sm tabular-nums xl:order-none xl:col-start-auto xl:text-right xl:text-base">{number(w.passed)}<span class="ml-1 xl:sr-only">bestanden</span></span>
             <span class="order-5 text-right text-sm tabular-nums xl:order-none xl:text-base">{number(w.rejected)}<span class="ml-1 xl:sr-only">abgewiesen</span></span>

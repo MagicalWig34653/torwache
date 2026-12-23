@@ -245,8 +245,20 @@ body {
 }
 
 .lk {
+  position: relative;
   text-decoration: underline;
   text-underline-offset: 4px;
+}
+
+/* a finger needs 44 px, also where the line of text is lower; nothing moves for it */
+.lk::after {
+  content: '';
+  position: absolute;
+  inset: min(0px, 50% - 1.375rem) 0;
+}
+
+input[type='radio'] {
+  accent-color: var(--accent);
 }
 
 .lk:active {

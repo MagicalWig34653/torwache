@@ -43,7 +43,7 @@
 <main class="mx-auto grid min-h-[calc(100dvh-34px)] max-w-md content-center p-4 sm:p-6">
 <div class="frame grid gap-5 p-6 sm:p-8">
   <div class="flex justify-center"><Seal name="Torwache" state={step ? 'ok' : 'off'} size="size-24" /></div>
-  <h1>
+  <h1 class="text-center">
     {step?.kind === 'passkey' ? 'Weiteren Passkey anlegen' : step?.kind === 'recovery' ? 'Neuen Passkey einrichten' : 'Zugang einrichten'}
   </h1>
   {#if step}

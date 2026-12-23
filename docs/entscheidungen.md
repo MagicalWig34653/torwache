@@ -505,3 +505,7 @@ der Zustand steht immer auch als Text daneben), Verlauf als Linienband mit roten
 Libre Franklin (SIL OFL, Lizenzen unter `frontend/public/licenses/`) liegen als Dateien im Programm. Bedienung,
 Seiten und Texte bleiben; nur die Legende des Verlaufs heißt jetzt „Linien: bestanden. Rote Risse: abgewiesen.“
 Grund: nur das Aussehen ändert sich. Nichts von fremden Servern (CSP `default-src 'self'`, Datenschutz).
+
+## 2026-12-23: HIG-Maß der Verwaltungsseite und Bilder dafür
+Entscheidung: Jedes Bedienelement ist mindestens 44 × 44 px treffbar (Test in `browser/admin.spec.mjs`, gemessen an dem, was ein Finger trifft). Die Einstellungstabelle steht erst ab 1024 px dreispaltig. Bilder aller Ansichten entstehen nur auf Anforderung bei GitHub (`screenshots.yml`), nicht bei jedem PR.
+Grund: Apple HIG; auf dem Tablet war das Netz-Feld 26 px breit. 270 Bilder je PR wären verschwendet.

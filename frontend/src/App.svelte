@@ -61,7 +61,7 @@
               href={page.href}
               use:link
               aria-current={here === page.href ? 'page' : undefined}
-              class="relative flex min-h-[62px] flex-col items-center justify-center gap-1 text-[0.68rem] transition-colors focus-visible:-outline-offset-3 before:absolute before:inset-x-0 before:top-0 before:h-1 hover:bg-wash sm:text-xs md:min-h-12 md:flex-row md:justify-start md:px-3.5 md:text-base md:before:inset-y-0 md:before:right-auto md:before:h-auto md:before:w-1 {here === page.href ? 'before:bg-primary md:bg-wash' : ''}"
+              class="relative flex min-h-[62px] flex-col items-center justify-center gap-1 text-[0.6875rem] transition-colors focus-visible:-outline-offset-3 before:absolute before:inset-x-0 before:top-0 before:h-1 hover:bg-wash sm:text-xs md:min-h-12 md:flex-row md:justify-start md:px-3.5 md:text-base md:before:inset-y-0 md:before:right-auto md:before:h-auto md:before:w-1 {here === page.href ? 'before:bg-primary md:bg-wash' : ''}"
             >
               <svg viewBox="0 0 24 24" class="size-5 md:hidden" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d={page.icon} /></svg>
               {page.label}

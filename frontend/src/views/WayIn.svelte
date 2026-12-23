@@ -87,7 +87,7 @@
   }
 </script>
 
-<p class="mb-2 text-sm text-muted-foreground"><a href="/" use:link class="lk inline-block py-1">Übersicht</a> › {way?.title ?? name}</p>
+<p class="mb-2 text-sm text-muted-foreground"><a href="/" use:link class="lk inline-block py-1">Übersicht</a> › {way?.title ?? 'Eingangsweg'}</p>
 
 {#if missing}
   <h1 class="my-2">Diesen Eingangsweg gibt es nicht</h1>
@@ -102,7 +102,7 @@
       <Seal {name} state={sealOf(load.data.unreachable ? 'unreachable' : way.state)} size="size-12 sm:size-20" />
       <div class="min-w-0">
         <h1 class="break-words hyphens-auto max-sm:text-[1.625rem]">{shown.title}</h1>
-        <p class="break-all text-muted-foreground">{shown.values.hosts.value.join(', ')}</p>
+        <p class="break-words text-muted-foreground">{shown.values.hosts.value.join(', ')}</p>
       </div>
     </div>
     <div class="flex items-center gap-3">
