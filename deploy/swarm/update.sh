@@ -232,7 +232,9 @@ if [ "$SKIP_BACKUP" = 0 ] && ! docker service inspect "$SERVICE" >/dev/null 2>&1
   SKIP_BACKUP=1
 fi
 if [ "$SKIP_BACKUP" = 0 ]; then
-  "$REPO_ROOT/backup.sh" || die "Sicherung gescheitert; nichts geändert."
+  # not backup.sh: it ends with a health check, and after a failed update the service is not healthy with the image in .env
+  root_lib make_backup 14 # errexit stops here when it fails
+  say "Sicherung: $(env_line TORWACHE_LAST_BACKUP)"
 fi
 # a failed rollback needs the data as it was before the update, not the backup made just now
 if [ "$ROLLBACK" = 0 ] && [ "$NEW_IMAGE" != "$CURRENT_IMAGE" ]; then
