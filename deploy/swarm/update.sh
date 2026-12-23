@@ -72,15 +72,11 @@ fi
 [ -f "$ENV_FILE" ] || die "Einrichtung unvollständig (Env-Datei $ENV_FILE fehlt): zuerst deploy/swarm/setup.sh ausführen, es legt die .env an"
 [ "$ROLLBACK" = 0 ] || [ -z "$TAG" ] || die "--tag nicht zusammen mit --rollback"
 if [ "$STACK_SET" = 0 ]; then
-  env_stack="$(sed -n 's/^TODO_STACK=//p' "$ENV_FILE" | tail -n 1 | tr -d "\"'")"
+  env_stack="$(sed -n 's/^TORWACHE_STACK=//p' "$ENV_FILE" | tail -n 1 | tr -d "\"'")"
   if [ -n "$env_stack" ]; then STACK="$env_stack"; fi
   [[ "$STACK" =~ ^[a-z][a-z0-9-]*$ ]] || die "Ungültiger Stack-Name: $STACK"
 fi
 
-# Image repository: ghcr.io/magicalwig34653/todo-backend (the same name as in stack.yaml).
-# shellcheck source=deploy/swarm/lib.sh
-. "$SCRIPT_DIR/lib.sh"
-# shellcheck source=deploy/swarm/changes.sh
 env_line() { sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1 | tr -d "\"'"; }
 # KEY VALUE; an empty value removes the line. Other lines stay as they are.
 env_write() {
