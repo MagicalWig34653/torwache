@@ -246,6 +246,8 @@ body {
 
 .lk {
   position: relative;
+  /* one box, so that a link never breaks into two halves that are each too small */
+  display: inline-block;
   text-decoration: underline;
   text-underline-offset: 4px;
 }

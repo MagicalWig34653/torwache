@@ -516,6 +516,12 @@ test("touch: every control is at least 44 px and fields stay usable on phone and
   }));
   // one list behind and one domain that is not active: the warnings with their links show
   await page.route("**/admin/v1/ip-lists", (route) => route.fulfill({ json: { ip_lists: [{ name: "tor", state: "failed", age_hours: null, entries: 0, hits: 0 }] } }));
+  await page.route("**/admin/v1/domains", (route) => route.fulfill({ json: { notice: "", server: { public_host: null }, domains: [
+    { name: "forms.example.org", state: "failed", active: false, status_text: "", problems: [], notes: [], dns_records: [] },
+  ] } }));
+  await page.goto(host.page);
+  await expect(page.getByRole("link", { name: "Zu den Domains" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Zu den IP-Listen" })).toBeVisible();
   for (const [width, height] of [[390, 844], [820, 1180]]) {
     await page.setViewportSize({ width, height });
     for (const path of ["/", "/integrations/kontaktformular", "/defaults", "/integrations/nope", "/nope"]) {

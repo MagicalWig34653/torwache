@@ -125,7 +125,7 @@ test("filled", async ({ page, request }) => {
 
   // every warning of the first page at once: a list behind and no active domain
   await page.route("**/admin/v1/ip-lists", (route) => route.fulfill({ json: { ip_lists: [{ name: "tor", state: "failed", age_hours: null, entries: 0, hits: 0 }] } }));
-  await page.route("**/admin/v1/domains", (route) => route.fulfill({ json: { notice: "", own_host: null, domains: [
+  await page.route("**/admin/v1/domains", (route) => route.fulfill({ json: { notice: "", server: { public_host: null }, domains: [
     { name: "forms.example.org", state: "failed", active: false, status_text: "", problems: [], notes: [], dns_records: [] },
   ] } }));
   await nav(page, "Übersicht");
@@ -155,7 +155,7 @@ test("filled", async ({ page, request }) => {
   const entry = (name, state, active, status_text, extra = {}) => ({
     name, state, active, status_text, problems: [], notes: [], dns_records: [], checked_ms: Date.now(), ...extra,
   });
-  await page.route("**/admin/v1/domains", (route) => route.fulfill({ json: { notice: "", own_host: null, domains: [
+  await page.route("**/admin/v1/domains", (route) => route.fulfill({ json: { notice: "", server: { public_host: null }, domains: [
     entry("check.example.org", "active", true, "Die Domain ist erreichbar."),
     entry("forms.example.org", "failed", false, "Der DNS-Eintrag zeigt noch nicht auf diesen Server.", {
       dns_records: [{ type: "A", name: "forms.example.org", value: "192.0.2.10" }, { type: "AAAA", name: "forms.example.org", value: "2001:db8:1234:5678::10" }],
