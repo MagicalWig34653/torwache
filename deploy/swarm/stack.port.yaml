@@ -1,0 +1,11 @@
+version: '3.8'
+# Publishes the public port on the node; added when the .env names TORWACHE_PORT (setup.sh writes it). Without it the
+# reverse proxy reaches the service over the stack network only.
+services:
+  torwache:
+    ports:
+      # host mode: the service sees the real address of the reverse proxy (TORWACHE_PROXIES)
+      - target: 8080
+        published: ${TORWACHE_PORT:-38090}
+        protocol: tcp
+        mode: host

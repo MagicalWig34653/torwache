@@ -27,7 +27,7 @@ Jedes Skript erklärt seine Optionen mit `--help`.
    ./setup.sh --host www.example.org
    ```
 
-   Für Swarm `--mode swarm` dazu (vorher bei einem einzelnen Server `docker swarm init`).
+   Auf einem Swarm stattdessen `deploy/swarm/setup.sh` wie bei jedem Server-Projekt ([Betrieb auf Docker Swarm](BETRIEB.md)).
    Am Ende steht `Website contact: in Ordnung`.
 
 3. Den TLS-Reverse-Proxy mit dem Netz des Stacks verbinden und auf `http://torwache:8080` leiten. Seine
@@ -41,7 +41,7 @@ Im Ordner liegen danach `.env` (Betriebsart, Image-Stand, Proxy), `secrets/` (dr
 beim Holen nicht an. `secrets/torwache_key` und `secrets/admin_token` gehören nur dir.
 
 Bei eigenen `docker compose`-Befehlen meldet Compose, dass `version` veraltet ist und die `deploy`-Angaben nur im Swarm gelten. Beides ist
-so gewollt, weil derselbe Stack für Swarm gilt.
+so gewollt und harmlos.
 
 ## Aktualisieren
 
@@ -159,14 +159,12 @@ eintragen (Datei und Dienst), `./update.sh --redeploy` und die Einbindung mit
 
 ## Swarm
 
-Die Skripte laufen auf einem Manager, der zugleich den Dienst trägt: `setup.sh` gibt ihm das Label
-`torwache=true`, weil das Datenvolume auf genau diesem Knoten liegt. Der Stack heißt `guard`
-(`--stack` bei `setup.sh`). Swarm übernimmt Schlüssel und Startdatei als Secrets und Config und lässt sie
-nicht ändern; ein neuer Schlüssel braucht einen neuen Namen unter `secrets`.
+Einrichten, Einstellungen, Aktualisieren und Images stehen in [Betrieb auf Docker Swarm](BETRIEB.md). Ein früher
+eingerichteter Stack (`guard`) bleibt: `./update.sh` übernimmt ihn mit seinen Schlüsseln, Daten und seinem Netz.
 
 ## Netzwerk und IP-Listen
 
-- Der Stack veröffentlicht keinen Port. Fehlt der Proxy in `TORWACHE_PROXIES`, sieht der Dienst nur dessen
+- Der Stack veröffentlicht keinen Port, außer `TORWACHE_PORT` ist gesetzt (nur Swarm). Fehlt der Proxy in `TORWACHE_PROXIES`, sieht der Dienst nur dessen
   Adresse, und alle Besucher teilen sich eine Rate. Darauf weist eine Warnung im Log hin („X-Forwarded-For
   from 172.18.0.5 is ignored …“). Der Proxy muss eingehende `X-Forwarded-For`-Werte ersetzen.
 - Die drei [IP-Listen](https://github.com/MagicalWig34653/torwache/blob/main/README.md#ip-listen) sind im
@@ -177,8 +175,8 @@ nicht ändern; ein neuer Schlüssel braucht einen neuen Namen unter `secrets`.
 
 ## Image selbst bauen (für Entwickler)
 
-Fertige Images liegen in `ghcr.io/magicalwig34653/torwache` (amd64 und arm64, Tags `:<kurzer sha>` und
-`:latest`). Selbst bauen im Quellverzeichnis von `main`:
+Fertige Images liegen in `ghcr.io/magicalwig34653/torwache` (amd64 und arm64, Tags `:latest`, `:sha-<commit>` und bei
+Versionen `:x.y.z`). Selbst bauen im Quellverzeichnis von `main`:
 
 ```sh
 docker build -t torwache:local .
