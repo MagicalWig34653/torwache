@@ -1,6 +1,7 @@
 //! Statistics per integration with history (KONZEPT.md section 15): numbers only, never an
 //! address. The core counts and sums; the host only keeps rows in its [`crate::Store`].
 
+use crate::names::{Kind, NAMES};
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -211,12 +212,18 @@ impl std::fmt::Display for StatisticsError {
 
 impl std::error::Error for StatisticsError {}
 
-/// Passed and rejected among `counts`: a check is `verification`, passing is `ok`; a
-/// switched-off way (`unchecked`) always passes.
+/// Passed and rejected among `counts`. Rejected is every reason there is, also the ones given
+/// before the operator's server asks (too early, wrong solution, foreign page), so that the sum
+/// matches the reasons shown next to it.
 fn verdicts(counts: &BTreeMap<String, u64>) -> (u64, u64) {
-    let of = |name: &str| counts.get(name).copied().unwrap_or_default();
-    let ok = of("ok");
-    (ok + of("unchecked"), of("verification").saturating_sub(ok))
+    let of = |kind: Kind| {
+        NAMES
+            .iter()
+            .filter(|n| n.kind == kind)
+            .filter_map(|n| counts.get(n.code))
+            .sum()
+    };
+    (of(Kind::Passed), of(Kind::Rejected))
 }
 
 /// The time span of a query, `from` at the start of a slot.

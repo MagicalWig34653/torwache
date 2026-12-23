@@ -568,8 +568,9 @@ in der PWA verwaltet (Review 00091AE7).
 
 - **Gebaut:** die eigene SQLite-Datenbank für Einstellungen, Verbrauchsliste und Statistik (Abschnitt 2), Verwaltungs-API und MCP (Abschnitt 6).
   Die Startdatei wird einmal übernommen; `check`, `show`, Neuladen per Signal und Verbrauchsdatei sind entfernt (ADRs 20.12. „SQLite“,
-  „Übernahme der Konfigurationsdatei“, „Verwaltung über API und MCP“). Geheimnisse bleiben Docker-Secrets.
-- **Im Bau, noch nicht gemergt: Management-PWA.** Entscheidung 7 ist ersetzt: Statt „nur Datei“ gibt es für Menschen eine PWA auf derselben API. Sie zeigt je
+  „Übernahme der Konfigurationsdatei“, „Verwaltung über API und MCP“). Der Signaturschlüssel bleibt Docker-Secret;
+  geheime Schlüssel, die der Dienst selbst erzeugt, liegen verschlüsselt in der Datenbank (ADR 22.12. „Verwaltungsseite“).
+- **Gebaut: Management-PWA** (`frontend/`, in das Programm eingebettet). Entscheidung 7 ist ersetzt: Statt „nur Datei“ gibt es für Menschen eine PWA auf derselben API. Sie zeigt je
   Einbindung Wert, Herkunft, Schalter und Statistik mit Vorschau vor dem Speichern; Anmeldung per Passkey. Tastatur, VoiceOver, hell und
   dunkel gelten (Abschnitt 8). Konzept mit Mockups und Linos
   Entscheidungen (angenommen am 20.12., Review 00091AE7): `docs/admin-pwa/concept.pdf`.
@@ -584,7 +585,7 @@ Stand 23.12.2026:
 2. **Paket 5, fertig:** Image und Stack, Branch `deploy`.
 3. **Paket 6 (neu), fertig:** Einbettung: Schnittstelle des Kerns mit `Store`, Schalter `active`, Statistik mit Verlauf.
 4. **Meilenstein 1, Newsletter-Pilot, gemergt:** Einbau ins Newsletter-System (Einstellungen, Schalter je Eingangsweg, Statistik).
-5. **Paket 7 (neu), Meilenstein 2:** Datenbank, API und MCP **fertig**; Management-PWA **im Bau** (Review an Lino).
+5. **Paket 7 (neu), Meilenstein 2:** Datenbank, API und MCP **fertig**; Management-PWA **fertig** (kein Deploy).
 6. **Formular-Server:** über die eigenständige Torwache vorbereitet; eingebautes Modul später, der Weg ist offen.
 
 ### Fallbeispiel Wiederholungsangriff (Anforderungen, noch nicht entschieden)

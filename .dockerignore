@@ -6,3 +6,8 @@
 !crates/*/Cargo.toml
 !crates/*/src/
 !crates/verification/widget/api.js
+!crates/*/build.rs
+!frontend/
+!frontend/**
+frontend/node_modules
+frontend/dist

@@ -10,7 +10,7 @@ use axum::extract::{
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::middleware::{Next, from_fn_with_state, map_response};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -18,9 +18,9 @@ use sha2::{Digest, Sha256};
 
 use crate::auth::Opened;
 use crate::db::Author;
-use crate::db::access::SESSION_MAX_MS;
+use crate::db::access::{CodeFor, SESSION_MAX_MS};
 use crate::manage::{ChangesQuery, Failure, StatisticsQuery};
-use crate::{Service, http, mcp, system_error};
+use crate::{Service, http, mcp, system_error, web};
 
 const TOKEN_MIN: usize = 32;
 const MAX_REQUEST: usize = 64 * 1024;
@@ -54,15 +54,16 @@ pub fn read_token(path: &Path) -> Result<Option<TokenDigest>, String> {
 #[derive(Clone)]
 struct Gate {
     service: Arc<Service>,
-    token: TokenDigest,
+    /// `None`: no admin token file, only persons and assistant keys.
+    token: Option<TokenDigest>,
 }
 
-pub fn router(service: Arc<Service>, token: TokenDigest) -> Router {
+pub fn router(service: Arc<Service>, token: Option<TokenDigest>) -> Router {
     let gate = Gate {
         service: service.clone(),
         token,
     };
-    // only for the admin token or a session; MCP only for the token
+    // only for the admin token or a session; MCP only for the token or an assistant key
     let guarded = Router::new()
         .route("/admin/v1/integrations", get(overview))
         .route(
@@ -71,6 +72,7 @@ pub fn router(service: Arc<Service>, token: TokenDigest) -> Router {
                 .patch(set_integration)
                 .delete(remove_integration),
         )
+        .route("/admin/v1/integrations/{name}/secret", post(rotate_secret))
         .route("/admin/v1/defaults", get(defaults).patch(set_defaults))
         .route("/admin/v1/ip-lists", get(ip_lists))
         .route("/admin/v1/ip-lists/refresh", post(refresh_ip_lists))
@@ -85,25 +87,30 @@ pub fn router(service: Arc<Service>, token: TokenDigest) -> Router {
         .route("/admin/v1/changes", get(changes))
         .route("/admin/v1/setup-links", post(setup_link))
         .route("/admin/v1/access/changes", get(access_changes))
-        .route("/admin/v1/passkeys", get(passkeys))
-        .route(
-            "/admin/v1/passkeys/{id}",
-            axum::routing::delete(remove_passkey),
-        )
+        .route("/admin/v1/people", get(people))
+        .route("/admin/v1/people/{id}", delete(remove_person))
+        .route("/admin/v1/passkeys/{id}", delete(remove_passkey))
+        .route("/admin/v1/password", put(set_password))
+        .route("/admin/v1/settings/password-login", put(set_password_login))
+        .route("/admin/v1/agent-keys", get(agent_keys).post(add_agent_key))
+        .route("/admin/v1/agent-keys/{id}", delete(remove_agent_key))
         .route("/admin/v1/auth/session", get(whoami))
         .route("/admin/v1/auth/logout", post(logout))
         .route("/mcp", post(mcp::handle))
         .layer(from_fn_with_state(gate, authorize));
-    // the steps of signing in, before there is a session
+    // the steps of signing in, before there is a session, and the page itself
     let open = Router::new()
+        .route("/admin/v1/auth/info", get(sign_in_info))
         .route("/admin/v1/auth/register/options", post(register_options))
         .route("/admin/v1/auth/register", post(register))
         .route("/admin/v1/auth/login/options", post(login_options))
-        .route("/admin/v1/auth/login", post(login));
+        .route("/admin/v1/auth/login", post(login))
+        .route("/admin/v1/auth/password-login", post(password_login));
     guarded
         .merge(open)
         .layer(DefaultBodyLimit::max(MAX_REQUEST))
         .layer(map_response(http::no_store))
+        .fallback(web::serve)
         .with_state(service)
 }
 
@@ -127,24 +134,33 @@ fn session_token(headers: &HeaderMap) -> Option<String> {
     })
 }
 
-/// Who is let in: the holder of the admin token, or a signed-in person (not for MCP).
-/// Digests are compared, so that the time of the comparison says nothing about the token.
+/// Who is let in: the holder of the admin token, a signed-in person (not for MCP) or an AI
+/// assistant with its key (only MCP). Digests are compared, so that the time of the comparison
+/// says nothing about the token.
 async fn authorize(State(gate): State<Gate>, mut request: Request, next: Next) -> Response {
     let headers = request.headers();
+    let mcp = request.uri().path() == "/mcp";
     let actor = if let Some(value) = headers.get(header::AUTHORIZATION) {
-        let given = value
+        let bearer = value
             .to_str()
             .ok()
-            .and_then(|value| value.strip_prefix("Bearer "))
-            .map(|token| TokenDigest::from(Sha256::digest(token.as_bytes())));
-        (given == Some(gate.token)).then(|| Actor {
-            name: "admin token".into(),
-            kind: "token",
-            session: None,
-        })
-    } else if request.uri().path() != "/mcp"
-        && let Some(token) = session_token(headers)
-    {
+            .and_then(|value| value.strip_prefix("Bearer "));
+        let given = bearer.map(|token| TokenDigest::from(Sha256::digest(token.as_bytes())));
+        if given.is_some() && given == gate.token {
+            Some(Actor::new("admin token", "token", true))
+        } else if let Some(key) = bearer.filter(|_| mcp) {
+            let service = gate.service.clone();
+            let key = key.to_string();
+            tokio::task::spawn_blocking(move || service.agent(&key, http::now_ms()))
+                .await
+                .ok()
+                .and_then(Result::ok)
+                .flatten()
+                .map(|key| Actor::new(&key.name, "agent", key.may_write))
+        } else {
+            None
+        }
+    } else if !mcp && let Some(token) = session_token(headers) {
         let service = gate.service.clone();
         let asked = token.clone();
         let owner = tokio::task::spawn_blocking(move || service.session(&asked, http::now_ms()))
@@ -168,9 +184,9 @@ async fn authorize(State(gate): State<Gate>, mut request: Request, next: Next) -
             }
         }
         owner.map(|owner| Actor {
-            name: format!("passkey:{}", owner.label),
-            kind: "session",
+            person: Some(owner.person_id),
             session: Some(token),
+            ..Actor::new(&owner.name, "session", true)
         })
     } else {
         None
@@ -186,17 +202,30 @@ async fn authorize(State(gate): State<Gate>, mut request: Request, next: Next) -
 #[derive(Clone)]
 pub(crate) struct Actor {
     pub name: String,
-    /// `token` or `session`.
+    /// `token`, `session` or `agent`.
     kind: &'static str,
+    /// Only an assistant key can be limited to reading.
+    pub may_write: bool,
+    person: Option<String>,
     session: Option<String>,
 }
 
 impl Actor {
+    fn new(name: &str, kind: &'static str, may_write: bool) -> Self {
+        Self {
+            name: name.into(),
+            kind,
+            may_write,
+            person: None,
+            session: None,
+        }
+    }
+
     /// Access is for people who are signed in. The admin token is what assistants and scripts
     /// hold, so it neither reads nor changes who may sign in (decision 4 of the concept).
-    fn person(&self) -> Result<(), Response> {
-        if self.kind == "session" {
-            return Ok(());
+    fn person(&self) -> Result<&str, Response> {
+        if let Some(id) = &self.person {
+            return Ok(id);
         }
         Err((
             StatusCode::FORBIDDEN,
@@ -235,6 +264,7 @@ fn respond(result: Result<Value, Failure>) -> Response {
                 Failure::Denied(_) => StatusCode::UNAUTHORIZED,
                 Failure::Invalid(_) => StatusCode::BAD_REQUEST,
                 Failure::Storage(_) => StatusCode::INTERNAL_SERVER_ERROR,
+                Failure::TooMany(_) => StatusCode::TOO_MANY_REQUESTS,
             };
             (status, Json(json!({"error": failure.message()}))).into_response()
         }
@@ -396,42 +426,48 @@ async fn changes(
     respond(run(service, move |s| s.changes(&query)).await)
 }
 
-async fn setup_link(
+async fn rotate_secret(
     State(service): State<Arc<Service>>,
     Extension(actor): Extension<Actor>,
+    UrlPath(name): UrlPath<String>,
 ) -> Response {
-    if let Err(denied) = actor.person() {
-        return denied;
-    }
     respond(
         run(service, move |s| {
-            s.create_setup_link(http::now_ms(), &actor.author("api"))
+            s.rotate_secret(&name, &actor.author("api"))
         })
         .await,
     )
 }
 
-async fn passkeys(
-    State(service): State<Arc<Service>>,
-    Extension(actor): Extension<Actor>,
-) -> Response {
-    if let Err(denied) = actor.person() {
-        return denied;
-    }
-    respond(run(service, |s| s.passkeys()).await)
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct SetupLink {
+    /// Invites a new person of this name; without it, one more passkey for the caller.
+    name: Option<String>,
 }
 
-async fn remove_passkey(
+/// Only a person who is signed in makes links, so only a person decides who joins them.
+async fn setup_link(
     State(service): State<Arc<Service>>,
     Extension(actor): Extension<Actor>,
-    UrlPath(id): UrlPath<String>,
+    body: Bytes,
 ) -> Response {
-    if let Err(denied) = actor.person() {
-        return denied;
-    }
+    let me = match actor.person() {
+        Ok(me) => me.to_string(),
+        Err(no) => return no,
+    };
     respond(
         run(service, move |s| {
-            s.remove_passkey(&id, &actor.author("api"), http::now_ms())
+            let a: SetupLink = if body.is_empty() || &body[..] == b"null" {
+                SetupLink::default()
+            } else {
+                body_of(&body)?
+            };
+            let for_whom = CodeFor {
+                person_id: a.name.is_none().then_some(me),
+                name: a.name,
+            };
+            s.create_setup_link(for_whom, http::now_ms(), &actor.author("api"))
         })
         .await,
     )
@@ -440,21 +476,210 @@ async fn remove_passkey(
 async fn access_changes(
     State(service): State<Arc<Service>>,
     Extension(actor): Extension<Actor>,
-    Query(query): Query<ChangesQuery>,
 ) -> Response {
-    if let Err(denied) = actor.person() {
-        return denied;
+    if let Err(no) = actor.person() {
+        return no;
     }
+    respond(run(service, |s| s.access_changes(100)).await)
+}
+
+async fn people(
+    State(service): State<Arc<Service>>,
+    Extension(actor): Extension<Actor>,
+) -> Response {
+    let me = match actor.person() {
+        Ok(me) => me.to_string(),
+        Err(no) => return no,
+    };
+    respond(run(service, move |s| s.people(&me)).await)
+}
+
+async fn remove_person(
+    State(service): State<Arc<Service>>,
+    Extension(actor): Extension<Actor>,
+    UrlPath(id): UrlPath<String>,
+) -> Response {
+    if let Err(no) = actor.person() {
+        return no;
+    }
+    let author = actor.author("api");
     respond(
         run(service, move |s| {
-            s.access_changes(query.limit.unwrap_or(50).clamp(1, 500))
+            s.remove_person(&id, &author, http::now_ms())
         })
         .await,
     )
 }
 
-async fn whoami(Extension(actor): Extension<Actor>) -> Response {
-    Json(json!({"kind": actor.kind, "actor": actor.name})).into_response()
+async fn remove_passkey(
+    State(service): State<Arc<Service>>,
+    Extension(actor): Extension<Actor>,
+    UrlPath(id): UrlPath<String>,
+) -> Response {
+    if let Err(no) = actor.person() {
+        return no;
+    }
+    let author = actor.author("api");
+    respond(
+        run(service, move |s| {
+            s.remove_passkey(&id, &author, http::now_ms())
+        })
+        .await,
+    )
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SetPassword {
+    password: String,
+}
+
+async fn set_password(
+    State(service): State<Arc<Service>>,
+    Extension(actor): Extension<Actor>,
+    body: Bytes,
+) -> Response {
+    let me = match actor.person() {
+        Ok(me) => me.to_string(),
+        Err(no) => return no,
+    };
+    let author = actor.author("api");
+    respond(
+        run(service, move |s| {
+            let a: SetPassword = body_of(&body)?;
+            s.set_password(&me, &a.password, http::now_ms(), &author)
+        })
+        .await,
+    )
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Switch {
+    on: bool,
+}
+
+async fn set_password_login(
+    State(service): State<Arc<Service>>,
+    Extension(actor): Extension<Actor>,
+    body: Bytes,
+) -> Response {
+    if let Err(no) = actor.person() {
+        return no;
+    }
+    let author = actor.author("api");
+    respond(
+        run(service, move |s| {
+            let a: Switch = body_of(&body)?;
+            s.set_password_login(a.on, http::now_ms(), &author)
+        })
+        .await,
+    )
+}
+
+async fn agent_keys(
+    State(service): State<Arc<Service>>,
+    Extension(actor): Extension<Actor>,
+) -> Response {
+    if let Err(no) = actor.person() {
+        return no;
+    }
+    respond(run(service, |s| s.agent_keys()).await)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NewAgentKey {
+    name: String,
+    write: bool,
+}
+
+async fn add_agent_key(
+    State(service): State<Arc<Service>>,
+    Extension(actor): Extension<Actor>,
+    body: Bytes,
+) -> Response {
+    if let Err(no) = actor.person() {
+        return no;
+    }
+    let author = actor.author("api");
+    respond(
+        run(service, move |s| {
+            let a: NewAgentKey = body_of(&body)?;
+            s.create_agent_key(&a.name, a.write, http::now_ms(), &author)
+        })
+        .await,
+    )
+}
+
+async fn remove_agent_key(
+    State(service): State<Arc<Service>>,
+    Extension(actor): Extension<Actor>,
+    UrlPath(id): UrlPath<String>,
+) -> Response {
+    if let Err(no) = actor.person() {
+        return no;
+    }
+    let author = actor.author("api");
+    respond(
+        run(service, move |s| {
+            s.remove_agent_key(&id, &author, http::now_ms())
+        })
+        .await,
+    )
+}
+
+async fn whoami(
+    State(service): State<Arc<Service>>,
+    Extension(actor): Extension<Actor>,
+) -> Response {
+    let public_url = service.public_url().map(String::from);
+    let person = actor.person.clone();
+    respond(
+        run(service, move |s| {
+            let has_password = match &person {
+                Some(id) => s.has_password(id)?,
+                None => false,
+            };
+            Ok(json!({
+                "kind": actor.kind,
+                "actor": actor.name,
+                "person_id": person,
+                "has_password": has_password,
+                "public_url": public_url,
+                "password_login": s.sign_in_info()?["password_login"],
+            }))
+        })
+        .await,
+    )
+}
+
+async fn sign_in_info(State(service): State<Arc<Service>>) -> Response {
+    if let Err(off) = passkeys_on(&service) {
+        return off;
+    }
+    respond(run(service, |s| s.sign_in_info()).await)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PasswordLogin {
+    name: String,
+    password: String,
+}
+
+async fn password_login(State(service): State<Arc<Service>>, body: Bytes) -> Response {
+    if let Err(off) = passkeys_on(&service) {
+        return off;
+    }
+    let worker = service.clone();
+    let result = tokio::task::spawn_blocking(move || {
+        let a: PasswordLogin = body_of(&body)?;
+        worker.password_login(&a.name, &a.password, http::now_ms())
+    })
+    .await
+    .unwrap_or_else(|_| Err(Failure::Storage("the operation broke off".into())));
+    opened(service, result).await
 }
 
 fn cookie_header(service: &Service, value: &str, max_age_s: u64) -> String {
@@ -514,7 +739,6 @@ fn body_of<T: serde::de::DeserializeOwned>(body: &[u8]) -> Result<T, Failure> {
 #[serde(deny_unknown_fields)]
 struct RegisterOptions {
     code: String,
-    label: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -539,7 +763,7 @@ async fn register_options(State(service): State<Arc<Service>>, body: Bytes) -> R
     respond(
         run(service, move |s| {
             let a: RegisterOptions = body_of(&body)?;
-            s.registration_options_for(&a.code, a.label.as_deref(), http::now_ms())
+            s.registration_options(&a.code, http::now_ms())
         })
         .await,
     )

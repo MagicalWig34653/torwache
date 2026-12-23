@@ -293,21 +293,14 @@ Anlass: Die Abnahme fand fünf Abweichungen vom Konzept, das Lino am 20.12. (Rev
 
 ## 2026-12-22: Rückweg bei verlorenem Passkey, IP-Listen und Standardwerte lesbar (Nachforderung f-b5b3f781, Runde 2)
 Entscheidung:
-1. **Rückweg:** `torwache recovery-link` (Befehl auf der Maschine des Dienstes, z. B. `docker compose exec torwache torwache recovery-link`) schreibt einen Einrichtungslink für einen weiteren Passkey, 15 Minuten, einmal. Wer ihn nutzt, richtet das neue Gerät ein und entfernt danach den verlorenen Passkey (der letzte bleibt, solange es keinen zweiten gibt). Der Befehl öffnet nur die vorhandene Datenbank (ohne sie: Fehler, nichts wird angelegt) und braucht `TORWACHE_DB_FILE` und `TORWACHE_ADMIN_ORIGIN` wie der Dienst. Token, API und MCP erreichen ihn nicht; wer ihn ausführen kann, hat die Maschine, also ohnehin die Datenbank. Im Verlauf der Zugänge steht er als `operator` über `cli`.
+1. **Rückweg:** `torwache recovery-link` (Befehl auf der Maschine des Dienstes; Swarm: `docker exec "$(docker ps -q --filter label=com.docker.swarm.service.name=guard_torwache)" torwache recovery-link`, Compose: `docker compose -f stack.yml exec torwache torwache recovery-link`) schreibt einen Einrichtungslink für einen weiteren Passkey, 15 Minuten, einmal. Wer ihn nutzt, richtet das neue Gerät ein und entfernt danach den verlorenen Passkey (der letzte bleibt, solange es keinen zweiten gibt). Der Befehl öffnet nur die vorhandene Datenbank (ohne sie: Fehler, nichts wird angelegt) und braucht `TORWACHE_DB_FILE` und `TORWACHE_ADMIN_ORIGIN` wie der Dienst. Token, API und MCP erreichen ihn nicht; wer ihn ausführen kann, hat die Maschine, also ohnehin die Datenbank. Im Verlauf der Zugänge steht er als `operator` über `cli`.
 2. **Link und Passkey verknüpft:** Wer den Link machte, steht beim neuen Passkey (`linked_by`: `start-up`, `operator` oder `passkey:<Name>`), auch wenn mehrere Links offen sind. Datenbank-Layout 4 (`setup_codes.made_by`; Umstieg aus 3 beim Start, Test).
 3. **Gebaut statt zurückgestellt:** `get_defaults` (`GET /admin/v1/defaults`), `get_ip_lists` (`GET /admin/v1/ip-lists`: Zustand, Alter in Stunden, Einträge je geladener Liste) und `refresh_ip_lists` (`POST /admin/v1/ip-lists/refresh`: holt jede geladene Liste sofort; der Pflege-Thread prüft jetzt jede Sekunde statt jede Minute auf den Wunsch). Die Quellen legt weiter der Betrieb fest. Ohne geladene Liste: 400 mit Grund.
 Grund: Ohne Rückweg sperrt der verlorene einzige Passkey den Besitzer aus (Abnahme N1); das Token als Rückweg gäbe einem Assistenten wieder Zugang (Entscheidung 4 des Konzepts). Der Befehl auf der Maschine ist der Weg, den nur der Betrieb hat.
 
-### Was der Verwaltungsteil noch nicht kann (bewusst zurückgestellt, nicht vergessen)
-Stand nach Runde 2. Die Punkte 1 bis 3 und 5 stehen als Frage an das Brain an der Karte F162E562.
-| Teil | Stand | Grund |
-|---|---|---|
-| Personen mit mehreren Passkeys, Einladen und Entfernen einer Person | **abweichend:** ein Passkey = ein Zugang, sein Name ist der Name der Person; „letzte Person“ ist als „letzter Passkey“ umgesetzt | Das Datenmodell der Personen (Name, Passkeys, Passwort-Schalter) gehört zum Bau der Oberfläche „Zugänge“ (Bild 12); ohne sie wäre es ungenutzt |
-| Assistenten-Schlüssel (mehrere, je Recht „Nur lesen“/„Lesen und ändern“, widerrufen) | offen; heute ein gemeinsames Admin-Token aus der Datei | Eigener Bau mit der Oberfläche „Zugänge“, hängt an Entscheidung 4 |
-| Benutzername und Passwort als zweiter Weg (Entscheidung 1) | offen | gehört zur Oberfläche „Zugänge“ und braucht eine Passwort-Hashung (Argon2), die noch niemand beauftragt hat |
-| Geheimen Schlüssel eines Eingangswegs erzeugen und einmal zeigen, erneuern (Entscheidung 3, `rotate_integration_secret`) | offen; eine neue Einbindung braucht weiter `secret_file` | Secrets müssen verschlüsselt in die Datenbank, der Schlüssel dazu bleibt Docker-Secret: eigene Entscheidung zu Schlüsselablage und Migration der Secret-Dateien, **Frage ans Brain** |
-| Gelöschte Eingangswege 13 Monate in der Übersicht („Gelöscht“, nur Statistik und Änderungen) | offen | Die Zahlen bleiben in der Datenbank, aber `statistics` kennt nur vorhandene Wege; wie die Übersicht „Gelöscht“ zeigt und wann ein Name wieder frei ist, ist eine Festlegung, **Frage ans Brain** |
-| Werkzeugnamen des Konzepts (`get_stats`, `create_integration`, `update_integration`, `delete_integration`, `update_defaults`) | abweichend: heute `get_statistics`, `set_integration` (anlegen und ändern), `remove_integration`, `set_defaults`; `get_defaults` gibt es jetzt | Umbenennen und Aufteilen bricht bestehende Aufrufer; **Frage ans Brain**, welche Namen gelten, vor dem Bau der Oberfläche |
+### Damals zurückgestellt
+Personen, Assistenten-Schlüssel, Passwort-Weg, geheime Schlüssel, gelöschte Wege und Werkzeugnamen: mit „Verwaltungsseite“ (unten) erledigt bis auf die
+Anzeige gelöschter Eingangswege in der Übersicht (Zahlen und Verlauf bleiben in der Datenbank).
 
 ## 2026-12-21: Betrieb über Skripte im Branch `deploy` (Karte 9B6E4235)
 Entscheidung: `setup.sh`, `update.sh`, `backup.sh`, `restore.sh`, `healthcheck.sh` nach dem Muster newsletter-rs, ein Satz für Compose und Swarm, POSIX-sh ohne weitere Werkzeuge. `.env` hält Betriebsart und das festgehaltene Image (Digest oder Tag, nie `latest`); Sicherung heißt: Dienst kurz anhalten, Volume samt Schlüsseln packen. `update.sh` holt nur `deploy` mit Tiefe 1, hält bei Konflikten und eigenen Commits vor jeder Änderung an und verkleinert den Git-Ordner nur ohne Eigenes.
@@ -367,6 +360,17 @@ langsames Anwachsen, Wellen über vier Tage, Botnetze über Privatanschlüsse.
 
 - 22.12.2026: Die Betriebsskripte starten und erneuern den Swarm-Dienst mit `--detach` und warten nur selbst, mit Zeitgrenze (`wait_healthy`). Grund: ohne `--detach` wartet Docker bei einem Image, das nicht startet, ohne Ende; nach gescheitertem Rückweg hingen `restore.sh` und `update.sh`.
 
+## 2026-12-22: Verwaltungsseite (Karte A104FE9D, Konzept Review 00091AE7)
+Entscheidung:
+1. **Technik:** Vite und Svelte mit shadcn-Bausteinen nach der Newsletter-Oberfläche, ohne SvelteKit. Die gebaute Seite steckt im Programm (kein zweiter Container), ausgeliefert nur mit `TORWACHE_ADMIN_ORIGIN`, mit strenger Content-Security-Policy. Vite 8.4.5 wegen GHSA-p4f5-76q4-ffq7.
+2. **Geheime Schlüssel:** Ohne `secret_file` erzeugt der Dienst sie, zeigt sie einmal und speichert sie mit AES-256-GCM, Schlüssel abgeleitet aus dem Signaturschlüssel. Kein zweites Secret für den Betrieb; `secret_file` funktioniert weiter.
+3. **Zugänge:** Personen mit mehreren Passkeys, Einladung per Link, optional Benutzername und Passwort (Argon2, Standard aus), mehrere Assistenten-Schlüssel mit Recht. Datenbank-Layout 5. Das Admin-Token bleibt für Skripte. `recovery-link` legt eine neue Person an.
+4. **Werkzeugnamen** nach Konzept (`create_integration`, `update_integration`, `delete_integration`, `update_defaults`, `get_stats`, `rotate_integration_secret`); die alten (`set_integration`, `remove_integration`, `set_defaults`, `get_statistics`) bleiben als Alias aufrufbar, werden aber nicht aufgelistet (Brain-Entscheidung zur Frage 5B38210B), damit jede Funktion genau einmal angeboten wird.
+5. **Domains** ist ein fünfter Menüpunkt über das Konzept hinaus, weil die externen Domains (Karte 43942973) sonst keine Oberfläche hätten.
+6. **Kein Rechtemodell für Personen:** Jede angemeldete Person darf alles (Konzept). „Keine Rechte“ heißt: nicht angemeldet (Anmeldeseite) oder Link abgelaufen.
+7. **Rückweg und Anmeldung im mitgelieferten Betrieb** (Abnahme f-b5b3f781, M1 und M2): Der Befehl ist im Swarm `docker exec "$(docker ps -q --filter label=com.docker.swarm.service.name=guard_torwache)" torwache recovery-link`, mit Compose `docker compose -f stack.yml exec torwache torwache recovery-link` (ersetzt die Angabe im Rückweg-Eintrag oben). `setup.sh --admin-url` und `--public-url` schreiben `.env`; `update.sh` und die Übernahme einer Sicherung behalten die Werte.
+Grund: Lino will die Funktionen für Menschen und Agenten gleich, jede genau einmal.
+
 ## 2026-12-22: Listen-Flut kostet mehr, Standard bleibt „nur zählen“ (Karte 14938AD6)
 Entscheidung: Bei `raise` zählt jede IP-Liste je Einbindung zusätzlich als Ganzes, im Fenster der Rate; ab `rate.slow_at` (128) bekommen ihre Adressen 4 Bit statt `extra_bits` (Zähler `<liste>_slowed`). Keine neue Einstellung, `rate.mode = "off"` schaltet es mit ab, Ausnahmeliste gilt. Die Standardmodi bleiben `count`, gesperrt wird nie.
 Grund: Verteilt über viele Listen-Adressen greift die Rate je Adresse nicht. Ein einzelner Besucher zahlt wie bisher, erst eine Flut wird teurer. `slow_at` statt `raise_at` (40), weil echte Menschen über gemeinsame Rechenzentrums-Ausgänge (VPN, Privacy-Relays) 40 je 5 Minuten eher erreichen. Den Standard auf `raise` zu stellen, braucht weiterhin Pilotzahlen und eigene Entscheidung (05.12.).
@@ -389,6 +393,13 @@ Grund: Beim Durchlauf für die Abnahme stand im deutschen Hinweis ein englischer
 Entscheidung: Führt die CNAME-Kette über `TORWACHE_PUBLIC_HOST`, werden die Adressen am Ende nicht mehr mit denen des Servers verglichen. Scheitert eine Abfrage zum Servernamen, bleibt es bei „nicht abgeschlossen“ (Karte 2699EF73).
 Grund: Antwortet der Servername wechselnd (Round Robin, neue Adresse bei DynDNS), lehnte die Prüfung einen richtigen CNAME als „anderer Server“ ab und riet zu genau diesem CNAME; im Lauf gegen echtes DNS gesehen (`www.github.com` auf `github.com`).
 
+## 2026-12-22: Nachbesserungen aus der Abnahme der Verwaltungsseite (f-1fca3433)
+Entscheidung:
+1. `rejected` ist die Summe aller gezählten Gründe der Art „abgewiesen“, auch die beim Lösen (`too_early`, `bad_solution`) und bei fremder Herkunft (`bad_origin`), nicht mehr `verification - ok`.
+2. Ein Einrichtungs-Link ohne Person (Rückweg) mit einem vorhandenen Namen gibt dieser Person einen weiteren Passkey. Wer einen solchen Link hat, darf ohnehin alles (kein Rechtemodell für Personen).
+3. Eigene Domains: Die Sperre ab der ersten Domain bleibt (Karte 43942973). Die Verwaltungsseite fragt davor nach und zeigt auf der Übersicht, wenn keine Domain aktiv ist. `GET /admin/v1/domains` trägt `notice` auch ohne Domain.
+Grund: Zahlen und Gründe widersprachen sich; der Rückweg verlangte einen zweiten Zugang; eine ungeprüfte Domain nahm Formulare unbemerkt vom Netz.
+
 ## 2026-12-22: „Sicherheitsprüfung abgeschlossen“ in den Einstellungen abschaltbar (Karte 4E74AE45)
 Entscheidung: Neue Einstellung `done_message = "on"|"off"` in `[defaults]` und je Einbindung, Standard `on`, änderbar per Datei (neue Datenbank), API und MCP. Bei `off` sagt die Antwort auf `challenge` `done_message: false` (sonst fehlt das Feld), und das Widget verhält sich wie bei `hide-complete`; `data-status` bzw. `status` am Formular geht vor. Ersetzt für die Darstellung den Satz vom 21.12., sie gehöre nur zur Seite.
 Grund: Lino will die Zeile überall abschalten können, ohne eingebauten Code zu ändern. Ein An/Aus-Schalter statt der drei Werte von `data-status`, weil nur der Abschluss verlangt ist. Eine Verwaltungsseite bekommt die eigenständige Torwache hier nicht (PR 56 offen; der Schalter für Menschen kommt auf die Torwache-Seite im Newsletter-System).
@@ -401,6 +412,11 @@ Verlauf vor dem Zeitraum). `surge` trägt dazu `hours` (1 oder 24); das Log meld
 keine Einstellung, keine IP-Adressen.
 Grund: Wer unter 100 je Stunde blieb, war unsichtbar, auch mit rund 2.400 am Tag auf einem Formular mit 20. Das ist aus den
 vorhandenen Stundenzahlen erkennbar. Die 300 halten Schwankungen kleiner Formulare (20 auf 200) heraus.
+
+## 2026-12-22: „Hinweis nach der Prüfung“ als Zeile der Einstellungen in der Verwaltungsseite (Karte A104FE9D)
+Entscheidung: Ein/Aus als weitere Zeile der vorhandenen Einstellungen (Standardwerte und je Eingangsweg), mit „Zurücksetzen“
+wie dort üblich; dieselben Worte wie im Verlauf. Löst den Satz „Eine Verwaltungsseite bekommt …“ aus 4E74AE45 ab.
+Grund: Lino will den Hinweis in den Torwache-Einstellungen abschalten können; keine neue Seite, kein zweiter Weg.
 
 ## 2026-12-22: Vierfache Rechenarbeit, schnellerer Löser im Widget (Karte 4B399C1C)
 Entscheidung: Die eingebaute Schwierigkeit ist 18 statt 16 Bit (auch in der Beispieldatei). Das Widget rechnet SHA-256 jetzt selbst im Worker (eigener
@@ -459,6 +475,15 @@ Begründete Abweichungen von der Vorlage (Torwache ist ein Dienst mit SQLite, oh
 - Abweichung VORLAGE-SECRET[github_app_client_secret]: Torwache hat keine GitHub-Anbindung.
 - Abweichung VORLAGE-SECRET[smtp_password]: Torwache verschickt keine Mails.
 - Abweichung VORLAGE-SECRET[settings_key_previous]: Es gibt keinen Konfigurationsschlüssel zum Rotieren.
+
+## 2026-12-23: Verwaltungsseite im Swarm nach Vorlage (PR 56 mit main zusammengeführt, Karte A104FE9D)
+Entscheidung: `deploy/swarm/setup.sh` fragt nach der Adresse der Verwaltungsseite (und der öffentlichen Adresse für die
+Einbau-Anleitung) und setzt dann `TORWACHE_ADMIN_ADDRESS=0.0.0.0:8081`; `./setup.sh --mode swarm` reicht `--admin-url`,
+`--public-url`, `--public-host` und `--public-ips` dorthin weiter. Port 8081 wird weiter nie am Knoten geöffnet: Der
+Reverse Proxy hängt dafür im Stack-Netz.
+Grund: main hat die Swarm-Einrichtung auf die Vorlage umgestellt; ohne die Frage wäre die Verwaltungsseite dort nur per
+Handeintrag einschaltbar gewesen.
+Nachtrag: Die Stufen beim Rechenaufwand folgen dem neuen Standard (Karte 4B399C1C): „Normal“ ist 18 Bit, „Leicht“ 16, „Hoch“ 20, „Sehr hoch“ 22.
 
 ## 2026-12-23: Konzept-Nachtrag auf den Stand gebracht (Karte 29214EA5)
 Entscheidung: KONZEPT.md Abschnitt 15 bleibt der eine Nachtrag und wird ergänzt: Einbau ins Newsletter-System wie gebaut, Formular-Backend über die eigenständige Torwache (Lino, 21.12.: eigenständiger Betrieb soll auch für die Formulare genutzt werden; ersetzt „Formular-Server ruht“ vom 20.12. insoweit), Regel „jede Funktion in PWA und MCP genau einmal“, Fallbeispiel Wiederholungsangriff als offene Anforderungen. „Branch `deploy` ohne Verlauf“ heißt: ohne Quelltext und Verlauf von `main`; Anhängen und Fast-Forward bleiben (20.12.).

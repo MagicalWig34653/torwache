@@ -1,0 +1,92 @@
+<script lang="ts">
+  import { checks, merge, type Check } from '$lib/settings';
+  import { Button } from '$lib/components/ui/button';
+  import { Input } from '$lib/components/ui/input';
+
+  /** The table of all checks. `shown` are the values with the draft applied (from a dry run). */
+  let {
+    shown,
+    draft,
+    edit,
+    origin,
+  }: {
+    shown: any;
+    draft: any;
+    edit: (patch: any) => void;
+    /** 'way': own or default value; 'defaults': own or built-in. */
+    origin: 'way' | 'defaults';
+  } = $props();
+
+  const mine = $derived(origin === 'way' ? 'integration' : 'defaults');
+  const changed = (check: Check) => {
+    const touches = (part: any, of: any): boolean =>
+      Object.keys(part).some((k) => of && k in of && (part[k] === null || touches(part[k], of[k])));
+    return touches(check.reset, draft);
+  };
+  const exemptChanged = $derived('exempt_ips' in draft);
+
+  let network = $state('');
+  function addNetwork(e: SubmitEvent) {
+    e.preventDefault();
+    const value = network.trim();
+    if (value && !shown.exempt_ips.value.includes(value)) edit({ exempt_ips: [...shown.exempt_ips.value, value] });
+    network = '';
+  }
+</script>
+
+{#snippet source(own: boolean, isChanged: boolean, label: string, reset: any)}
+  <span class="text-sm">
+    {#if isChanged}
+      <strong class="text-link">Geändert, nicht gespeichert</strong>
+    {:else if own}
+      <strong class="text-link">Eigener Wert</strong> ·
+      <button type="button" class="min-h-8 text-link underline" aria-label="{label} zurücksetzen" onclick={() => edit(reset)}>Zurücksetzen</button>
+    {:else}
+      <span class="text-muted-foreground">{origin === 'way' ? 'Standardwert' : 'Voreinstellung'}</span>
+    {/if}
+  </span>
+{/snippet}
+
+<ul>
+  {#each checks as check (check.key)}
+    <li class="grid gap-2 border-b border-border py-3 md:grid-cols-[3fr_2fr_1.5fr] md:items-center">
+      <div>
+        <label for="check-{check.key}" class="font-medium">{check.label}</label>
+        {#if check.help(shown)}<p class="text-sm text-muted-foreground">{check.help(shown)}</p>{/if}
+      </div>
+      <select
+        id="check-{check.key}"
+        value={check.current(shown)}
+        onchange={(e) => edit(check.options(shown).find((o) => o.id === e.currentTarget.value)!.patch)}
+        class="md:justify-self-start"
+      >
+        {#each check.options(shown) as o (o.id)}<option value={o.id} selected={o.id === check.current(shown)}>{o.label}</option>{/each}
+      </select>
+      {@render source(check.settled(shown).some((s) => s.from === mine), changed(check), check.label, check.reset)}
+    </li>
+  {/each}
+  <li class="grid gap-2 py-3 md:grid-cols-[3fr_2fr_1.5fr] md:items-center">
+    <div>
+      <p class="font-medium">Ausnahmen (eigene Netze)</p>
+      <p class="text-sm text-muted-foreground">Adressen oder Netze, die nie erschwert werden, z. B. das Büro.</p>
+    </div>
+    <div>
+      <ul class="mb-2 flex flex-wrap gap-2">
+        {#each shown.exempt_ips.value as n (n)}
+          <li class="flex items-center gap-1 rounded-full border border-border py-1 pr-1 pl-3 text-sm break-all">
+            {n}
+            <button type="button" class="size-7 rounded-full" aria-label="{n} entfernen" onclick={() => edit({ exempt_ips: shown.exempt_ips.value.filter((x: string) => x !== n) })}>×</button>
+          </li>
+        {:else}
+          <li class="text-sm text-muted-foreground">keine</li>
+        {/each}
+      </ul>
+      <form class="flex gap-2" onsubmit={addNetwork}>
+        <Input aria-label="Adresse oder Netz" placeholder="198.51.100.0/24" bind:value={network} />
+        <Button variant="outline" type="submit">Hinzufügen</Button>
+      </form>
+    </div>
+    {@render source(shown.exempt_ips.from === mine, exemptChanged, 'Ausnahmen', { exempt_ips: null })}
+  </li>
+</ul>
+<p class="mt-3 text-sm text-muted-foreground">Zählen: Treffer erscheinen nur in der Statistik. Erschweren: Die Aufgabe dauert für diesen Besucher etwas länger. Abweisen kann nur die „Mindestzeit“.</p>

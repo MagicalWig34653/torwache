@@ -24,6 +24,9 @@ toml = "1.2.3"
 p256 = { version = "0.14", features = ["ecdsa"] }
 ciborium = "0.2"
 base64 = "0.23"
+argon2 = "0.6.0"
+aws-lc-rs = "1.20.0"
+hmac = "0.13"
 
 [dev-dependencies]
 rusqlite = { version = "0.44.0", features = ["bundled"] }

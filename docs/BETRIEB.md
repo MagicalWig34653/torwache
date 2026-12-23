@@ -24,6 +24,9 @@ Ist `TORWACHE_PORT` gesetzt, ist der Dienst auf diesem Port des Knotens erreichb
 den Port per Firewall auf den Reverse Proxy beschränken und dessen Adresse als `TORWACHE_PROXIES` eintragen. Ohne
 `TORWACHE_PORT` hängt der Proxy im Stack-Netz (`<stack>_default`). TLS endet im Proxy.
 
+Die Verwaltungsseite (Frage nach ihrer Adresse beim Einrichten) erreicht der Proxy im Stack-Netz auf `torwache:8081`;
+Passkey und Einrichtungslink erklärt [Verwaltungsseite öffnen](deployment.md#verwaltungsseite-öffnen).
+
 ## Ändern, aktualisieren, zurück
 
 ```sh

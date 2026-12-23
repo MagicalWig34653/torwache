@@ -4,6 +4,7 @@
 
 pub mod authenticator;
 pub mod dns;
+pub mod management;
 pub mod program;
 
 use std::net::IpAddr;

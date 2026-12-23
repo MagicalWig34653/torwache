@@ -481,6 +481,33 @@ fn the_browser_answers_come_from_the_core() {
     }
 }
 
+#[test]
+fn a_solution_turned_away_counts_as_rejected() {
+    let store = HostStore::default();
+    let guard = guard_with(&store);
+    let ip = "198.51.100.7".parse().unwrap();
+    let request = Request {
+        sitekey: "sk_signup",
+        action: "signup",
+        automation: false,
+    };
+    let issued = guard
+        .challenge(&request, Some("https://www.example.org"), ip, T)
+        .unwrap();
+    assert!(issued.min_age_ms > 0);
+    let nonce = (0..)
+        .find(|n| verification::leading_zero_bits(&issued.challenge, *n) >= u32::from(issued.bits))
+        .unwrap();
+    guard.solve(&issued.challenge, nonce, ip, T).unwrap_err();
+
+    let all = guard
+        .statistics(&StatisticsQuery::default(), T + 1000)
+        .unwrap();
+    let signup = &all.integrations["signup"];
+    assert_eq!(signup.totals["too_early"], 1);
+    assert_eq!((signup.passed, signup.rejected), (0, 1));
+}
+
 /// The bits of the last of `requests` challenges from one address.
 fn bits_after(config: &str, requests: u32) -> u8 {
     let integrations = settings::load(config, &[]).unwrap();
