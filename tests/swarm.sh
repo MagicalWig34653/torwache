@@ -10,7 +10,7 @@ cleanup() {
 trap cleanup EXIT
 dir=$(mktemp -d)
 # the scripts of deploy/swarm need bash and curl, as every server has them; the test daemon has no internet
-printf 'FROM docker:29-dind\nRUN apk add --no-cache bash curl\n' | docker build -q -t torwache-swarm-test - >/dev/null
+printf 'FROM docker:29-dind\nRUN apk add --no-cache bash curl util-linux\n' | docker build -q -t torwache-swarm-test - >/dev/null
 daemon=$(docker run -d --privileged --network "$network" torwache-swarm-test)
 inside() { docker exec -i "$daemon" "$@"; }
 for _ in $(seq 1 30); do
@@ -155,16 +155,18 @@ mkdir /fresh
 cp -a . /fresh/
 cd /fresh
 rm -rf .env secrets backups settings.local.toml
-printf 'HOST=fresh.example.org\n' >/answers
 export TORWACHE_IMAGE_REPO=torwache
-deploy/swarm/setup.sh --non-interactive --answers-file /answers --tag local --skip-checks --yes
+# typed at a terminal as a person does it: stack, tag, website, port, proxy, own address, confirmation
+printf '\n\nfresh.example.org\n38095\n\n\nj\n' |
+    timeout 300 script -qec 'deploy/swarm/setup.sh --tag local --skip-checks' /setup.log
+grep -F 'Fertig nach' /setup.log
 test "$(stat -c %a .env)" = 600
 grep -x 'TORWACHE_STACK=torwache' .env
 grep -x 'TORWACHE_IMAGE_TAG=local' .env
 if grep -E '(KEY|TOKEN|SECRET)=[0-9a-f]{16}' .env; then exit 1; fi
 for name in torwache_torwache_key torwache_admin_token torwache_contact_secret; do docker secret inspect "$name" >/dev/null; done
 deploy/swarm/settings.sh --check
-deploy/swarm/settings.sh --set TORWACHE_PORT=38095
+deploy/swarm/settings.sh --set TORWACHE_PROXIES=10.0.0.5
 deploy/swarm/update.sh --tag next --no-pull --yes
 grep -x 'TORWACHE_IMAGE_TAG=next' .env
 wget -qO- http://127.0.0.1:38095/healthz | grep '"contact":"ok"'
