@@ -241,8 +241,8 @@
       <div class="grid gap-2"><Label for="assistant">Name</Label><Input id="assistant" required maxlength={60} placeholder="z. B. Claude" bind:value={name} /></div>
       <fieldset class="grid gap-2">
         <legend class="mb-1 text-sm font-medium">Darf</legend>
-        <label class="flex min-h-9 items-center gap-2"><input type="radio" name="may" checked={!write} onchange={() => (write = false)} />Nur lesen</label>
-        <label class="flex min-h-9 items-center gap-2"><input type="radio" name="may" checked={write} onchange={() => (write = true)} />Lesen und ändern</label>
+        <label class="flex min-h-11 items-center gap-2"><input type="radio" name="may" checked={!write} onchange={() => (write = false)} />Nur lesen</label>
+        <label class="flex min-h-11 items-center gap-2"><input type="radio" name="may" checked={write} onchange={() => (write = true)} />Lesen und ändern</label>
       </fieldset>
       {#if failed}<p role="alert" class="text-destructive">{failed}</p>{/if}
       <div class="flex justify-end gap-2">

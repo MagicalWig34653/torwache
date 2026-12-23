@@ -514,3 +514,6 @@ Nicht in der Verwaltung: Prüfung bestanden, abgewiesen, wandernde Lücke und Si
 die Verwaltung prüft nichts. „Abschicken“ wartet nie auf eine Zeichnung; nur das Speichern lässt den Haken 0,4 s
 stehen und das Löschen das Siegel 0,5 s reißen, die Daten sind dann schon gespeichert.
 
+## 2026-12-23: HIG-Maß der Verwaltungsseite und Bilder dafür
+Entscheidung: Jedes Bedienelement ist mindestens 44 × 44 px treffbar (Test in `browser/admin.spec.mjs`, gemessen an dem, was ein Finger trifft). Die Einstellungstabelle steht erst ab 1024 px dreispaltig. Bilder aller Ansichten entstehen nur auf Anforderung bei GitHub (`screenshots.yml`), nicht bei jedem PR.
+Grund: Apple HIG; auf dem Tablet war das Netz-Feld 26 px breit. 270 Bilder je PR wären verschwendet.

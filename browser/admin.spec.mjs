@@ -1,106 +1,16 @@
 // The management page in a real browser, with a virtual passkey (Chrome DevTools Protocol).
 import { test, expect, chromium } from "@playwright/test";
-import { spawn } from "node:child_process";
-import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { once } from "node:events";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createInterface } from "node:readline";
-import { fileURLToPath } from "node:url";
+import { passkeys, service, visit } from "./admin-host.mjs";
+import { smallTargets } from "./targets.mjs";
 
 test.skip(({ browserName }) => browserName !== "chromium", "virtual passkeys need Chromium");
-
-async function freePort() {
-  const server = createServer().listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const { port } = server.address();
-  server.close();
-  return port;
-}
-
-async function service() {
-  const dir = mkdtempSync(join(tmpdir(), "admin-"));
-  writeFileSync(join(dir, "key"), "k".repeat(32));
-  const port = await freePort();
-  const page = `http://localhost:${port}`;
-  const program = fileURLToPath(new URL("../target/debug/torwache", import.meta.url));
-  const env = {
-      TORWACHE_CONFIG: join(dir, "config"), TORWACHE_KEY_FILE: join(dir, "key"),
-      TORWACHE_DB_FILE: join(dir, "torwache.db"), TORWACHE_LIST_DIR: join(dir, "lists"),
-      TORWACHE_ADDRESS: "127.0.0.1:0", TORWACHE_ADMIN_ADDRESS: `127.0.0.1:${port}`,
-      TORWACHE_ADMIN_TOKEN_FILE: join(dir, "admin_token"), TORWACHE_ADMIN_ORIGIN: page,
-      TORWACHE_LIST_TOR: "off", TORWACHE_LIST_SPAMHAUS_DROP: "off", TORWACHE_LIST_DATACENTER: "off",
-      TORWACHE_DNS_SERVER: "127.0.0.1:9", TORWACHE_PUBLIC_URL: "https://check.example.org",
-  };
-  const child = spawn(program, [], { env });
-  writeFileSync(join(dir, "config"), "");
-  let api, setup, log = "";
-  for await (const line of createInterface({ input: child.stderr })) {
-    log += line + "\n";
-    setup ??= line.match(/(http:\/\/localhost:\d+\/setup\?code=\S+)/)?.[1];
-    api ??= line.match(/torwache listening on ([^,\s]+)/)?.[1];
-    if (api && setup) break;
-  }
-  if (!setup) throw Error(log);
-  child.stderr.resume();
-  return {
-    page, setup, api: `http://${api}`,
-    recoveryLink: () => execFileSync(program, ["recovery-link"], { env, encoding: "utf8" }).match(/http:\S+/)[0],
-    async close() {
-      if (child.kill()) await once(child, "exit");
-      rmSync(dir, { recursive: true });
-    },
-  };
-}
 
 let host;
 test.beforeEach(async () => { host = await service(); });
 test.afterEach(async () => { await host.close(); });
-
-/** One visitor: challenge, work, solution and the check by the operator's server. */
-async function visit(request, { sitekey, secret, wait = true }) {
-  const headers = { Origin: "https://www.example.org" };
-  // A visitor who is meant to be too fast has to send before the minimum time is over. The work
-  // takes a random while, so a task that took too long on a slow machine is dropped, not sent.
-  // A dropped task is still counted by the service, so the number of them goes back to the caller.
-  let issued, nonce, started;
-  let dropped = -1;
-  do {
-    dropped++;
-    started = Date.now();
-    issued = await (await request.post(host.api + "/v1/challenge", { headers, data: { sitekey, action: "contact" } })).json();
-    nonce = 0;
-    const zeros = () => {
-      let bits = 0;
-      for (const byte of createHash("sha256").update(`${issued.challenge}:${nonce}`).digest()) {
-        bits += Math.clz32(byte) - 24;
-        if (byte) break;
-      }
-      return bits;
-    };
-    while (zeros() < issued.bits) nonce++;
-  } while (!wait && Date.now() - started > issued.min_age_ms / 2);
-  if (wait) await new Promise((done) => setTimeout(done, issued.min_age_ms + 100));
-  const solved = await (await request.post(host.api + "/v1/solve", { headers, data: { challenge: issued.challenge, nonce } })).json();
-  if (solved.token) await request.post(host.api + "/v1/verify", { data: { secret, token: solved.token, action: "contact" } });
-  return { ...solved, dropped };
-}
-
-async function passkeys(page) {
-  const session = await page.context().newCDPSession(page);
-  await session.send("WebAuthn.enable");
-  const { authenticatorId } = await session.send("WebAuthn.addVirtualAuthenticator", {
-    options: {
-      protocol: "ctap2", transport: "internal", hasResidentKey: true,
-      hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true,
-    },
-  });
-  // the device with the passkeys gets lost
-  return () => session.send("WebAuthn.clearCredentials", { authenticatorId });
-}
 
 const shots = process.env.SHOTS;
 async function shot(page, name) {
@@ -175,8 +85,8 @@ test("sign in, create a way in with a preview, keep its key, see the numbers, ch
   const challenge = await request.post(host.api + "/v1/challenge", { headers: { Origin: origin }, data: { sitekey, action: "contact" } });
   expect(challenge.status()).toBe(200);
   await request.post(host.api + "/v1/verify", { data: { secret, token: "nonsense", action: "contact" } });
-  for (let i = 0; i < 3; i++) expect((await visit(request, { sitekey, secret })).token).toBeTruthy();
-  const fast = await visit(request, { sitekey, secret, wait: false });
+  for (let i = 0; i < 3; i++) expect((await visit(request, { api: host.api, sitekey, secret })).token).toBeTruthy();
+  const fast = await visit(request, { api: host.api, sitekey, secret, wait: false });
   expect(fast.token).toBeFalsy();
   await page.reload();
   await expect(page.getByRole("definition").first()).toBeVisible();
@@ -245,7 +155,7 @@ test("sign in, create a way in with a preview, keep its key, see the numbers, ch
 
   // many tries from one address make the check harder, nobody is turned away, and it is counted
   await page.getByRole("link", { name: "Kontaktformular" }).click();
-  await page.getByLabel("Versuche je Adresse").selectOption({ label: "Streng" });
+  await page.getByLabel("Versuche je Adresse", { exact: true }).selectOption({ label: "Streng" });
   await page.getByRole("region", { name: "Ungespeicherte Änderungen" }).getByRole("button", { name: "Speichern" }).click();
   await expect(page.getByRole("region", { name: "Ungespeicherte Änderungen" })).toHaveCount(0); // saved before the tries arrive
   await expect(page.getByText("Ab 20 Versuchen in 5 Minuten schwerer, ab 64 deutlich schwerer.")).toBeVisible();
@@ -371,11 +281,11 @@ test("defaults, IP lists, domains, access, sign out and in again", async ({ page
   const nav = page.getByRole("navigation");
 
   await nav.getByRole("link", { name: "Standardwerte" }).click();
-  await page.getByLabel("Versuche je Adresse").selectOption({ label: "Streng" });
+  await page.getByLabel("Versuche je Adresse", { exact: true }).selectOption({ label: "Streng" });
   await expect(page.getByRole("region", { name: "Ungespeicherte Änderungen" })).toContainText("Streng");
   await page.getByRole("button", { name: "Speichern" }).click();
   await expect(page.getByLabel("Versuche je Adresse", { exact: true })).toHaveValue("strict");
-  await expect(page.getByText(/Versuche bis schwerer von „Standardwert“ auf „20“/)).toBeVisible();
+  await expect(page.getByText(/Versuche je Adresse von „Standardwert“ auf „Streng“/)).toBeVisible();
   await expect(page.getByRole("option", { name: "1 Sekunde", exact: true })).toHaveCount(1);
   await shot(page, "10-defaults");
   // changed by API or MCP only: the history still names it
@@ -608,6 +518,84 @@ test("the browser offers to install the page", async () => {
     await context.close();
     rmSync(profile, { recursive: true, force: true });
   }
+});
+
+test("touch: every control is at least 44 px and fields stay usable on phone and tablet", async ({ page }) => {
+  await setUp(page);
+  await page.evaluate(() => fetch("/admin/v1/integrations/kontaktformular", {
+    method: "PATCH", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title: "Kontaktformular", hosts: ["www.example.org"] }),
+  }));
+  // one list behind and one domain that is not active: the warnings with their links show
+  await page.route("**/admin/v1/ip-lists", (route) => route.fulfill({ json: { ip_lists: [{ name: "tor", state: "failed", age_hours: null, entries: 0, hits: 0 }] } }));
+  await page.route("**/admin/v1/domains", (route) => route.fulfill({ json: { notice: "", server: { public_host: null }, domains: [
+    { name: "forms.example.org", state: "failed", active: false, status_text: "", problems: [], notes: [], dns_records: [] },
+  ] } }));
+  await page.goto(host.page);
+  await expect(page.getByRole("link", { name: "Zu den Domains" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Zu den IP-Listen" })).toBeVisible();
+  for (const [width, height] of [[390, 844], [820, 1180]]) {
+    await page.setViewportSize({ width, height });
+    for (const path of ["/", "/integrations/kontaktformular", "/defaults", "/integrations/nope", "/nope"]) {
+      await page.goto(host.page + path);
+      await expect(page.locator("main h1")).toBeVisible();
+      await expect(page.getByTestId("loading")).toHaveCount(0);
+      expect(await smallTargets(page), `${path} at ${width}`).toEqual([]);
+      for (const field of await page.getByLabel("Adresse oder Netz").all()) {
+        expect((await field.boundingBox()).width, `network field on ${path} at ${width}`).toBeGreaterThanOrEqual(160);
+      }
+    }
+    await page.goto(host.page + "/access");
+    await page.getByRole("button", { name: "Assistent verbinden" }).click();
+    expect(await smallTargets(page), `assistant dialog at ${width}`).toEqual([]);
+    await page.getByRole("button", { name: "Abbrechen" }).click();
+  }
+  await page.context().clearCookies();
+  await page.goto(host.setup);
+  await expect(page.getByRole("alert")).toContainText("gilt nicht mehr");
+  expect(await smallTargets(page), "used setup link").toEqual([]);
+});
+
+test("hig: the page speaks in the words of its choices, marks wrong input and says why it signs out", async ({ page }) => {
+  await setUp(page);
+  await page.evaluate(() => fetch("/admin/v1/integrations/kontaktformular", {
+    method: "PATCH", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title: "Kontaktformular", hosts: ["www.example.org"] }),
+  }));
+  const bar = page.getByRole("region", { name: "Ungespeicherte Änderungen" });
+  const nav = page.getByRole("navigation");
+  await nav.getByRole("link", { name: "Standardwerte" }).click();
+  await page.getByLabel("Versuche je Adresse", { exact: true }).selectOption({ label: "Streng" });
+  await bar.getByRole("button", { name: "Speichern" }).click();
+  await expect(bar).toHaveCount(0);
+  // the history names the choice, not the numbers behind it
+  await expect(page.getByText("Versuche je Adresse von „Standardwert“ auf „Streng“")).toBeVisible();
+  await expect(page.locator("main")).not.toContainText("Versuche bis");
+  await page.getByRole("button", { name: "Versuche je Adresse zurücksetzen" }).click();
+  await expect(bar).toContainText("Versuche je Adresse");
+  await expect(bar).not.toContainText("Herkunft");
+  await bar.getByRole("button", { name: "Verwerfen" }).click();
+
+  // wrong input is marked at its field
+  await page.getByLabel("Adresse oder Netz").fill("not a network");
+  await page.getByRole("button", { name: "Hinzufügen" }).click();
+  await expect(page.getByLabel("Adresse oder Netz")).toHaveAttribute("aria-invalid", "true");
+  // no tick beside the error, not even after typing on
+  await page.getByLabel("Adresse oder Netz").fill("198.51.100.0/24");
+  await expect(page.getByLabel("Adresse oder Netz")).not.toHaveAttribute("data-ok");
+  await bar.getByRole("button", { name: "Verwerfen" }).click();
+
+  // the browser tab names the way in, and the list again afterwards
+  await nav.getByRole("link", { name: "Übersicht" }).click();
+  await page.getByRole("link", { name: "Kontaktformular" }).click();
+  await expect(page).toHaveTitle("Kontaktformular · Torwache");
+  await nav.getByRole("link", { name: "Übersicht" }).click();
+  await expect(page).toHaveTitle("Übersicht · Torwache");
+
+  // an ended session is explained on the sign-in page
+  await page.context().clearCookies();
+  await nav.getByRole("link", { name: "Domains" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Du wurdest abgemeldet" })).toBeVisible();
 });
 
 test("motion and fit: empty seal before set-up, drawer dialog, equal choices, marks, figures", async ({ page }) => {

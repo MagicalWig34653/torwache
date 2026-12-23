@@ -100,7 +100,7 @@
             {#each d.dns_records as record}
               <li class="grid grid-cols-[4rem_1fr] gap-x-3 border-b-[1.5px] border-hairline py-2 text-sm">
                 <strong>{record.type}</strong>
-                <span class="break-all"><code>{record.name}</code> zeigt auf <code>{record.value}</code>{#if record.alternative_to}<span class="text-muted-foreground"> (statt des Eintrags {record.alternative_to})</span>{/if}</span>
+                <span class="min-w-0"><code class="inline-block max-w-full break-all">{record.name}</code> zeigt auf <code class="inline-block max-w-full break-all">{record.value}</code>{#if record.alternative_to}<span class="text-muted-foreground"> (statt des Eintrags {record.alternative_to})</span>{/if}</span>
               </li>
             {/each}
           </ul>

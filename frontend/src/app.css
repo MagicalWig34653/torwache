@@ -102,6 +102,8 @@ html {
 
 body {
   margin: 0;
+  /* sideways on a phone the notch must not cover the menu or the text */
+  padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
   background: var(--page);
   color: var(--text);
   font-family: var(--font-sans);
@@ -245,8 +247,22 @@ body {
 }
 
 .lk {
+  position: relative;
+  /* one box, so that a link never breaks into two halves that are each too small */
+  display: inline-block;
   text-decoration: underline;
   text-underline-offset: 4px;
+}
+
+/* a finger needs 44 px, also where the line of text is lower; nothing moves for it */
+.lk::after {
+  content: '';
+  position: absolute;
+  inset: min(0px, 50% - 1.375rem) 0;
+}
+
+input[type='radio'] {
+  accent-color: var(--accent);
 }
 
 .lk:active {

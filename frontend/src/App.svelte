@@ -25,7 +25,10 @@
     return true;
   });
   check.reload();
-  whenSignedOut(() => (session.me = null));
+  whenSignedOut(() => {
+    session.ended = !!session.me;
+    session.me = null;
+  });
 
   const pages = [
     { href: '/', label: 'Übersicht', icon: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z' },
@@ -43,6 +46,7 @@
     shownPath = route.path;
   });
   $effect(() => {
+    route.path; // a way in names the tab itself; leaving it must name it again
     document.title = session.me ? `${title ?? 'Nicht gefunden'} · Torwache` : 'Torwache';
   });
 </script>
@@ -67,7 +71,7 @@
               href={page.href}
               use:link
               aria-current={here === page.href ? 'page' : undefined}
-              class="relative flex min-h-[62px] flex-col items-center justify-center gap-1 text-[0.68rem] transition-colors focus-visible:-outline-offset-3 hover:bg-wash sm:text-xs md:min-h-12 md:flex-row md:justify-start md:px-3.5 md:text-base"
+              class="relative flex min-h-[62px] flex-col items-center justify-center gap-1 text-[0.6875rem] transition-colors focus-visible:-outline-offset-3 hover:bg-wash sm:text-xs md:min-h-12 md:flex-row md:justify-start md:px-3.5 md:text-base"
             >
               <svg viewBox="0 0 24 24" class="size-5 md:hidden" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d={page.icon} /></svg>
               {page.label}
