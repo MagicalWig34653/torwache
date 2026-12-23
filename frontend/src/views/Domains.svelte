@@ -20,9 +20,9 @@
   let asking = $state<string | null>(null);
 
   const states: Record<string, [string, string]> = {
-    active: ['Aktiv', 'bg-success-bg text-success'],
-    failed: ['Prüfung nicht bestanden', 'border border-destructive text-destructive'],
-    pending: ['Noch nicht geprüft', 'bg-warning-bg text-warning'],
+    active: ['Aktiv', 'text-success'],
+    failed: ['Prüfung nicht bestanden', 'text-destructive'],
+    pending: ['Noch nicht geprüft', 'text-warning'],
   };
 
   async function act(what: string, run: () => Promise<unknown>) {
@@ -53,7 +53,7 @@
   }
 </script>
 
-<h1 class="text-2xl font-bold">Domains</h1>
+<h1>Domains</h1>
 <p class="mb-5 max-w-2xl text-muted-foreground">
   Eigene Adressen, unter denen Torwache für deine Formulare erreichbar ist, z. B. pruefung.example.org. Ohne eingetragene
   Domain gilt einfach die Adresse dieses Servers. Sobald eine eingetragen ist, erhalten Besucher die Prüfung nur noch unter
@@ -80,7 +80,7 @@
 
     {#each load.data.domains as d (d.name)}
       <Card title={d.name}>
-        {#snippet actions()}<span class="rounded-full px-2.5 py-0.5 text-sm font-medium {states[d.state]?.[1]}">{states[d.state]?.[0]}</span>{/snippet}
+        {#snippet actions()}<span class="{states[d.state]?.[1]}">{states[d.state]?.[0]}</span>{/snippet}
         <p class="mb-2">{d.status_text}</p>
         {#each d.problems.filter((text: string) => !d.status_text.includes(text)) as problem}<p class="mb-2 text-destructive">{problem}</p>{/each}
         {#each d.notes.filter((text: string) => !d.status_text.includes(text)) as note}<p class="mb-2 text-sm text-muted-foreground">{note}</p>{/each}
@@ -88,7 +88,7 @@
           <p class="mb-1 font-medium">Diese Einträge beim Anbieter deiner Domain anlegen (DNS):</p>
           <ul class="mb-3">
             {#each d.dns_records as record}
-              <li class="grid grid-cols-[4rem_1fr] gap-x-3 border-b border-border py-2 text-sm last:border-0">
+              <li class="grid grid-cols-[4rem_1fr] gap-x-3 border-b-[1.5px] border-hairline py-2 text-sm">
                 <strong>{record.type}</strong>
                 <span class="break-all"><code>{record.name}</code> zeigt auf <code>{record.value}</code>{#if record.alternative_to}<span class="text-muted-foreground"> (statt des Eintrags {record.alternative_to})</span>{/if}</span>
               </li>

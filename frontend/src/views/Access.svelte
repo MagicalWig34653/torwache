@@ -123,10 +123,10 @@
   const mcp = `${location.origin}/mcp`;
 </script>
 
-<h1 class="text-2xl font-bold">Zugänge</h1>
+<h1>Zugänge</h1>
 <p class="mb-5 text-muted-foreground">Wer die Verwaltung öffnen darf: Personen und KI-Assistenten.</p>
 
-{#if done}<p role="status" class="mb-3 rounded-lg bg-success-bg p-3 text-success">{done}</p>{/if}
+{#if done}<p role="status" class="mb-3 border-[1.5px] border-success px-4 py-3 text-success">{done}</p>{/if}
 {#if failed && !dialog}<p role="alert" class="mb-3 text-destructive">{failed}</p>{/if}
 
 {#if load.error}
@@ -139,7 +139,7 @@
       {#snippet actions()}<Button onclick={() => open('invite')}>Person einladen</Button>{/snippet}
       <ul>
         {#each load.data.people as person (person.id)}
-          <li class="border-b border-border py-3 last:border-0">
+          <li class="border-b-[1.5px] border-hairline py-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="min-w-0">
                 <p class="font-semibold break-words">{person.name}{#if person.me}<span class="ml-1 font-normal text-muted-foreground">(du)</span>{/if}</p>
@@ -158,11 +158,11 @@
               </div>
             </div>
             {#if person.me && person.passkeys.length > 1}
-              <ul class="mt-2 border-l-2 border-border pl-3">
+              <ul class="mt-2 border-l-[1.5px] border-hairline pl-3">
                 {#each person.passkeys as key (key.id)}
                   <li class="flex flex-wrap items-center justify-between gap-2 py-1">
                     <span class="break-words">{key.label} <span class="text-sm text-muted-foreground">· zuletzt {ago(key.last_used ?? key.created)}</span></span>
-                    <button type="button" class="min-h-9 text-destructive underline" aria-label="Passkey {key.label} entfernen" onclick={() => confirm(`Passkey „${key.label}“ entfernen?`, 'Mit diesem Gerät kannst du dich danach nicht mehr anmelden.', 'Passkey entfernen', `/admin/v1/passkeys/${key.id}`)}>Entfernen</button>
+                    <button type="button" class="lk min-h-9 text-destructive" aria-label="Passkey {key.label} entfernen" onclick={() => confirm(`Passkey „${key.label}“ entfernen?`, 'Mit diesem Gerät kannst du dich danach nicht mehr anmelden.', 'Passkey entfernen', `/admin/v1/passkeys/${key.id}`)}>Entfernen</button>
                   </li>
                 {/each}
               </ul>
@@ -175,7 +175,7 @@
     <Card>
       <div class="flex items-center justify-between gap-4">
         <div>
-          <h2 class="font-semibold">Anmeldung mit Benutzername und Passwort</h2>
+          <h2 class="title">Anmeldung mit Benutzername und Passwort</h2>
           <p class="text-sm text-muted-foreground">Zusätzlich zu Passkeys, z. B. für ein Gerät ohne Passkey. Standard: aus.</p>
         </div>
         <Switch label="Anmeldung mit Benutzername und Passwort" checked={load.data.password_login} disabled={busy} change={switchPassword} />
@@ -187,7 +187,7 @@
       {#if load.data.keys.length}
         <ul>
           {#each load.data.keys as key (key.id)}
-            <li class="flex flex-wrap items-center justify-between gap-2 border-b border-border py-3 last:border-0">
+            <li class="flex flex-wrap items-center justify-between gap-2 border-b-[1.5px] border-hairline py-3">
               <div class="min-w-0">
                 <p class="font-semibold break-words">{key.name}</p>
                 <p class="text-sm text-muted-foreground">{key.write ? 'Lesen und ändern' : 'Nur lesen'} · {key.last_used ? `zuletzt ${ago(key.last_used)}` : 'noch nie benutzt'}</p>
@@ -245,7 +245,7 @@
   </Dialog>
 {:else if dialog?.kind === 'key'}
   <Dialog title="„{dialog.name}“ verbinden" close={() => {}}>
-    <p class="mb-4 rounded-lg bg-warning-bg p-3 text-warning">Den Zugangsschlüssel siehst du nur jetzt. Trage beides im Assistenten ein.</p>
+    <p class="mb-4 border-[1.5px] border-warning px-4 py-3 text-warning">Den Zugangsschlüssel siehst du nur jetzt. Trage beides im Assistenten ein.</p>
     <Copy label="Adresse (MCP)" value={mcp} />
     <Copy label="Zugangsschlüssel" value={dialog.key} />
     <div class="flex justify-end"><Button onclick={() => (dialog = null)}>Ich habe den Schlüssel gespeichert</Button></div>

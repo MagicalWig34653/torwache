@@ -14,7 +14,7 @@
 <div class="mb-3">
   <p {id} class="mb-1 text-sm font-medium">{label}</p>
   <div class="flex items-start gap-2">
-    <pre aria-labelledby={id} data-testid="copy-value" class="min-w-0 flex-1 overflow-x-auto rounded-lg border border-border bg-muted p-2 text-sm {multiline ? '' : 'break-all whitespace-pre-wrap'}">{value}</pre>
+    <pre aria-labelledby={id} data-testid="copy-value" class="min-w-0 flex-1 overflow-x-auto bg-background p-3 text-sm {multiline ? '' : 'break-all whitespace-pre-wrap'}">{value}</pre>
     <Button variant="outline" onclick={copy}>{copied ? 'Kopiert' : 'Kopieren'}</Button>
   </div>
 </div>

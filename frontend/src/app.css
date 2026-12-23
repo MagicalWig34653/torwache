@@ -1,7 +1,22 @@
-/* Tailwind with the shadcn-svelte tokens. No external resources. */
+/* Tailwind with the Torwache design language: engraved lines, green paper, square corners.
+   No external resources; the two fonts (SIL OFL, licences in public/licenses) are part of the page. */
 @import 'tailwindcss';
 
 @custom-variant dark (@media (prefers-color-scheme: dark));
+
+@font-face {
+  font-family: 'Bodoni M';
+  src: url('./fonts/bodoni-moda-latin-600-normal.woff2') format('woff2');
+  font-weight: 600 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Franklin';
+  src: url('./fonts/libre-franklin-latin-500-normal.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+}
 
 @theme inline {
   --color-background: var(--page);
@@ -22,52 +37,62 @@
   --color-success-bg: var(--good-bg);
   --color-passed: var(--passed);
   --color-rejected: var(--rejected);
-  --radius-md: 8px;
-  --radius-lg: 8px;
-  --radius-xl: 12px;
-  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+  --radius-xs: 0;
+  --radius-sm: 0;
+  --radius-md: 0;
+  --radius-lg: 0;
+  --radius-xl: 0;
+  --font-sans: 'Franklin', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+  --font-title: 'Bodoni M', Didot, Georgia, serif;
+  --color-wash: var(--wash);
+  --color-hairline: var(--hairline);
 }
 
 :root {
   color-scheme: light dark;
-  --text: #18181b;
-  --text-quiet: #52525b;
-  --page: #ffffff;
-  --side: #f4f4f5;
-  --surface: #ffffff;
-  --line: #e4e4e7;
-  --input-line: #71717a;
-  --accent: #18181b;
-  --on-accent: #ffffff;
-  --link: #1d4ed8;
-  --danger: #b91c1c;
-  --warn: #92400e;
-  --warn-bg: #fffbeb;
-  --good: #166534;
-  --good-bg: #dcfce7;
-  --passed: #2563eb;
-  --rejected: #c2410c;
+  --text: #173d35;
+  --text-quiet: #446258;
+  --page: #dfe8da;
+  --side: #f3f7ef;
+  --surface: #f3f7ef;
+  --line: #173d35;
+  --hairline: #173d3540;
+  --input-line: #173d35;
+  --accent: #173d35;
+  --accent-hover: #2f7d5b;
+  --on-accent: #f3f7ef;
+  --link: #173d35;
+  --danger: #a8322a;
+  --warn: #8a5a00;
+  --warn-bg: transparent;
+  --good: #226b4b;
+  --good-bg: transparent;
+  --passed: #226b4b;
+  --rejected: #a8322a;
+  --wash: #173d3514;
+  --ease: cubic-bezier(0.3, 0.8, 0.3, 1);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --text: #f4f4f5;
-    --text-quiet: #a1a1aa;
-    --page: #09090b;
-    --side: #18181b;
-    --surface: #101012;
-    --line: #2f2f35;
-    --input-line: #8a8a93;
-    --accent: #f4f4f5;
-    --on-accent: #18181b;
-    --link: #93c5fd;
-    --danger: #fca5a5;
-    --warn: #fcd34d;
-    --warn-bg: #2a2010;
-    --good: #86efac;
-    --good-bg: #12301f;
-    --passed: #3b82f6;
-    --rejected: #ea580c;
+    --text: #d7e7d8;
+    --text-quiet: #a3bcae;
+    --page: #0f2620;
+    --side: #17352d;
+    --surface: #17352d;
+    --line: #d7e7d8;
+    --hairline: #d7e7d833;
+    --input-line: #d7e7d8;
+    --accent: #d7e7d8;
+    --accent-hover: #8fd6ae;
+    --on-accent: #17352d;
+    --link: #d7e7d8;
+    --danger: #ff9583;
+    --warn: #f0c069;
+    --good: #8fd6ae;
+    --passed: #8fd6ae;
+    --rejected: #ff9583;
+    --wash: #d7e7d81a;
   }
 }
 
@@ -80,25 +105,160 @@ body {
   background: var(--page);
   color: var(--text);
   font-family: var(--font-sans);
-  line-height: 1.5;
+  font-weight: 500;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+.title {
+  font-family: var(--font-title);
+  font-weight: 600;
+}
+
+h1 {
+  font-size: 2.25rem;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+}
+
+h2 {
+  font-size: 1.5625rem;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+}
+
+.title {
+  font-size: 1.25rem;
+  line-height: 1.2;
+}
+
+/* large engraved figures */
+.figure {
+  font-family: var(--font-title);
+  font-weight: 600;
+  font-size: 2.375rem;
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+}
+
+@media (min-width: 64rem) {
+  h1 {
+    font-size: 2.875rem;
+  }
+  .figure {
+    font-size: 3rem;
+  }
 }
 
 :focus-visible {
-  outline: 2px solid var(--link);
-  outline-offset: 2px;
+  outline: 3px solid var(--text);
+  outline-offset: 3px;
 }
 
-.side {
-  background: var(--side);
+/* the double frame: panels, the side menu, dialogs */
+.frame {
+  background: var(--surface);
+  border: 1.5px solid var(--line);
+  box-shadow:
+    inset 0 0 0 4px var(--surface),
+    inset 0 0 0 5px var(--hairline);
+}
+
+/* the ornamental band, only once per view */
+.band {
+  height: 34px;
+  border-bottom: 1.5px solid var(--line);
+  background: url('./band.svg') repeat-x left top / auto 34px;
+}
+
+@media (prefers-color-scheme: dark) {
+  .band {
+    filter: invert(1) hue-rotate(180deg) brightness(1.1);
+  }
+}
+
+/* buttons: square; a line is drawn inside on hover, a press stamps it */
+.bt {
+  position: relative;
+  min-height: 2.75rem;
+  transition:
+    background-color 0.1s,
+    background-size 0.2s var(--ease),
+    color 0.1s,
+    transform 0.1s;
+}
+
+.bt::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border: 1px solid;
+  clip-path: inset(0 100% 0 0);
+  transition:
+    clip-path 0.2s var(--ease),
+    transform 0.1s;
+  pointer-events: none;
+}
+
+@media (hover: hover) {
+  .bt:hover:not(:disabled)::after {
+    clip-path: inset(0);
+  }
+}
+
+.bt:focus-visible::after {
+  clip-path: inset(0);
+}
+
+.bt:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.bt:active:not(:disabled)::after {
+  clip-path: inset(0);
+  transform: scale(0.97, 0.82);
+}
+
+/* dangerous actions fill from the bottom while pressed or pointed at */
+.bt-danger {
+  background: linear-gradient(var(--danger), var(--danger)) bottom / 100% 0 no-repeat;
+}
+
+@media (hover: hover) {
+  .bt-danger:hover:not(:disabled) {
+    background-size: 100% 100%;
+    color: var(--surface);
+  }
+}
+
+.bt-danger:active:not(:disabled) {
+  background-size: 100% 100%;
+  color: var(--surface);
+}
+
+.lk {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.lk:active {
+  text-underline-offset: 1px;
+}
+
+input:not([type='checkbox']):not([type='radio']),
+select {
+  font: inherit;
 }
 
 select {
-  height: 2.5rem;
-  border: 1px solid var(--input-line);
-  border-radius: 8px;
+  height: 2.75rem;
+  border: 1.5px solid var(--input-line);
+  border-radius: 0;
   background: var(--surface);
   color: var(--text);
-  padding: 0 0.6rem;
+  padding: 0 0.75rem;
   max-width: 100%;
 }
 
@@ -106,21 +266,35 @@ dialog {
   margin: auto;
   width: min(32rem, calc(100vw - 2rem));
   max-height: calc(100dvh - 2rem);
-  border: 1px solid var(--line);
-  border-radius: 12px;
+  border: 1.5px solid var(--line);
+  border-radius: 0;
   background: var(--surface);
   color: var(--text);
-  padding: 1.5rem;
+  padding: 1.5rem 1.75rem;
+  box-shadow:
+    inset 0 0 0 4px var(--surface),
+    inset 0 0 0 5px var(--hairline);
+}
+
+dialog[open] {
+  animation: enter 0.32s var(--ease);
 }
 
 dialog::backdrop {
   background: rgb(0 0 0 / 0.55);
 }
 
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
 /* placeholders in the shape of the content while it loads */
 .skeleton {
-  border-radius: 8px;
-  background: var(--line);
+  background: var(--wash);
+  border-bottom: 1.5px solid var(--hairline);
   animation: pulse 1.4s ease-in-out infinite;
 }
 
@@ -130,8 +304,28 @@ dialog::backdrop {
   }
 }
 
+/* the save bar rolls up */
+.savebar {
+  background: var(--accent);
+  color: var(--on-accent);
+  animation: roll 0.22s ease-out;
+}
+
+.savebar :focus-visible {
+  outline-color: var(--on-accent);
+}
+
+@keyframes roll {
+  from {
+    clip-path: inset(100% 0 0 0);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .skeleton {
-    animation: none;
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
   }
 }

@@ -54,7 +54,7 @@
   const history = $derived((load.data?.history ?? []).map((c: any) => ({ ...c, text: sentence(c) })));
 </script>
 
-<h1 class="text-2xl font-bold">Standardwerte</h1>
+<h1>Standardwerte</h1>
 <p class="mb-5 max-w-2xl text-muted-foreground">Diese Werte gelten für jeden Eingangsweg, der keinen eigenen hat.</p>
 
 {#if load.error}

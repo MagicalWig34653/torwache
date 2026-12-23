@@ -40,7 +40,7 @@
       <strong class="text-link">Geändert, nicht gespeichert</strong>
     {:else if own}
       <strong class="text-link">Eigener Wert</strong> ·
-      <button type="button" class="min-h-8 text-link underline" aria-label="{label} zurücksetzen" onclick={() => edit(reset)}>Zurücksetzen</button>
+      <button type="button" class="lk min-h-8 text-link" aria-label="{label} zurücksetzen" onclick={() => edit(reset)}>Zurücksetzen</button>
     {:else}
       <span class="text-muted-foreground">{origin === 'way' ? 'Standardwert' : 'Voreinstellung'}</span>
     {/if}
@@ -49,7 +49,7 @@
 
 <ul>
   {#each checks as check (check.key)}
-    <li class="grid gap-2 border-b border-border py-3 md:grid-cols-[3fr_2fr_1.5fr] md:items-center">
+    <li class="grid gap-2 border-b-[1.5px] border-hairline py-3 md:grid-cols-[3fr_2fr_1.5fr] md:items-center">
       <div>
         <label for="check-{check.key}" class="font-medium">{check.label}</label>
         {#if check.help(shown)}<p class="text-sm text-muted-foreground">{check.help(shown)}</p>{/if}
@@ -73,9 +73,9 @@
     <div>
       <ul class="mb-2 flex flex-wrap gap-2">
         {#each shown.exempt_ips.value as n (n)}
-          <li class="flex items-center gap-1 rounded-full border border-border py-1 pr-1 pl-3 text-sm break-all">
+          <li class="flex items-center gap-1 border-[1.5px] border-input py-1 pr-1 pl-3 text-sm break-all">
             {n}
-            <button type="button" class="size-7 rounded-full" aria-label="{n} entfernen" onclick={() => edit({ exempt_ips: shown.exempt_ips.value.filter((x: string) => x !== n) })}>×</button>
+            <button type="button" class="size-7" aria-label="{n} entfernen" onclick={() => edit({ exempt_ips: shown.exempt_ips.value.filter((x: string) => x !== n) })}>×</button>
           </li>
         {:else}
           <li class="text-sm text-muted-foreground">keine</li>

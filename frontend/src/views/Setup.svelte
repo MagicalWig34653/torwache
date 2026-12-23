@@ -39,7 +39,7 @@
 </script>
 
 <main class="mx-auto grid min-h-dvh max-w-sm content-center gap-5 p-6">
-  <h1 class="text-2xl font-bold">
+  <h1>
     {step?.kind === 'passkey' ? 'Weiteren Passkey anlegen' : step?.kind === 'recovery' ? 'Neuen Passkey einrichten' : 'Zugang einrichten'}
   </h1>
   {#if step}
@@ -63,6 +63,6 @@
   {/if}
   {#if error}
     <p role="alert" class="text-destructive">{error}</p>
-    {#if !step}<a href="/" class="text-link underline">Zur Anmeldung</a>{/if}
+    {#if !step}<a href="/" class="lk text-link">Zur Anmeldung</a>{/if}
   {/if}
 </main>
