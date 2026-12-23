@@ -648,3 +648,32 @@ test("the seal is animated only without reduced motion", async ({page}) => {
   await expect(page.locator(seal)).toHaveAttribute("data-state", "done");
   await expect.poll(() => painted(page.locator(seal))).toBeGreaterThan(500);
 });
+
+test("the seal keeps its size inside a shadow root", async ({page}) => {
+  await page.goto(host.url + "/three");
+  await page.evaluate(async sitekey => {
+    await window.load();
+    const root = document.body.appendChild(document.createElement("div")).attachShadow({mode: "open"});
+    root.innerHTML = "<style>.torwache-seal { width: auto; height: auto }</style><form><div></div><button>Senden</button></form>";
+    turnstile.render(root.querySelector("div"), {sitekey, action: "contact"});
+  }, host.sitekey);
+  const mark = page.locator(seal);
+  await expect(mark).toHaveAttribute("data-state", "done");
+  expect(await mark.boundingBox()).toMatchObject({width: 42, height: 42});
+  await expect(mark).toHaveCSS("margin-top", "-9px");
+});
+
+test("the seal follows a theme switch of the page", async ({page}) => {
+  await page.goto(host.url);
+  await page.addStyleTag({content: "button { color: rgb(0, 0, 0) !important } .contrast button { color: rgb(200, 0, 0) !important }"});
+  const mark = page.locator(seal);
+  await expect(mark).toHaveAttribute("data-state", "done");
+  const red = () => mark.evaluate(canvas => {
+    const data = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+    return data.filter((v, i) => i % 4 === 0 && v > 150 && data[i + 3] > 100).length;
+  });
+  await page.waitForTimeout(500);
+  expect(await red()).toBe(0);
+  await page.evaluate(() => document.documentElement.classList.add("contrast"));
+  await expect.poll(red).toBeGreaterThan(200);
+});
