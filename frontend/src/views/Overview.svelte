@@ -16,6 +16,8 @@
   import DomainWarning from '$lib/components/DomainWarning.svelte';
   import { domainBlock } from '$lib/domains';
   import LoadError from '$lib/components/LoadError.svelte';
+  import Seal from '$lib/components/Seal.svelte';
+  import { sealOf } from '$lib/settings';
   import Secret from '$lib/components/Secret.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
 
@@ -108,13 +110,13 @@
 
 <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
   <div>
-    <h1 class="text-2xl font-bold">Übersicht</h1>
+    <h1>Übersicht</h1>
     <p class="max-w-2xl text-muted-foreground">Alle Eingangswege, {range.since}. Ein Eingangsweg ist eine Stelle, an der Besucher etwas abschicken.</p>
   </div>
   {#if rows.length}
-    <div role="group" aria-label="Zeitraum" class="flex rounded-lg border border-border bg-muted p-1">
+    <div role="group" aria-label="Zeitraum" class="grid w-full auto-cols-auto grid-flow-col shadow-[inset_0_0_0_1.5px_var(--line)] sm:w-auto">
       {#each ranges as r}
-        <button type="button" aria-pressed={range === r} onclick={() => (range = r)} class="min-h-9 rounded-md px-3 text-sm {range === r ? 'border border-border bg-card font-semibold' : 'text-muted-foreground'}">{r.label}</button>
+        <button type="button" aria-pressed={range === r} onclick={() => (range = r)} class="min-h-11 px-2 text-sm whitespace-nowrap sm:px-3.5 transition-colors {range === r ? 'bg-primary text-primary-foreground' : 'hover:bg-wash'}">{r.label}</button>
       {/each}
     </div>
   {/if}
@@ -125,44 +127,45 @@
 {/if}
 
 {#if load.data?.listsBehind}
-  <p class="mb-4 rounded-lg border border-border bg-warning-bg p-3 text-warning">
+  <p class="mb-4 border-[1.5px] border-warning px-4 py-3 text-warning">
     <strong>Nicht alle IP-Listen sind aktuell.</strong> Der Schutz läuft weiter, nur ohne den neuen Stand.
-    <a href="/ip-lists" use:link class="ml-1 font-semibold underline">Zu den IP-Listen</a>
+    <a href="/ip-lists" use:link class="lk ml-1">Zu den IP-Listen</a>
   </p>
 {/if}
 
 {#if load.data?.blocked}<DomainWarning ownHost={load.data.ownHost} />{/if}
 
 {#each surging as s (s.name)}
-  <p class="mb-4 rounded-lg border border-border bg-warning-bg p-3 text-warning">
+  <p class="mb-4 border-[1.5px] border-warning px-4 py-3 text-warning">
     <strong>Ungewöhnlich viel Verkehr bei „{s.title}“: {number(s.challenges)} Aufgaben in {s.hours === 1 ? `einer Stunde, sonst höchstens ${number(s.usual)}` : `${s.hours} Stunden, sonst etwa ${number(s.usual)} am Tag`}.</strong>
     Es wird niemand deshalb abgewiesen.
-    <a href="/integrations/{s.name}" use:link class="ml-1 font-semibold underline">Zum Eingangsweg</a>
+    <a href="/integrations/{s.name}" use:link class="lk ml-1">Zum Eingangsweg</a>
   </p>
 {/each}
 
 {#if !load.data}
   {#if !load.error}<Skeleton overview />{/if}
 {:else if rows.length === 0}
-  <Card>
-    <div class="py-6 text-center">
-      <h2 class="mb-1 text-lg font-semibold">Noch kein Eingangsweg</h2>
+  <Card tone="panel">
+    <div class="grid justify-items-center py-4 text-center">
+      <Seal name="Torwache" state="off" size="size-20" />
+      <h2 class="mt-3 mb-1">Noch kein Eingangsweg</h2>
       <p class="mx-auto mb-4 max-w-md text-muted-foreground">Lege für jedes Formular, das geschützt werden soll, einen Eingangsweg an. Danach siehst du hier, wie viele Besucher durchgekommen sind.</p>
       <Button onclick={open}>Eingangsweg anlegen</Button>
     </div>
   </Card>
 {:else}
   <div class="grid gap-4">
-    <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <div class="grid grid-cols-2 border-y-[1.5px] border-border lg:grid-cols-4">
       {#each [
         ['Aufgaben ausgegeben', sum.challenge ?? 0, `davon gelöst ${percent(sum.solved, sum.challenge)} %`],
         ['Prüfungen bestanden', sum.passed ?? 0, `${percent(sum.passed, (sum.passed ?? 0) + (sum.rejected ?? 0))} % aller Einsendungen`],
         ['Abgewiesen', sum.rejected ?? 0, reasons[0] ? `meist: ${reasons[0].text}` : 'niemand'],
         ['Erschwert', raisedOf(sum), `davon Tor-Netz: ${number(sum.tor_raised ?? 0)}`],
-      ] as [label, value, note]}
-        <div class="rounded-xl border border-border bg-card p-4">
-          <p class="text-sm text-muted-foreground">{label}</p>
-          <p class="text-2xl font-bold" data-testid="tile-{label}">{number(value as number)}</p>
+      ] as [label, value, note], i}
+        <div class="border-hairline px-3 py-3.5 sm:px-5 {i % 2 ? 'border-l-[1.5px]' : ''} {i > 1 ? 'border-t-[1.5px] lg:border-t-0' : ''} {i === 2 ? 'lg:border-l-[1.5px]' : ''}">
+          <p>{label}</p>
+          <p class="figure {label === 'Abgewiesen' && value ? 'text-destructive' : ''}" data-testid="tile-{label}">{number(value as number)}</p>
           <p class="text-sm text-muted-foreground">{note}</p>
         </div>
       {/each}
@@ -172,7 +175,7 @@
       <Card title="Gründe für Abweisungen">
         {#if reasons.length}
           <ul>
-            {#each reasons as r}<li class="flex justify-between gap-3 border-b border-border py-1.5 last:border-0"><span>{r.text}</span><strong>{number(r.count)}</strong></li>{/each}
+            {#each reasons as r}<li class="flex justify-between gap-3 border-b-[1.5px] border-hairline py-3"><span>{r.text}</span><strong>{number(r.count)}</strong></li>{/each}
           </ul>
         {:else}
           <p class="text-muted-foreground">In diesem Zeitraum wurde niemand abgewiesen.</p>
@@ -183,20 +186,22 @@
     <Card title="Eingangswege">
       {#snippet actions()}<Button onclick={open}>Eingangsweg anlegen</Button>{/snippet}
       <ul>
-        <li class="hidden grid-cols-[2fr_2fr_1.5fr_1fr_1fr] gap-3 border-b border-border pb-2 text-sm text-muted-foreground md:grid" aria-hidden="true">
-          <span>Name</span><span>Website</span><span>Zustand</span><span class="text-right">Bestanden</span><span class="text-right">Abgewiesen</span>
+        <li class="hidden grid-cols-[3.25rem_2fr_2fr_1.5fr_1fr_1fr_1rem] gap-3 border-b-[1.5px] border-border pb-2 text-sm text-muted-foreground xl:grid" aria-hidden="true">
+          <span></span><span>Name</span><span>Website</span><span>Zustand</span><span class="text-right">Bestanden</span><span class="text-right">Abgewiesen</span><span></span>
         </li>
         {#each rows as w (w.name)}
-          <li class="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 border-b border-border py-3 last:border-0 md:grid-cols-[2fr_2fr_1.5fr_1fr_1fr] md:items-center">
+          <li class="relative grid grid-cols-[3.25rem_1fr_auto] items-center gap-x-3 gap-y-0.5 border-b-[1.5px] border-hairline py-2.5 xl:grid-cols-[3.25rem_2fr_2fr_1.5fr_1fr_1fr_1rem] {w.removed ? '' : 'pr-5 hover:bg-card xl:pr-0'}">
+            <span class="row-span-3 self-center xl:row-span-1"><Seal name={w.name} state={sealOf(w.state)} /></span>
             {#if w.removed}
-              <span class="font-semibold break-words text-muted-foreground">{w.title}</span>
+              <span class="title col-span-2 break-words text-muted-foreground xl:col-span-1">{w.title}</span>
             {:else}
-              <a href="/integrations/{w.name}" use:link class="font-semibold break-words text-link underline">{w.title}</a>
+              <a href="/integrations/{w.name}" use:link class="title col-span-2 break-words after:absolute after:inset-0 xl:col-span-1">{w.title}</a>
             {/if}
-            <span class="order-3 col-span-2 text-sm break-all text-muted-foreground md:order-none md:col-span-1 md:text-base">{w.values?.hosts.value.join(', ') ?? ''}</span>
-            <span class="justify-self-end md:justify-self-start"><Badge state={w.state} /></span>
-            <span class="order-4 text-sm md:order-none md:text-right md:text-base">{number(w.passed)}<span class="ml-1 md:sr-only">bestanden</span></span>
-            <span class="order-5 text-right text-sm md:order-none md:text-base">{number(w.rejected)}<span class="ml-1 md:sr-only">abgewiesen</span></span>
+            <span class="order-3 col-span-2 text-sm break-all text-muted-foreground xl:order-none xl:col-span-1 xl:text-base">{w.values?.hosts.value.join(', ') ?? ''}</span>
+            <span class="order-2 col-span-2 xl:order-none xl:col-span-1"><Badge state={w.state} /></span>
+            <span class="order-4 col-start-2 text-sm tabular-nums xl:order-none xl:col-start-auto xl:text-right xl:text-base">{number(w.passed)}<span class="ml-1 xl:sr-only">bestanden</span></span>
+            <span class="order-5 text-right text-sm tabular-nums xl:order-none xl:text-base">{number(w.rejected)}<span class="ml-1 xl:sr-only">abgewiesen</span></span>
+            {#if !w.removed}<span class="absolute top-1/2 right-0 -translate-y-1/2 text-xl xl:static xl:translate-y-0 xl:justify-self-end" aria-hidden="true">›</span>{/if}
           </li>
         {/each}
       </ul>
@@ -209,12 +214,12 @@
     {#if creating === 'form'}
       <form class="grid gap-3" onsubmit={show}>
         <p class="text-muted-foreground">Für jede Stelle, an der Besucher etwas abschicken, einen eigenen.</p>
-        <div class="grid gap-1">
+        <div class="grid gap-2">
           <Label for="title">Name</Label>
           <Input id="title" required maxlength={80} placeholder="z. B. Kontaktformular" bind:value={title} />
           <p class="text-sm text-muted-foreground">Nur für dich, z. B. in der Statistik.</p>
         </div>
-        <div class="grid gap-1">
+        <div class="grid gap-2">
           <Label for="host">Website, auf der das Formular steht</Label>
           <Input id="host" required placeholder="www.example.org" bind:value={host} />
         </div>
@@ -225,7 +230,7 @@
         </div>
       </form>
     {:else}
-      <dl class="mb-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+      <dl class="mb-4 grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-4 gap-y-1">
         <dt class="text-muted-foreground">Name</dt><dd class="break-words">{preview.title}</dd>
         <dt class="text-muted-foreground">Website</dt><dd class="break-all">{preview.values.hosts.value.join(', ')}</dd>
         {#each checks as check}

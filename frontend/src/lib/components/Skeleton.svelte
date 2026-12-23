@@ -13,7 +13,7 @@
   {#if shown && overview}
     <!-- in the shape of what comes: four tiles, the chart, the rows -->
     <div class="grid gap-4" aria-hidden="true">
-      <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div class="grid grid-cols-2 gap-px lg:grid-cols-4">
         {#each Array(4) as _}<div class="skeleton h-24" data-testid="skeleton-tile"></div>{/each}
       </div>
       <div class="skeleton h-48"></div>

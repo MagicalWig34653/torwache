@@ -7,7 +7,7 @@
 </script>
 
 <Dialog {title} close={() => {}}>
-  <p class="mb-4 rounded-lg bg-warning-bg p-3 text-warning">
+  <p class="mb-4 border-[1.5px] border-warning px-4 py-3 text-warning">
     Den geheimen Schlüssel siehst du nur jetzt. Trage ihn gleich im Formular-System ein. Geht er verloren, erneuerst du ihn.
   </p>
   <Copy label="Geheimer Schlüssel (nur für den Server)" value={secret} />

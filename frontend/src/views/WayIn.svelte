@@ -5,7 +5,7 @@
   import { go, link, guardLeaving } from '$lib/router.svelte';
   import { session } from '$lib/session.svelte';
   import { differences, Draft, effect as visitorEffect } from '$lib/draft.svelte';
-  import { sentence, stateNames } from '$lib/settings';
+  import { sealOf, sentence, stateNames } from '$lib/settings';
   import { bars, raisedOf, ranges, statsPath, totals } from '$lib/stats';
   import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
@@ -22,6 +22,7 @@
   import Install from '$lib/components/Install.svelte';
   import LoadError from '$lib/components/LoadError.svelte';
   import SaveBar from '$lib/components/SaveBar.svelte';
+  import Seal from '$lib/components/Seal.svelte';
   import Secret from '$lib/components/Secret.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
   import Switch from '$lib/components/Switch.svelte';
@@ -86,20 +87,23 @@
   }
 </script>
 
-<p class="text-sm text-muted-foreground"><a href="/" use:link class="underline">Übersicht</a> › {way?.title ?? name}</p>
+<p class="mb-2 text-sm text-muted-foreground"><a href="/" use:link class="lk inline-block py-1">Übersicht</a> › {way?.title ?? name}</p>
 
 {#if missing}
-  <h1 class="my-2 text-2xl font-bold">Diesen Eingangsweg gibt es nicht</h1>
-  <p class="text-muted-foreground">Vielleicht wurde er gelöscht. <a href="/" use:link class="text-link underline">Zur Übersicht</a></p>
+  <h1 class="my-2">Diesen Eingangsweg gibt es nicht</h1>
+  <p class="text-muted-foreground">Vielleicht wurde er gelöscht. <a href="/" use:link class="lk text-link">Zur Übersicht</a></p>
 {:else if load.error}
   <div class="mt-3"><LoadError message={load.error} retry={() => load.reload()} /></div>
 {:else if !load.data}
   <div class="mt-3"><Skeleton /></div>
 {:else}
   <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
-    <div class="min-w-0">
-      <h1 class="text-2xl font-bold break-words">{shown.title}</h1>
-      <p class="break-all text-muted-foreground">{shown.values.hosts.value.join(', ')}</p>
+    <div class="flex min-w-0 items-center gap-3 sm:gap-4">
+      <Seal {name} state={sealOf(load.data.unreachable ? 'unreachable' : way.state)} size="size-12 sm:size-20" />
+      <div class="min-w-0">
+        <h1 class="break-words hyphens-auto max-sm:text-[1.625rem]">{shown.title}</h1>
+        <p class="break-all text-muted-foreground">{shown.values.hosts.value.join(', ')}</p>
+      </div>
     </div>
     <div class="flex items-center gap-3">
       <Badge state={load.data.unreachable ? 'unreachable' : way.state} />
@@ -111,7 +115,7 @@
   {#if load.data.blocked}<DomainWarning ownHost={load.data.ownHost} />{/if}
 
   {#if way.state !== 'ok'}
-    <p class="mb-4 rounded-xl border border-warning bg-warning-bg p-4 text-warning">
+    <p class="mb-4 border-[1.5px] border-warning px-4 py-3 text-warning">
       <strong>{stateNames[way.state]?.[0]}.</strong>
       {#if way.state === 'off'}Jede Einsendung wird ungeprüft durchgelassen. Oben bei „Aktiv“ wieder einschalten.
       {:else if way.state === 'secret_missing'}Torwache kann den geheimen Schlüssel nicht lesen. Erneuere ihn unten und trage den neuen im Formular-System ein.
@@ -126,30 +130,30 @@
       <Card title="Letzte 7 Tage">
         <dl class="mb-4 flex gap-8">
           {#each [['bestanden', sum.passed ?? 0], ['abgewiesen', sum.rejected ?? 0], ['erschwert', raisedOf(sum)]] as [label, value]}
-            <div class="flex flex-col-reverse"><dt class="text-sm text-muted-foreground">{label}</dt><dd class="text-2xl font-bold">{number(value as number)}</dd></div>
+            <div class="flex flex-col-reverse"><dt class="text-sm text-muted-foreground">{label}</dt><dd class="figure">{number(value as number)}</dd></div>
           {/each}
         </dl>
         <Chart bars={bars(week, load.data.stats ? [load.data.stats] : [])} />
       </Card>
       <Card title="Allgemein">
-        <div class="mb-4 grid gap-1">
+        <div class="mb-4 grid gap-2">
           <Label for="title">Name</Label>
           <Input id="title" maxlength={80} value={shown.title} onchange={(e: Event) => draft.edit({ title: (e.currentTarget as HTMLInputElement).value.trim() || null })} />
         </div>
         <p class="mb-1 text-sm font-medium">Websites, auf denen das Formular steht</p>
         <ul class="mb-4 flex flex-wrap items-center gap-2">
           {#each shown.values.hosts.value as host (host)}
-            <li class="flex items-center gap-1 rounded-full border border-border py-1 pr-1 pl-3 text-sm break-all">
+            <li class="flex items-center gap-1 border-[1.5px] border-input py-1 pr-1 pl-3 text-sm break-all">
               {host}
               {#if shown.values.hosts.value.length > 1}
-                <button type="button" class="size-7 rounded-full" aria-label="{host} entfernen" onclick={() => draft.edit({ hosts: shown.values.hosts.value.filter((h: string) => h !== host) })}>×</button>
+                <button type="button" class="relative size-7 after:absolute after:-inset-2" aria-label="{host} entfernen" onclick={() => draft.edit({ hosts: shown.values.hosts.value.filter((h: string) => h !== host) })}>×</button>
               {:else}<span class="w-2"></span>{/if}
             </li>
           {/each}
-          <li><button type="button" class="min-h-9 text-link underline" onclick={() => (dialog = 'host')}>Website hinzufügen</button></li>
+          <li><button type="button" class="lk min-h-11 text-link" onclick={() => (dialog = 'host')}>Website hinzufügen</button></li>
         </ul>
         <p class="mb-1 text-sm font-medium">Kennung für die Website</p>
-        <p class="break-all"><code>{way.sitekey}</code> <button type="button" class="min-h-9 text-link underline" onclick={() => (dialog = 'install')}>Einbau-Anleitung</button></p>
+        <p class="break-all"><code>{way.sitekey}</code> <button type="button" class="lk min-h-11 text-link" onclick={() => (dialog = 'install')}>Einbau-Anleitung</button></p>
         <p class="text-sm text-muted-foreground">Steht öffentlich im Formular und sagt Torwache, welcher Eingangsweg gemeint ist.</p>
       </Card>
     </div>
@@ -166,14 +170,14 @@
     <Card tone="danger">
       <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p class="font-semibold">Geheimen Schlüssel erneuern</p>
+          <p class="title">Geheimen Schlüssel erneuern</p>
           <p class="text-sm text-muted-foreground">Der alte gilt danach nicht mehr; das Formular-System braucht den neuen.</p>
         </div>
         <Button variant="outline" onclick={() => (dialog = 'rotate')}>Erneuern …</Button>
       </div>
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p class="font-semibold">Eingangsweg löschen</p>
+          <p class="title">Eingangsweg löschen</p>
           <p class="text-sm text-muted-foreground">Das Formular ist danach nicht mehr geschützt. Die Statistik bleibt 13 Monate.</p>
         </div>
         <Button variant="destructive" onclick={() => (dialog = 'delete')}>Löschen …</Button>
@@ -187,7 +191,7 @@
 {#if dialog === 'host'}
   <Dialog title="Website hinzufügen" close={() => (dialog = null)}>
     <form class="grid gap-3" onsubmit={addHost}>
-      <div class="grid gap-1"><Label for="host">Website, auf der das Formular steht</Label><Input id="host" required placeholder="shop.example.org" bind:value={newHost} /></div>
+      <div class="grid gap-2"><Label for="host">Website, auf der das Formular steht</Label><Input id="host" required placeholder="shop.example.org" bind:value={newHost} /></div>
       <div class="flex justify-end gap-2">
         <Button variant="outline" onclick={() => (dialog = null)}>Abbrechen</Button>
         <Button type="submit">Übernehmen</Button>

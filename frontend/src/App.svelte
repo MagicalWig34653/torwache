@@ -51,16 +51,17 @@
   <Login done={() => check.reload()} />
 {:else}
   <div class="md:flex">
-    <nav aria-label="Bereiche" class="side fixed inset-x-0 bottom-0 z-10 border-t border-border pb-[env(safe-area-inset-bottom)] md:sticky md:top-0 md:flex md:h-dvh md:w-60 md:shrink-0 md:flex-col md:border-t-0 md:border-r md:p-3">
-      <p class="hidden items-center gap-3 p-2 font-bold md:flex"><img src="/icon.svg" alt="" class="size-8" />Torwache</p>
-      <ul class="flex md:mt-3 md:flex-col md:gap-1">
+    <nav aria-label="Bereiche" class="fixed inset-x-0 bottom-0 z-20 border-t-[1.5px] border-border bg-card pb-[env(safe-area-inset-bottom)] md:frame md:sticky md:top-3 md:my-3 md:ml-3 md:flex md:h-[calc(100dvh-1.5rem)] md:w-60 md:shrink-0 md:flex-col md:self-start md:p-[6px]">
+      <div class="band hidden md:block"></div>
+      <p class="title hidden px-3 pt-4 pb-3 text-2xl md:block">Torwache</p>
+      <ul class="flex md:flex-col">
         {#each pages as page}
           <li class="flex-1">
             <a
               href={page.href}
               use:link
               aria-current={here === page.href ? 'page' : undefined}
-              class="flex min-h-14 flex-col items-center justify-center gap-1 rounded-lg border border-transparent text-[0.68rem] sm:text-xs md:min-h-11 md:flex-row md:justify-start md:px-3 md:text-base {here === page.href ? 'font-semibold text-link md:border-border md:bg-card md:text-foreground' : 'text-muted-foreground md:text-foreground'}"
+              class="relative flex min-h-[62px] flex-col items-center justify-center gap-1 text-[0.68rem] transition-colors focus-visible:-outline-offset-3 before:absolute before:inset-x-0 before:top-0 before:h-1 hover:bg-wash sm:text-xs md:min-h-12 md:flex-row md:justify-start md:px-3.5 md:text-base md:before:inset-y-0 md:before:right-auto md:before:h-auto md:before:w-1 {here === page.href ? 'before:bg-primary md:bg-wash' : ''}"
             >
               <svg viewBox="0 0 24 24" class="size-5 md:hidden" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d={page.icon} /></svg>
               {page.label}
@@ -68,9 +69,10 @@
           </li>
         {/each}
       </ul>
-      <p class="mt-auto hidden p-2 text-sm text-muted-foreground md:block">Angemeldet als <strong class="text-foreground">{session.me.actor}</strong></p>
+      <p class="mt-auto hidden px-3 py-2 text-sm text-muted-foreground md:block">Angemeldet als <strong class="text-foreground">{session.me.actor}</strong></p>
     </nav>
-    <main class="mx-auto w-full max-w-5xl min-w-0 px-4 pt-6 pb-28 md:px-10 md:pb-10">
+    <main class="mx-auto w-full max-w-5xl min-w-0 px-4 pt-5 pb-28 md:px-9 md:pt-8 md:pb-12">
+      <div class="band -mx-4 -mt-5 mb-5 md:hidden"></div>
       {#if way}
         {#key way}<WayIn name={decodeURIComponent(way)} />{/key}
       {:else if route.path === '/'}
@@ -84,8 +86,8 @@
       {:else if route.path === '/access'}
         <Access />
       {:else}
-        <h1 class="mb-2 text-2xl font-bold">Diese Seite gibt es nicht</h1>
-        <a href="/" use:link class="text-link underline">Zur Übersicht</a>
+        <h1 class="mb-2">Diese Seite gibt es nicht</h1>
+        <a href="/" use:link class="lk text-link">Zur Übersicht</a>
       {/if}
     </main>
   </div>

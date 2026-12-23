@@ -455,6 +455,51 @@ test("defaults, IP lists, domains, access, sign out and in again", async ({ page
   await expect(page.getByRole("heading", { name: "Zugänge" })).toBeVisible();
 });
 
+test("the design language: own fonts, a seal per way in that follows its state, square and filled main action", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await setUp(page);
+  await page.getByRole("button", { name: "Eingangsweg anlegen" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Kontaktformular");
+  await page.getByLabel("Website, auf der das Formular steht").fill("www.example.org");
+  await page.getByRole("button", { name: "Vorschau ansehen" }).click();
+  await page.getByRole("button", { name: "Anlegen", exact: true }).click();
+  await page.getByRole("button", { name: "Ich habe den Schlüssel gespeichert" }).click();
+
+  // the fonts come from the program itself and are really used
+  const heading = page.getByRole("heading", { name: "Kontaktformular" });
+  await expect(heading).toHaveCSS("font-family", /Bodoni/);
+  await expect(page.locator("body")).toHaveCSS("font-family", /Franklin/);
+  expect(await page.evaluate(async () => (await Promise.all(['600 20px "Bodoni M"', '500 16px "Franklin"'].map((f) => document.fonts.load(f)))).map((f) => f.length))).toEqual([1, 1]);
+
+  const inked = (canvas) => canvas.evaluate((c) => c.getContext("2d").getImageData(0, 0, c.width, c.height).data.filter((v, i) => i % 4 === 3 && v > 40).length);
+  const title = page.locator("canvas[data-state]");
+  await expect(title).toHaveAttribute("data-state", "ok");
+  await expect.poll(() => inked(title)).toBeGreaterThan(300);
+
+  await page.getByRole("switch", { name: "Schutz aktiv" }).click();
+  await page.getByRole("region", { name: "Ungespeicherte Änderungen" }).getByRole("button", { name: "Speichern" }).click();
+  await expect(title).toHaveAttribute("data-state", "off");
+
+  await page.getByRole("link", { name: "Übersicht" }).first().click();
+  const row = page.getByRole("listitem").filter({ hasText: "Kontaktformular" });
+  await expect(row.locator("canvas")).toHaveAttribute("data-state", "off");
+  await expect.poll(() => inked(row.locator("canvas"))).toBeGreaterThan(50);
+  const main = page.getByRole("button", { name: "Eingangsweg anlegen" });
+  await expect(main).toHaveCSS("border-radius", "0px");
+  await expect(main).toHaveCSS("background-color", "rgb(23, 61, 53)");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(15, 38, 32)");
+  await page.setViewportSize({ width: 320, height: 700 });
+  await noHorizontalScroll(page);
+  // the whole row opens the way in, and on a narrow phone its title stays one word
+  await row.locator("canvas").click({ force: true });
+  await expect(heading).toBeVisible();
+  expect((await heading.boundingBox()).height).toBeLessThan(45);
+  await noHorizontalScroll(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(page.getByRole("navigation", { name: "Bereiche" })).toHaveCSS("box-shadow", /inset/);
+});
+
 test("loading, a failing server, an old link and a way in that is not there", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await setUp(page);

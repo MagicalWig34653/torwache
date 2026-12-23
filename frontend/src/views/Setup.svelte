@@ -5,6 +5,7 @@
   import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
   import { Label } from '$lib/components/ui/label';
+  import Seal from '$lib/components/Seal.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
 
   let { done }: { done: () => void } = $props();
@@ -38,8 +39,11 @@
   }
 </script>
 
-<main class="mx-auto grid min-h-dvh max-w-sm content-center gap-5 p-6">
-  <h1 class="text-2xl font-bold">
+<div class="band"></div>
+<main class="mx-auto grid min-h-[calc(100dvh-34px)] max-w-md content-center p-4 sm:p-6">
+<div class="frame grid gap-5 p-6 sm:p-8">
+  <div class="flex justify-center"><Seal name="Torwache" state={step ? 'ok' : 'off'} size="size-24" /></div>
+  <h1>
     {step?.kind === 'passkey' ? 'Weiteren Passkey anlegen' : step?.kind === 'recovery' ? 'Neuen Passkey einrichten' : 'Zugang einrichten'}
   </h1>
   {#if step}
@@ -52,9 +56,9 @@
     </p>
     <form class="grid gap-3" onsubmit={setUp}>
       {#if step.kind === 'first' || step.kind === 'recovery'}
-        <div class="grid gap-1"><Label for="label">{step.kind === 'recovery' ? 'Dein bisheriger Name' : 'Dein Name'}</Label><Input id="label" autocomplete="name" required maxlength={60} bind:value={label} /></div>
+        <div class="grid gap-2"><Label for="label">{step.kind === 'recovery' ? 'Dein bisheriger Name' : 'Dein Name'}</Label><Input id="label" autocomplete="name" required maxlength={60} bind:value={label} /></div>
       {:else if step.kind === 'passkey'}
-        <div class="grid gap-1"><Label for="label">Name für diesen Passkey</Label><Input id="label" required maxlength={60} placeholder="z. B. Handy" bind:value={label} /></div>
+        <div class="grid gap-2"><Label for="label">Name für diesen Passkey</Label><Input id="label" required maxlength={60} placeholder="z. B. Handy" bind:value={label} /></div>
       {/if}
       <Button type="submit" size="lg" disabled={busy}>Passkey anlegen</Button>
     </form>
@@ -63,6 +67,7 @@
   {/if}
   {#if error}
     <p role="alert" class="text-destructive">{error}</p>
-    {#if !step}<a href="/" class="text-link underline">Zur Anmeldung</a>{/if}
+    {#if !step}<a href="/" class="lk text-link">Zur Anmeldung</a>{/if}
   {/if}
+</div>
 </main>

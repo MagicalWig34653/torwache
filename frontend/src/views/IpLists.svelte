@@ -37,7 +37,7 @@
 
 <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
   <div>
-    <h1 class="text-2xl font-bold">IP-Listen</h1>
+    <h1>IP-Listen</h1>
     <p class="max-w-2xl text-muted-foreground">Öffentliche Listen von Internet-Adressen, die oft für Missbrauch genutzt werden. Sie weisen nie jemanden ab; je nach Einstellung zählen sie nur oder machen die Aufgabe schwerer.</p>
   </div>
   {#if load.data?.length}<Button disabled={busy} onclick={refresh}>Jetzt aktualisieren</Button>{/if}
@@ -51,20 +51,20 @@
 {:else if !load.data}
   <Skeleton />
 {:else if !load.data.length}
-  <Card>
-    <h2 class="mb-1 font-semibold">Keine Liste eingerichtet</h2>
+  <Card tone="panel">
+    <h2 class="mb-1">Keine Liste eingerichtet</h2>
     <p class="text-muted-foreground">Auf diesem Server sind alle IP-Listen abgeschaltet. Wer Torwache betreibt, kann sie in der Konfiguration des Servers wieder einschalten.</p>
   </Card>
 {:else}
-  <div class="grid gap-4">
+  <div class="grid gap-8">
     {#each load.data as list (list.name)}
       <Card title={listNames[list.name] ?? list.name}>
         {#if list.state === 'stale'}
-          <p class="mb-3 rounded-lg bg-warning-bg p-3 text-warning">Die Liste ist veraltet ({age(list.age_hours)}). Torwache versucht es weiter; bis dahin gilt der alte Stand.</p>
+          <p class="mb-3 border-[1.5px] border-warning px-4 py-3 text-warning">Die Liste ist veraltet ({age(list.age_hours)}). Torwache versucht es weiter; bis dahin gilt der alte Stand.</p>
         {:else if list.state !== 'ok'}
-          <p class="mb-3 rounded-lg border border-destructive p-3 text-destructive">Die Liste ist nicht geladen und wirkt deshalb nicht. Torwache versucht es weiter.</p>
+          <p class="mb-3 border-[1.5px] border-destructive px-4 py-3 text-destructive">Die Liste ist nicht geladen und wirkt deshalb nicht. Torwache versucht es weiter.</p>
         {/if}
-        <dl class="grid grid-cols-3 gap-3">
+        <dl class="grid grid-cols-3 gap-3 border-y-[1.5px] border-hairline py-3">
           <div><dt class="text-sm text-muted-foreground">Stand</dt><dd class="font-semibold">{age(list.age_hours)}</dd></div>
           <div><dt class="text-sm text-muted-foreground">Einträge</dt><dd class="font-semibold">{number(list.entries)}</dd></div>
           <div><dt class="text-sm text-muted-foreground">Treffer in 7 Tagen</dt><dd class="font-semibold">{number(list.hits)}</dd></div>

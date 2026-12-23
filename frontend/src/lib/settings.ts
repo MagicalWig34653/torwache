@@ -128,6 +128,10 @@ export const stateNames: Record<string, [string, string]> = {
   unreachable: ['Nicht erreichbar', 'bad'], // domains are entered and none is active
 };
 
+/** The seal that goes with a state. */
+export const sealOf = (state: string): 'ok' | 'weak' | 'bad' | 'off' =>
+  ({ good: 'ok', warn: 'weak', bad: 'bad', quiet: 'off' } as const)[stateNames[state]?.[1] as 'good'] ?? 'off';
+
 /** The same merge as the server: nested objects, `null` stays to remove a value. */
 export function merge(into: any, patch: any): any {
   if (typeof patch !== 'object' || patch === null || Array.isArray(patch)) return patch;

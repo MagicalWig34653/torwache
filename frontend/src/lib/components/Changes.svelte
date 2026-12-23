@@ -8,7 +8,7 @@
 {#if changes.length}
   <ul>
     {#each changes as c (c.id)}
-      <li class="grid grid-cols-[1fr_auto] gap-x-4 border-b border-border py-2 last:border-0 sm:grid-cols-[8rem_1fr_auto]">
+      <li class="grid grid-cols-[1fr_auto] gap-x-4 border-b-[1.5px] border-hairline py-2.5 sm:grid-cols-[8rem_1fr_auto]">
         <span class="text-sm text-muted-foreground sm:text-base">{when(c.time)}</span>
         <span class="order-3 col-span-2 break-words sm:order-none sm:col-span-1">{c.text}</span>
         <span class="text-right text-sm text-muted-foreground sm:text-base">{who(c.actor)}</span>
