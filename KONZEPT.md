@@ -512,7 +512,8 @@ Die Fehlergründe sind dieselben festen Kennungen wie in Abschnitt 3. Die IP-Lis
 
 - Der Formular-Server prüft das Token bei einer Turnstile-kompatiblen Adresse (Abschnitt 9): je Formular oder für die ganze Installation
   statt der von Cloudflare. Beides setzt nur der Betreiber (Regel in Abschnitt 10): je Formular direkt in der Datenbank, die
-  Verwaltungsoberfläche hat dafür kein Feld und übernimmt den Wert beim Speichern noch nicht; das ist vor dem Umstellen zu beheben.
+  Verwaltungsoberfläche hat dafür kein Feld. Wird das Formular dort gespeichert, löscht das den von Hand gesetzten Wert, und das
+  Formular prüft wieder bei der Vorgabe (ohne eine für die ganze Installation: Cloudflare). Das ist vor dem Umstellen zu beheben.
   Umgestellt werden Adresse und Schlüssel; auf der Seite kommt das Skript dann von Torwache (Abschnitt 12).
 - Ohne eigene Adresse bleibt alles wie bisher. Ist die Torwache nicht erreichbar, wird abgelehnt (503), nie ungeprüft angenommen.
 - **Stand 23.12.2026:** im Formular-Backend gebaut und lokal gegen das Torwache-Image geprüft, noch nicht gemergt und nicht ausgerollt.
