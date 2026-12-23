@@ -63,17 +63,23 @@ test.afterEach(async () => { await host.close(); });
 /** One visitor: challenge, work, solution and the check by the operator's server. */
 async function visit(request, { sitekey, secret, wait = true }) {
   const headers = { Origin: "https://www.example.org" };
-  const issued = await (await request.post(host.api + "/v1/challenge", { headers, data: { sitekey, action: "contact" } })).json();
-  let nonce = 0;
-  const zeros = () => {
-    let bits = 0;
-    for (const byte of createHash("sha256").update(`${issued.challenge}:${nonce}`).digest()) {
-      bits += Math.clz32(byte) - 24;
-      if (byte) break;
-    }
-    return bits;
-  };
-  while (zeros() < issued.bits) nonce++;
+  // A visitor who is meant to be too fast has to send before the minimum time is over. The work
+  // takes a random while, so a task that took too long on a slow machine is dropped, not sent.
+  let issued, nonce, started;
+  do {
+    started = Date.now();
+    issued = await (await request.post(host.api + "/v1/challenge", { headers, data: { sitekey, action: "contact" } })).json();
+    nonce = 0;
+    const zeros = () => {
+      let bits = 0;
+      for (const byte of createHash("sha256").update(`${issued.challenge}:${nonce}`).digest()) {
+        bits += Math.clz32(byte) - 24;
+        if (byte) break;
+      }
+      return bits;
+    };
+    while (zeros() < issued.bits) nonce++;
+  } while (!wait && Date.now() - started > issued.min_age_ms / 2);
   if (wait) await new Promise((done) => setTimeout(done, issued.min_age_ms + 100));
   const solved = await (await request.post(host.api + "/v1/solve", { headers, data: { challenge: issued.challenge, nonce } })).json();
   if (solved.token) await request.post(host.api + "/v1/verify", { data: { secret, token: solved.token, action: "contact" } });
