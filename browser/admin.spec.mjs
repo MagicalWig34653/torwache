@@ -222,6 +222,17 @@ test("sign in, create a way in with a preview, keep its key, see the numbers, ch
   await expect(page.getByRole("link", { name: "Kontaktformular" })).toBeVisible();
   await expect(page.getByText("Aufgaben ausgegeben")).toBeVisible();
   await shot(page, "08-overview");
+  // the tears are stamped where they are: the scale of the stamp does not throw them aside
+  const shift = await page.locator("path.tears").first().evaluate((tear) => {
+    tear.style.animation = "none";
+    const middle = () => { const box = tear.getBoundingClientRect(); return box.x + box.width / 2; };
+    const before = middle();
+    tear.style.scale = "1.07";
+    const after = middle();
+    tear.style.scale = tear.style.animation = "";
+    return Math.abs(after - before);
+  });
+  expect(shift).toBeLessThan(2);
   for (const range of ["24 Std.", "30 Tage", "12 Monate"]) {
     await page.getByRole("button", { name: range }).click();
     await expect(page.getByRole("button", { name: range })).toHaveAttribute("aria-pressed", "true");
@@ -641,17 +652,6 @@ test("motion and fit: empty seal before set-up, drawer dialog, equal choices, ma
   await page.getByRole("link", { name: "Übersicht" }).first().click();
   await page.locator("figure svg rect").last().dispatchEvent("click");
   await expect(page.getByTestId("readout").first()).toContainText("bestanden");
-  // the tears are stamped where they are: the scale of the stamp does not throw them aside
-  const shift = await page.locator("path.tears").first().evaluate((tear) => {
-    tear.style.animation = "none";
-    const middle = () => { const box = tear.getBoundingClientRect(); return box.x + box.width / 2; };
-    const before = middle();
-    tear.style.scale = "1.07";
-    const after = middle();
-    tear.style.scale = tear.style.animation = "";
-    return Math.abs(after - before);
-  });
-  expect(shift).toBeLessThan(2);
 
   // the mark under the chosen time range and menu entry has a place to travel to
   const mark = (label) => page.getByRole(label[0], { name: label[1] }).evaluate((e) => parseFloat(e.style.getPropertyValue("--x") || "-1"));
