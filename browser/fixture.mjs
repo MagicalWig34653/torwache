@@ -30,7 +30,7 @@ export async function fixture(profile = "test") {
     test: "pow = { bits = 12 }",
     quiet: 'pow = { bits = 12 }\ndone_message = "off"',
     standard: "",
-    strict: 'pow = { bits = 17 }\nautomation = { mode = "raise" }',
+    strict: 'automation = { mode = "raise" }',
   };
   const dir = mkdtempSync(join(tmpdir(), "widget-"));
   writeFileSync(join(dir, "key"), "k".repeat(32));

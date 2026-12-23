@@ -18,7 +18,6 @@ secret_file = "{dir}/contact_secret"
 hosts = ["www.example.org"]
 "#;
 const STRICT: &str = r#"
-pow = { bits = 17 }
 automation = { mode = "raise" }
 ip_lists = { tor = "raise", spamhaus_drop = "raise", datacenter = "raise" }
 "#;
@@ -56,7 +55,7 @@ fn profile(strict: bool) -> Vec<Value> {
     let config = format!("{CONFIGURATION}{}", if strict { STRICT } else { "" });
     let env = Env::new(&config);
     let s = env.service_with_lists(T);
-    let base = if strict { 17 } else { 16 };
+    let base = 18;
     // These are entries in local test data, never network destinations.
     let lists = [
         (IpList::Tor, "tor", 300, "8.8.8.8"),
