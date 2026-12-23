@@ -11,6 +11,10 @@
   import { Label } from '$lib/components/ui/label';
   import Badge from '$lib/components/Badge.svelte';
   import Card from '$lib/components/Card.svelte';
+  import Count from '$lib/components/Count.svelte';
+  import { close, drawIn, marker, tear } from '$lib/motion';
+  import { Work } from '$lib/work.svelte';
+  import { flip } from 'svelte/animate';
   import Chart from '$lib/components/Chart.svelte';
   import Dialog from '$lib/components/Dialog.svelte';
   import DomainWarning from '$lib/components/DomainWarning.svelte';
@@ -71,6 +75,7 @@
   let preview = $state<any>(null);
   let failed = $state('');
   let busy = $state(false);
+  const work = new Work();
   let made = $state<{ secret: string; sitekey: string; name: string } | null>(null);
   const name = $derived(slug(title, rows.map((r) => r.name)));
   const body = () => ({ title: title.trim(), hosts: [hostOf(host)] });
@@ -84,9 +89,10 @@
     busy = true;
     failed = '';
     try {
-      await run();
+      await work.run(run);
     } catch (e) {
       failed = (e as Error).message;
+      tear(document.querySelector('dialog[open]'));
     }
     busy = false;
   }
@@ -114,9 +120,9 @@
     <p class="max-w-2xl text-muted-foreground">Alle Eingangswege, {range.since}. Ein Eingangsweg ist eine Stelle, an der Besucher etwas abschicken.</p>
   </div>
   {#if rows.length}
-    <div role="group" aria-label="Zeitraum" class="grid w-full auto-cols-auto grid-flow-col shadow-[inset_0_0_0_1.5px_var(--line)] sm:w-auto">
+    <div role="group" aria-label="Zeitraum" use:marker class="segmented relative isolate grid w-full auto-cols-auto grid-flow-col shadow-[inset_0_0_0_1.5px_var(--line)] sm:w-auto">
       {#each ranges as r}
-        <button type="button" aria-pressed={range === r} onclick={() => (range = r)} class="min-h-11 px-2 text-sm whitespace-nowrap sm:px-3.5 transition-colors {range === r ? 'bg-primary text-primary-foreground' : 'hover:bg-wash'}">{r.label}</button>
+        <button type="button" aria-pressed={range === r} onclick={() => (range = r)} class="min-h-11 px-2 text-sm whitespace-nowrap sm:px-3.5 transition-colors duration-200 {range === r ? 'text-primary-foreground' : 'hover:bg-wash'}">{r.label}</button>
       {/each}
     </div>
   {/if}
@@ -165,7 +171,7 @@
       ] as [label, value, note], i}
         <div class="border-hairline px-3 py-3.5 sm:px-5 {i % 2 ? 'border-l-[1.5px]' : ''} {i > 1 ? 'border-t-[1.5px] lg:border-t-0' : ''} {i === 2 ? 'lg:border-l-[1.5px]' : ''}">
           <p>{label}</p>
-          <p class="figure {label === 'Abgewiesen' && value ? 'text-destructive' : ''}" data-testid="tile-{label}">{number(value as number)}</p>
+          <p class="figure {label === 'Abgewiesen' && value ? 'text-destructive' : ''}" data-testid="tile-{label}"><Count value={value as number} /></p>
           <p class="text-sm text-muted-foreground">{note}</p>
         </div>
       {/each}
@@ -184,14 +190,14 @@
       </Card>
     </div>
     <Card title="Eingangswege">
-      {#snippet actions()}<Button onclick={open}>Eingangsweg anlegen</Button>{/snippet}
+      {#snippet actions()}<Button onclick={open}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>Eingangsweg anlegen</Button>{/snippet}
       <ul>
         <li class="hidden grid-cols-[3.25rem_2fr_2fr_1.5fr_1fr_1fr_1rem] gap-3 border-b-[1.5px] border-border pb-2 text-sm text-muted-foreground xl:grid" aria-hidden="true">
           <span></span><span>Name</span><span>Website</span><span>Zustand</span><span class="text-right">Bestanden</span><span class="text-right">Abgewiesen</span><span></span>
         </li>
         {#each rows as w (w.name)}
-          <li class="relative grid grid-cols-[3.25rem_1fr_auto] items-center gap-x-3 gap-y-0.5 border-b-[1.5px] border-hairline py-2.5 xl:grid-cols-[3.25rem_2fr_2fr_1.5fr_1fr_1fr_1rem] {w.removed ? '' : 'pr-5 hover:bg-card xl:pr-0'}">
-            <span class="row-span-3 self-center xl:row-span-1"><Seal name={w.name} state={sealOf(w.state)} /></span>
+          <li animate:flip={{ duration: 240 }} in:drawIn out:close class="row relative grid grid-cols-[3.25rem_1fr_auto] items-center gap-x-3 gap-y-0.5 border-b-[1.5px] border-hairline py-2.5 xl:grid-cols-[3.25rem_2fr_2fr_1.5fr_1fr_1fr_1rem] {w.removed ? '' : 'pr-5 hover:bg-card xl:pr-0'}">
+            <span class="row-span-3 self-center xl:row-span-1"><Seal name={w.name} state={sealOf(w.state)} travel={w.name} /></span>
             {#if w.removed}
               <span class="title col-span-2 break-words text-muted-foreground xl:col-span-1">{w.title}</span>
             {:else}
@@ -201,7 +207,7 @@
             <span class="order-2 col-span-2 xl:order-none xl:col-span-1"><Badge state={w.state} /></span>
             <span class="order-4 col-start-2 text-sm tabular-nums xl:order-none xl:col-start-auto xl:text-right xl:text-base">{number(w.passed)}<span class="ml-1 xl:sr-only">bestanden</span></span>
             <span class="order-5 text-right text-sm tabular-nums xl:order-none xl:text-base">{number(w.rejected)}<span class="ml-1 xl:sr-only">abgewiesen</span></span>
-            {#if !w.removed}<span class="absolute top-1/2 right-0 -translate-y-1/2 text-xl xl:static xl:translate-y-0 xl:justify-self-end" aria-hidden="true">›</span>{/if}
+            {#if !w.removed}<span class="arrow absolute top-1/2 right-0 -translate-y-1/2 text-xl xl:static xl:translate-y-0 xl:justify-self-end" aria-hidden="true">›</span>{/if}
           </li>
         {/each}
       </ul>
@@ -226,7 +232,7 @@
         {#if failed}<p role="alert" class="text-destructive">{failed}</p>{/if}
         <div class="flex justify-end gap-2">
           <Button variant="outline" onclick={() => (creating = null)}>Abbrechen</Button>
-          <Button type="submit" disabled={busy}>Vorschau ansehen</Button>
+          <Button type="submit" work={work.state} disabled={busy}>Vorschau ansehen</Button>
         </div>
       </form>
     {:else}
@@ -242,7 +248,7 @@
       {#if failed}<p role="alert" class="mb-3 text-destructive">{failed}</p>{/if}
       <div class="flex justify-end gap-2">
         <Button variant="outline" onclick={() => (creating = 'form')}>Zurück</Button>
-        <Button disabled={busy} onclick={save}>Anlegen</Button>
+        <Button work={work.state} disabled={busy} onclick={save}>Anlegen</Button>
       </div>
     {/if}
   </Dialog>

@@ -7,6 +7,9 @@
   import Card from '$lib/components/Card.svelte';
   import LoadError from '$lib/components/LoadError.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
+  import { flow } from '$lib/motion';
+  import { Work } from '$lib/work.svelte';
+  const work = new Work();
 
   const load = new Load(async () => (await api('GET', '/admin/v1/ip-lists')).ip_lists as any[]);
   load.reload();
@@ -17,17 +20,21 @@
   async function refresh() {
     busy = true;
     failed = note = '';
+    const stop = flow();
     try {
+      await work.run(async () => {
       await api('POST', '/admin/v1/ip-lists/refresh');
       note = 'Die Listen werden jetzt geholt. Das dauert ein paar Sekunden.';
       for (const wait of [3000, 5000, 10000]) {
         await new Promise((r) => setTimeout(r, wait));
         await load.reload();
       }
+      });
       note = 'Die Listen wurden angefragt. Unten siehst du den neuen Stand.';
     } catch (e) {
       failed = (e as Error).message;
     }
+    stop();
     busy = false;
   }
 
@@ -40,10 +47,10 @@
     <h1>IP-Listen</h1>
     <p class="max-w-2xl text-muted-foreground">Öffentliche Listen von Internet-Adressen, die oft für Missbrauch genutzt werden. Sie weisen nie jemanden ab; je nach Einstellung zählen sie nur oder machen die Aufgabe schwerer.</p>
   </div>
-  {#if load.data?.length}<Button disabled={busy} onclick={refresh}>Jetzt aktualisieren</Button>{/if}
+  {#if load.data?.length}<Button work={work.state} disabled={busy} onclick={refresh}>Jetzt aktualisieren</Button>{/if}
 </div>
 
-{#if note}<p role="status" class="mb-3 text-muted-foreground">{note}</p>{/if}
+{#if note}<p role="status" class="stamped mb-3 text-muted-foreground">{note}</p>{/if}
 {#if failed}<p role="alert" class="mb-3 text-destructive">{failed}</p>{/if}
 
 {#if load.error}

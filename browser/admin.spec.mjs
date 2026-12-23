@@ -597,3 +597,55 @@ test("the browser offers to install the page", async () => {
     rmSync(profile, { recursive: true, force: true });
   }
 });
+
+test("motion and fit: empty seal before set-up, drawer dialog, equal choices, marks, figures", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await passkeys(page);
+  await page.goto(host.setup);
+  await expect(page.getByRole("button", { name: "Passkey anlegen" })).toBeVisible();
+  // nothing is set up yet, so the seal does not say "passed"
+  await expect(page.locator("canvas.seal")).toHaveAttribute("data-state", "off");
+  await page.getByLabel("Dein Name").fill("Alex Beispiel");
+  await page.getByRole("button", { name: "Passkey anlegen" }).click();
+
+  await page.getByRole("button", { name: "Eingangsweg anlegen" }).click();
+  const dialog = page.getByRole("dialog");
+  // the dialog comes from the right and takes the whole height
+  await expect.poll(async () => dialog.boundingBox().then((b) => [Math.round(b.x + b.width), Math.round(b.height)])).toEqual([1280, 900]);
+  await page.getByLabel("Name", { exact: true }).fill("Kontaktformular");
+  await page.getByLabel("Website, auf der das Formular steht").fill("www.example.org");
+  await page.getByRole("button", { name: "Vorschau ansehen" }).click();
+  await page.getByRole("button", { name: "Anlegen", exact: true }).click();
+  await page.getByRole("button", { name: "Ich habe den Schlüssel gespeichert" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // the figures of the chart can be read without a mouse
+  await page.getByRole("link", { name: "Übersicht" }).first().click();
+  await page.locator("figure svg rect").last().dispatchEvent("click");
+  await expect(page.getByTestId("readout").first()).toContainText("bestanden");
+
+  // the mark under the chosen time range and menu entry has a place to travel to
+  const mark = (label) => page.getByRole(label[0], { name: label[1] }).evaluate((e) => parseFloat(e.style.getPropertyValue("--x") || "-1"));
+  const before = await mark(["group", "Zeitraum"]);
+  await page.getByRole("button", { name: "30 Tage" }).click();
+  await expect.poll(() => mark(["group", "Zeitraum"])).toBeGreaterThan(before);
+
+  await page.getByRole("link", { name: "Standardwerte" }).click();
+  await expect(page.locator("select").first()).toBeVisible();
+  const widths = await page.locator("select").evaluateAll((all) => all.map((s) => Math.round(s.getBoundingClientRect().width)));
+  expect(new Set(widths).size).toBe(1);
+
+  // a change brings the save bar; saving takes it away again
+  await page.locator("#check-min_age").selectOption({ index: 0 });
+  const bar = page.getByRole("region", { name: "Ungespeicherte Änderungen" });
+  await bar.getByRole("button", { name: "Speichern" }).click();
+  await expect(bar).toHaveCount(0);
+
+  // with less motion everything stands at once
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.getByRole("link", { name: "Übersicht" }).first().click();
+  await page.getByRole("button", { name: "Eingangsweg anlegen" }).click();
+  await page.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+});

@@ -1,6 +1,8 @@
 import { api } from './api';
 import { checks, listNames, merge } from './settings';
 import { number } from './format';
+import { Work } from './work.svelte';
+import { calm } from './motion';
 
 /** Unsaved changes of one section: kept here, checked and resolved by a dry run of the server. */
 export class Draft {
@@ -9,6 +11,7 @@ export class Draft {
   preview = $state<any>(null);
   error = $state('');
   busy = $state(false);
+  work = new Work();
   #path: () => string;
   #latest = 0;
 
@@ -43,8 +46,12 @@ export class Draft {
   async save(after: () => Promise<unknown>) {
     this.busy = true;
     try {
-      await api('PATCH', this.#path(), this.patch);
-      await after();
+      await this.work.run(async () => {
+        await api('PATCH', this.#path(), this.patch);
+        await after();
+      });
+      // the tick is written before the bar rolls in
+      if (!calm()) await new Promise((done) => setTimeout(done, 400));
       this.discard();
     } catch (e) {
       this.error = (e as Error).message;

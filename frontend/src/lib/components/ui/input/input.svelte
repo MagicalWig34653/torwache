@@ -1,5 +1,6 @@
 <script lang="ts">
   import { cn, type WithElementRef } from '$lib/utils.js';
+  import { tear } from '$lib/motion';
   import type {
     HTMLInputAttributes,
     HTMLInputTypeAttribute,
@@ -24,6 +25,20 @@
     'data-slot': dataSlot = 'input',
     ...restProps
   }: Props = $props();
+
+  // a wrong value breaks the frame, a corrected one gets a tick
+  function refused(e: Event) {
+    const field = e.currentTarget as HTMLInputElement;
+    field.setAttribute('aria-invalid', 'true');
+    delete field.dataset.ok;
+    tear(field);
+  }
+  function corrected(e: Event) {
+    const field = e.currentTarget as HTMLInputElement;
+    if (!field.getAttribute('aria-invalid') || !field.validity.valid) return;
+    field.removeAttribute('aria-invalid');
+    field.dataset.ok = '';
+  }
 </script>
 
 {#if type === 'file'}
@@ -49,6 +64,8 @@
     )}
     {type}
     bind:value
+    oninvalid={refused}
+    oninput={corrected}
     {...restProps}
   />
 {/if}

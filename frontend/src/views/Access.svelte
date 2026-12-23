@@ -13,6 +13,9 @@
   import Dialog from '$lib/components/Dialog.svelte';
   import LoadError from '$lib/components/LoadError.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
+  import { close, drawIn, tear } from '$lib/motion';
+  import { Work } from '$lib/work.svelte';
+  import { flip } from 'svelte/animate';
   import Switch from '$lib/components/Switch.svelte';
 
   const load = new Load(async () => {
@@ -37,6 +40,7 @@
   let failed = $state('');
   let done = $state('');
   let busy = $state(false);
+  const work = new Work();
 
   function open(kind: 'invite' | 'connect' | 'password') {
     name = password = failed = done = '';
@@ -48,9 +52,10 @@
     busy = true;
     failed = '';
     try {
-      await run();
+      await work.run(run);
     } catch (e) {
       failed = (e as Error).message;
+      tear(document.querySelector('dialog[open]'));
     }
     busy = false;
   }
@@ -123,10 +128,12 @@
   const mcp = `${location.origin}/mcp`;
 </script>
 
+{#snippet plus()}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>{/snippet}
+
 <h1>Zugänge</h1>
 <p class="mb-5 text-muted-foreground">Wer die Verwaltung öffnen darf: Personen und KI-Assistenten.</p>
 
-{#if done}<p role="status" class="mb-3 border-[1.5px] border-success px-4 py-3 text-success">{done}</p>{/if}
+{#if done}<p role="status" class="stamped mb-3 border-[1.5px] border-success px-4 py-3 text-success">{done}</p>{/if}
 {#if failed && !dialog}<p role="alert" class="mb-3 text-destructive">{failed}</p>{/if}
 
 {#if load.error}
@@ -136,10 +143,10 @@
 {:else}
   <div class="grid gap-4">
     <Card title="Personen">
-      {#snippet actions()}<Button onclick={() => open('invite')}>Person einladen</Button>{/snippet}
+      {#snippet actions()}<Button onclick={() => open('invite')}>{@render plus()}Person einladen</Button>{/snippet}
       <ul>
         {#each load.data.people as person (person.id)}
-          <li class="border-b-[1.5px] border-hairline py-3">
+          <li animate:flip={{ duration: 240 }} in:drawIn out:close class="border-b-[1.5px] border-hairline py-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="min-w-0">
                 <p class="title break-words">{person.name}{#if person.me}<span class="ml-1 font-normal text-muted-foreground">(du)</span>{/if}</p>
@@ -183,11 +190,11 @@
     </Card>
 
     <Card title="KI-Assistenten">
-      {#snippet actions()}<Button variant="outline" onclick={() => open('connect')}>Assistent verbinden</Button>{/snippet}
+      {#snippet actions()}<Button variant="outline" onclick={() => open('connect')}>{@render plus()}Assistent verbinden</Button>{/snippet}
       {#if load.data.keys.length}
         <ul>
           {#each load.data.keys as key (key.id)}
-            <li class="flex flex-wrap items-center justify-between gap-2 border-b-[1.5px] border-hairline py-3">
+            <li animate:flip={{ duration: 240 }} in:drawIn out:close class="flex flex-wrap items-center justify-between gap-2 border-b-[1.5px] border-hairline py-3">
               <div class="min-w-0">
                 <p class="title break-words">{key.name}</p>
                 <p class="text-sm text-muted-foreground">{key.write ? 'Lesen und ändern' : 'Nur lesen'} · {key.last_used ? `zuletzt ${ago(key.last_used)}` : 'noch nie benutzt'}</p>
@@ -214,7 +221,7 @@
       {#if failed}<p role="alert" class="text-destructive">{failed}</p>{/if}
       <div class="flex justify-end gap-2">
         <Button variant="outline" onclick={() => (dialog = null)}>Abbrechen</Button>
-        <Button type="submit" disabled={busy}>Link erstellen</Button>
+        <Button type="submit" work={work.state} disabled={busy}>Link erstellen</Button>
       </div>
     </form>
   </Dialog>
@@ -239,7 +246,7 @@
       {#if failed}<p role="alert" class="text-destructive">{failed}</p>{/if}
       <div class="flex justify-end gap-2">
         <Button variant="outline" onclick={() => (dialog = null)}>Abbrechen</Button>
-        <Button type="submit" disabled={busy}>Verbinden</Button>
+        <Button type="submit" work={work.state} disabled={busy}>Verbinden</Button>
       </div>
     </form>
   </Dialog>
@@ -258,7 +265,7 @@
       {#if failed}<p role="alert" class="text-destructive">{failed}</p>{/if}
       <div class="flex justify-end gap-2">
         <Button variant="outline" onclick={() => (dialog = null)}>Abbrechen</Button>
-        <Button type="submit" disabled={busy}>Speichern</Button>
+        <Button type="submit" work={work.state} disabled={busy}>Speichern</Button>
       </div>
     </form>
   </Dialog>

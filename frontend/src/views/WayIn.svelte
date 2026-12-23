@@ -13,6 +13,9 @@
   import Badge from '$lib/components/Badge.svelte';
   import Card from '$lib/components/Card.svelte';
   import Changes from '$lib/components/Changes.svelte';
+  import Count from '$lib/components/Count.svelte';
+  import { calm, close, drawIn } from '$lib/motion';
+  import { flip } from 'svelte/animate';
   import Chart from '$lib/components/Chart.svelte';
   import Checks from '$lib/components/Checks.svelte';
   import Confirm from '$lib/components/Confirm.svelte';
@@ -80,8 +83,11 @@
     load.reload(); // not awaited: the question must be gone when the new key shows
   }
 
+  let torn = $state(false);
   async function remove() {
     await api('DELETE', path());
+    torn = true; // the seal tears before the page is left
+    if (!calm()) await new Promise((done) => setTimeout(done, 540));
     draft.discard(); // nothing left to save
     go('/');
   }
@@ -99,7 +105,7 @@
 {:else}
   <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
     <div class="flex min-w-0 items-center gap-3 sm:gap-4">
-      <Seal {name} state={sealOf(load.data.unreachable ? 'unreachable' : way.state)} size="size-12 sm:size-20" />
+      <Seal {name} state={torn ? 'bad' : sealOf(load.data.unreachable ? 'unreachable' : way.state)} size="size-12 sm:size-20" travel={name} />
       <div class="min-w-0">
         <h1 class="break-words hyphens-auto max-sm:text-[1.625rem]">{shown.title}</h1>
         <p class="break-all text-muted-foreground">{shown.values.hosts.value.join(', ')}</p>
@@ -130,7 +136,7 @@
       <Card title="Letzte 7 Tage">
         <dl class="mb-4 flex gap-8">
           {#each [['bestanden', sum.passed ?? 0], ['abgewiesen', sum.rejected ?? 0], ['erschwert', raisedOf(sum)]] as [label, value]}
-            <div class="flex flex-col-reverse"><dt class="text-sm text-muted-foreground">{label}</dt><dd class="figure">{number(value as number)}</dd></div>
+            <div class="flex flex-col-reverse"><dt class="text-sm text-muted-foreground">{label}</dt><dd class="figure"><Count value={value as number} /></dd></div>
           {/each}
         </dl>
         <Chart bars={bars(week, load.data.stats ? [load.data.stats] : [])} />
@@ -143,7 +149,7 @@
         <p class="mb-1 text-sm font-medium">Websites, auf denen das Formular steht</p>
         <ul class="mb-4 flex flex-wrap items-center gap-2">
           {#each shown.values.hosts.value as host (host)}
-            <li class="flex items-center gap-1 border-[1.5px] border-input py-1 pr-1 pl-3 text-sm break-all">
+            <li animate:flip={{ duration: 240 }} in:drawIn out:close class="flex items-center gap-1 border-[1.5px] border-input py-1 pr-1 pl-3 text-sm break-all">
               {host}
               {#if shown.values.hosts.value.length > 1}
                 <button type="button" class="relative size-7 after:absolute after:-inset-2" aria-label="{host} entfernen" onclick={() => draft.edit({ hosts: shown.values.hosts.value.filter((h: string) => h !== host) })}>×</button>
