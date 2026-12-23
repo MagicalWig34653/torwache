@@ -305,7 +305,12 @@ test("defaults, IP lists, domains, access, sign out and in again", async ({ page
     { name: "datacenter", state: "ok", age_hours: 5, entries: 5820, hits: 41 },
   ] } }));
   await page.reload();
-  await expect(page.getByText("Die Liste ist veraltet (vor 3 Tagen)")).toBeVisible();
+  // as in the design: one notice above the lists, the figures of each list on its right
+  await expect(page.getByText("„Spamhaus-Sperrliste“ ist veraltet (vor 3 Tagen)")).toBeVisible();
+  await expect(page.getByTestId("list-tor")).toContainText("Aktuell, Stand vor 3 Std.");
+  await expect(page.getByTestId("list-tor")).toContainText("1.240 Einträge, 18 Treffer in 7 Tagen");
+  await expect(page.getByTestId("list-tor").locator("p").last()).toHaveCSS("text-align", "right");
+  await expect(page.getByRole("button", { name: "Jetzt aktualisieren" }).locator("svg")).not.toHaveCount(0);
   await shot(page, "11b-ip-lists-filled");
   await page.unroute("**/admin/v1/ip-lists");
 
@@ -373,6 +378,8 @@ test("defaults, IP lists, domains, access, sign out and in again", async ({ page
 
   await page.getByRole("button", { name: "Abmelden" }).click();
   await expect(page.getByRole("button", { name: "Mit Passkey anmelden" })).toBeVisible();
+  // nobody is signed in, so the seal does not say "passed"
+  await expect(page.locator("canvas.seal")).toHaveAttribute("data-state", "off");
   await shot(page, "15-login");
   await page.getByRole("button", { name: "Mit Passkey anmelden" }).click();
   await expect(page.getByRole("heading", { name: "Zugänge" })).toBeVisible();
@@ -636,6 +643,13 @@ test("motion and fit: empty seal before set-up, drawer dialog, equal choices, ma
   await expect.poll(arrived).toContain("48");
   await page.getByRole("link", { name: "Kontaktformular" }).click();
   await expect.poll(async () => (await arrived()).at(-1)).toBe("80");
+
+  // as in the design: the figures of the way in stand in three parts under its name
+  const figures = page.getByTestId("way-figures");
+  await expect(figures.locator("> div")).toHaveCount(3);
+  await expect(figures).toContainText("Bestanden");
+  await expect(figures).toContainText("in 7 Tagen");
+  await expect(figures).toHaveCSS("border-top-width", "1.5px");
 
   // the figures of the chart can be read without a mouse
   await page.getByRole("link", { name: "Übersicht" }).first().click();
