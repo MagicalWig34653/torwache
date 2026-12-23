@@ -3,6 +3,7 @@
 Für Betreiber: neue Einträge oben, eine Zeile je Änderung. `./update.sh` zeigt vor der Rückfrage die Zeilen,
 die das laufende Image noch nicht kennt.
 
+- 23.12.2026: Die Verwaltungsseite bewegt sich wie die Designsprache (Dialog von rechts, Siegel öffnet, schließt und wandert, Zahlen zählen mit); bei „weniger Bewegung“ steht alles sofort. Tageswerte im Verlauf lassen sich antippen. Nichts umzustellen.
 - 23.12.2026: Die Verwaltungsseite sieht neu aus (Siegel je Eingangsweg, grünes Papier, eigene Schriften, Verlauf als Linienband, hell und dunkel). Alle Funktionen und Texte bleiben; nichts umzustellen.
 - 23.12.2026: Das Widget zeigt jetzt ein Siegel im Absendeknopf des Formulars. Es nimmt die Textfarbe des Knopfs an, lässt sich über `.torwache-seal` gestalten und mit `data-seal="off"` je Formular ausblenden.
 - 23.12.2026: Neu: Verwaltungsseite im Browser (Anmeldung per Passkey, installierbar). Einschalten mit `TORWACHE_ADMIN_ORIGIN`, im Swarm fragt `deploy/swarm/setup.sh` danach; siehe `docs/deployment.md`, „Verwaltungsseite öffnen“.
