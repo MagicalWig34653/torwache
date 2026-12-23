@@ -256,6 +256,7 @@
     probe.fillStyle = style.color;
     // An unreadable value keeps the text colour.
     probe.fillStyle = style.getPropertyValue("--torwache-seal-accent").trim() || (light ? "#bfe8cf" : style.color);
+    const accent = probe.fillStyle;
     // Red for a torn seal only where it stays readable on the button.
     let refused = style.color;
     const ground = canvas.parentElement && pixel(getComputedStyle(canvas.parentElement).backgroundColor);
@@ -264,7 +265,7 @@
       const a = luminance(onWhite), b = luminance([168, 50, 42]);
       if ((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 3) refused = "#a8322a";
     }
-    return { ink: style.color, accent: probe.fillStyle, refused };
+    return { ink: style.color, accent, refused };
   }
 
   // p: drawn 0..1, gap: torn open 0..1, refused: tear colour and cross, mark: tick or cross 0..1,
