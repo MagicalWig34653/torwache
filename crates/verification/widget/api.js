@@ -242,7 +242,8 @@
     if (!refused) {
       x.strokeStyle = ink;
       // An unreadable value keeps the text colour.
-      x.strokeStyle = style.getPropertyValue("--torwache-seal-accent").trim() || (light ? "#bfe8cf" : "#259365");
+      // Light text gets the pale green of the engraving as second colour, dark text stays one colour.
+      x.strokeStyle = style.getPropertyValue("--torwache-seal-accent").trim() || (light ? "#bfe8cf" : ink);
       accent = x.strokeStyle;
     }
 
