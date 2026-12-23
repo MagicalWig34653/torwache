@@ -2,7 +2,8 @@
 
 Stand 23.12.2026, Fassung 5 mit **Nachtrag „Einbettung und Eigenbetrieb“** (Abschnitt 15). **Gebaut und getestet:** der Kern
 (`verification`) samt Einbettungsschnittstelle, der Dienst mit SQLite-Datenbank, Verwaltungs-API, MCP und Statistik, IP-Listen, Widget,
-Image und Stack für Compose und Swarm (Branch `deploy`). **Offen:** die Management-PWA; der erste Einbau in ein Gastsystem (Newsletter) läuft.
+Image und Stack für Compose und Swarm (Branch `deploy`). Der erste Einbau in ein Gastsystem (Newsletter) ist gemergt. **Offen:** die Management-PWA; die Anbindung des Formular-Backends
+ist gebaut, aber nicht gemergt und nicht ausgerollt.
 Die Entscheidungen stehen in Abschnitt 14 und in `docs/entscheidungen.md`. Zahlen zur Wirkung sind Festlegungen oder Vorschläge, keine Messwerte.
 
 Öffentliches Repository: <https://github.com/MagicalWig34653/torwache>
@@ -23,7 +24,7 @@ Abschnitt 5 zu IP-Listen).
 - Eigene API unter `/v1/`; dazu eine schmale Turnstile-Umstiegsschicht.
 - Neustart und Ablauf führen zu keiner Ablehnung durch alte Tokens; beim Update bleibt eine kurze Ausfalllücke (Abschnitt 7).
 - Entscheidungen (beschlossen am 07.12.2026): Abschnitt 14.
-- **Nachtrag 20.12.2026:** ein Kern für zwei Betriebsarten, eingebettet (zuerst im Newsletter-System, Pilot) und eigenständig mit eigener Datenbank, Management-PWA und API; Schalter und Statistik je Eingangsweg. Die Formulare können seit dem 21.12. die eigenständige Torwache nutzen (Abschnitt 15).
+- **Nachtrag 20.12.2026:** ein Kern für zwei Betriebsarten, eingebettet (zuerst im Newsletter-System, Pilot) und eigenständig mit eigener Datenbank, Management-PWA und API; Schalter und Statistik je Eingangsweg. Nach der Vorgabe vom 21.12. sollen die Formulare die eigenständige Torwache nutzen; die Anbindung ist gebaut, noch nicht gemergt und nicht ausgerollt (Abschnitt 15).
 
 ## 1. Bedrohungsmodell
 
@@ -394,11 +395,13 @@ Nicht angeboten: sichtbare Varianten, `cData`, Idempotenzschlüssel, reCAPTCHA-E
 
 ## 10. Anbindung an einen Formular-Server
 
-Seit dem 21.12.2026 kann der Formular-Server die eigenständige Torwache nutzen (Abschnitt 15, „Formular-Backend“). Ein eingebautes Modul
+Nach der Vorgabe vom 21.12.2026 soll der Formular-Server die eigenständige Torwache nutzen; die Anbindung ist gebaut, noch nicht gemergt
+und nicht ausgerollt (Abschnitt 15, „Formular-Backend“). Ein eingebautes Modul
 kommt später, der Weg ist offen. Die Punkte unten sind die Vorlage für beides, nicht der Stand der Anbindung.
 
 - Anbieter je Formular wählbar (`turnstile`, `own`, `off`); ohne Angabe bleibt alles wie bisher.
-- Die Adresse des Dienstes setzt nur der Betreiber, nie das Formular (sonst wäre sie ein Weg für Server-Side Request Forgery).
+- Die Adresse des Dienstes setzt nur der Betreiber, je Formular oder für die ganze Installation, nie eine Einsendung oder wer nur das
+  Formular bearbeitet (sonst wäre sie ein Weg für Server-Side Request Forgery). Diese Regel gilt auch für die gebaute Anbindung.
 - Der Server prüft zusätzlich `hostname` und `action`, mit kurzer Frist (Vorschlag 10 s).
 - Dienst nicht erreichbar: Standard ist ablehnen (503 mit `Retry-After`), nicht ungeprüft annehmen.
 - Schlüssel je Anbieter getrennt ablegen, damit Zurückschalten jederzeit geht.
@@ -436,7 +439,7 @@ Gebaut; die Anleitung steht in `docs/deployment.md`.
 
 Bau freigegeben am 07.12.2026, je Stufe eine Abnahme. Die ursprüngliche Aufteilung; Reihenfolge und Stand ab Paket 4 stehen in Abschnitt 15.
 
-| Paket | Inhalt | Stand 21.12.2026 |
+| Paket | Inhalt | Stand 23.12.2026 |
 |---|---|---|
 | 1 | Bibliothek `verification` mit Testvektoren, darunter die Auflösung der Einstellungen (Abschnitt 6) | fertig |
 | 2 | Dienst mit API, Raten und Konfiguration je Einbindung | fertig; die Datei-Konfiguration hat die Datenbank mit Verwaltungs-API und MCP abgelöst |
@@ -507,8 +510,10 @@ Die Fehlergründe sind dieselben festen Kennungen wie in Abschnitt 3. Die IP-Lis
 
 ### Formular-Backend (über die eigenständige Torwache)
 
-- Der Formular-Server prüft das Token bei einer Turnstile-kompatiblen Adresse (Abschnitt 9): je Formular oder als Vorgabe des Betreibers
-  statt der von Cloudflare. Umgestellt werden Adresse und Schlüssel; auf der Seite kommt das Skript dann von Torwache (Abschnitt 12).
+- Der Formular-Server prüft das Token bei einer Turnstile-kompatiblen Adresse (Abschnitt 9): je Formular oder für die ganze Installation
+  statt der von Cloudflare. Beides setzt nur der Betreiber (Regel in Abschnitt 10): je Formular direkt in der Datenbank, die
+  Verwaltungsoberfläche hat dafür kein Feld und übernimmt den Wert beim Speichern noch nicht; das ist vor dem Umstellen zu beheben.
+  Umgestellt werden Adresse und Schlüssel; auf der Seite kommt das Skript dann von Torwache (Abschnitt 12).
 - Ohne eigene Adresse bleibt alles wie bisher. Ist die Torwache nicht erreichbar, wird abgelehnt (503), nie ungeprüft angenommen.
 - **Stand 23.12.2026:** im Formular-Backend gebaut und lokal gegen das Torwache-Image geprüft, noch nicht gemergt und nicht ausgerollt.
 - Das eingebaute Modul (Aktivieren in den Einstellungen, automatisch bei den Formularen) kommt später, der Weg ist offen.
@@ -553,6 +558,9 @@ Die Statistik ist Teil von Torwache selbst und in beiden Betriebsarten gleich:
 **So läuft die Torwache allein:** ein Container aus dem Image, gestartet mit den Dateien aus dem Branch `deploy` (Compose oder Swarm,
 Abschnitt 11), mit eigener SQLite-Datenbank auf dem Volume. Websites laden das Widget vom Dienst, ihr Server prüft das Token beim Dienst.
 Verwaltet wird auf einer eigenen, nicht öffentlichen Adresse.
+
+**Externe Domains:** Eine Website-Domain kann per CNAME oder A/AAAA auf die Torwache zeigen. Die Verwaltung nennt den nötigen DNS-Eintrag
+und prüft ihn (ADR 22.12. „Externe Domains mit DNS-Prüfung“).
 
 **Regel:** Jede Funktion gibt es für Menschen in der PWA und für Agenten als MCP-Werkzeug, je genau einmal. Ausnahme: Zugänge werden nur
 in der PWA verwaltet (Review 00091AE7).
