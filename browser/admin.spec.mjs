@@ -225,11 +225,12 @@ test("sign in, create a way in with a preview, keep its key, see the numbers, ch
   // the tears are stamped where they are: the scale of the stamp does not throw them aside
   const shift = await page.locator("path.tears").first().evaluate((tear) => {
     tear.style.animation = "none";
+    tear.style.setProperty("transition", "none", "important"); // or the scale is not there yet
     const middle = () => { const box = tear.getBoundingClientRect(); return box.x + box.width / 2; };
     const before = middle();
     tear.style.scale = "1.07";
     const after = middle();
-    tear.style.scale = tear.style.animation = "";
+    tear.style.cssText = "";
     return Math.abs(after - before);
   });
   expect(shift).toBeLessThan(2);
