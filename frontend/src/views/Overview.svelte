@@ -186,16 +186,16 @@
     <Card title="Eingangswege">
       {#snippet actions()}<Button onclick={open}>Eingangsweg anlegen</Button>{/snippet}
       <ul>
-        <li class="hidden grid-cols-[3.25rem_minmax(0,2fr)_minmax(0,2fr)_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_1rem] gap-3 border-b-[1.5px] border-border pb-2 text-sm text-muted-foreground xl:grid" aria-hidden="true">
+        <li class="hidden grid-cols-[3.25rem_minmax(0,2.8fr)_minmax(0,2fr)_minmax(0,1.3fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_1rem] gap-3 border-b-[1.5px] border-border pb-2 text-sm text-muted-foreground xl:grid" aria-hidden="true">
           <span></span><span>Name</span><span>Website</span><span>Zustand</span><span class="text-right">Bestanden</span><span class="text-right">Abgewiesen</span><span></span>
         </li>
         {#each rows as w (w.name)}
-          <li class="relative grid grid-cols-[3.25rem_1fr_auto] items-center gap-x-3 gap-y-0.5 border-b-[1.5px] border-hairline py-2.5 xl:grid-cols-[3.25rem_minmax(0,2fr)_minmax(0,2fr)_minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_1rem] {w.removed ? '' : 'pr-5 hover:bg-card xl:pr-0'}">
+          <li class="relative grid grid-cols-[3.25rem_1fr_auto] items-center gap-x-3 gap-y-0.5 border-b-[1.5px] border-hairline py-2.5 xl:grid-cols-[3.25rem_minmax(0,2.8fr)_minmax(0,2fr)_minmax(0,1.3fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_1rem] {w.removed ? '' : 'pr-5 hover:bg-card xl:pr-0'}">
             <span class="row-span-3 self-center xl:row-span-1"><Seal name={w.name} state={sealOf(w.state)} /></span>
             {#if w.removed}
-              <span class="title col-span-2 break-words text-muted-foreground xl:col-span-1">{w.title}</span>
+              <span class="title col-span-2 break-words hyphens-auto text-muted-foreground xl:col-span-1">{w.title}</span>
             {:else}
-              <a href="/integrations/{w.name}" use:link class="title col-span-2 break-words after:absolute after:inset-0 xl:col-span-1">{w.title}</a>
+              <a href="/integrations/{w.name}" use:link class="title col-span-2 break-words hyphens-auto after:absolute after:inset-0 xl:col-span-1">{w.title}</a>
             {/if}
             <span class="order-3 col-span-2 min-w-0 text-sm break-words text-muted-foreground xl:order-none xl:col-span-1 xl:text-base">{w.values?.hosts.value.join(', ') ?? ''}</span>
             <span class="order-2 col-span-2 xl:order-none xl:col-span-1"><Badge state={w.state} /></span>
