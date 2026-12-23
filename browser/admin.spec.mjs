@@ -599,6 +599,8 @@ test("the browser offers to install the page", async () => {
 });
 
 test("motion and fit: empty seal before set-up, drawer dialog, equal choices, marks, figures", async ({ page }) => {
+  // the other tests run with less motion (playwright.config.mjs); this one wants to see it
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.setViewportSize({ width: 1280, height: 900 });
   await passkeys(page);
   await page.goto(host.setup);
