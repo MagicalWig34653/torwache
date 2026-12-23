@@ -3,6 +3,10 @@
  * so areas enlarged with a pseudo element or a wrapping label count.
  */
 export const smallTargets = (page) => page.evaluate(() => {
+  // a resize starts short transitions; measure where the page ends up, not where it came from
+  for (const animation of document.getAnimations()) {
+    if (Number.isFinite(animation.effect.getComputedTiming().endTime)) animation.finish();
+  }
   const scope = document.querySelector("dialog[open]") ?? document;
   const controls = new Set([...scope.querySelectorAll("a[href], button, input, select, textarea")]
     .map((e) => (e.matches("[type=radio], [type=checkbox]") && e.closest("label")) || e));
