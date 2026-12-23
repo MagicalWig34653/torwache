@@ -7,6 +7,7 @@ Besucher am selben Anschluss sind dann mit ausgesperrt.
 
 **Nachtrag 22.12.2026:** Die Aussperrung (Schwäche 3) ist behoben. Die Rate lehnt nicht mehr ab, sie erschwert nur; die Zahlen unten
 zeigen den Stand vom 21.12. (siehe `docs/entscheidungen.md`, „Die Rate bremst, sie sperrt nicht“).
+Die Rechenaufgabe ist seither viermal so schwer (Schwäche 1, „Vierfache Rechenarbeit“).
 
 **Nachtrag 2 vom 22.12.2026** (Karten 304ABAF8 und F77A2CEB; Messung auf Loopback, Mac mit Apple-Chip):
 

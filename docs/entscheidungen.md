@@ -402,6 +402,27 @@ keine Einstellung, keine IP-Adressen.
 Grund: Wer unter 100 je Stunde blieb, war unsichtbar, auch mit rund 2.400 am Tag auf einem Formular mit 20. Das ist aus den
 vorhandenen Stundenzahlen erkennbar. Die 300 halten Schwankungen kleiner Formulare (20 auf 200) heraus.
 
+## 2026-12-22: Vierfache Rechenarbeit, schnellerer Löser im Widget (Karte 4B399C1C)
+Entscheidung: Die eingebaute Schwierigkeit ist 18 statt 16 Bit (auch in der Beispieldatei). Das Widget rechnet SHA-256 jetzt selbst im Worker (eigener
+Code, Zwischenstand vor der Nonce einmal) statt mit einem Web-Crypto-Aufruf je Versuch; ist das Skript langsamer (kein JIT), nimmt es weiter Web Crypto.
+Kein Zuschlag führt über 22 Bit; `rate` behält bei 18 Bit Grundwert die vollen +4. Protokoll und Testvektoren bleiben gleich. Gespeicherte Werte in
+bestehenden Datenbanken werden nicht umgeschrieben.
+Grund: Ein eigenes Programm rechnet immer nativ. Den Abstand zum Browser verkleinern kostet nur den Angreifer: mit dem Löser aus der Bot-Messung
+(400 Aufgaben je Stufe, Loopback-Rechner M4 Pro) im Mittel 17,2 ms bei 16 Bit und 66,7 ms bei 18 Bit (Median 11,6 und 44,9).
+Verworfen: Bindung an die Besucheradresse (Mobilfunk wechselt sie, das träfe Menschen und kostet den Angreifer nichts), kürzere Gültigkeit oder
+längeres Mindestalter (verteuern das Rechnen nicht), WebAssembly (strenge CSP verbietet es), 19 Bit (Rate hätte unter 22 Bit nur noch +3,
+ohne JIT achtfache Wartezeit).
+
+Fehlalarm-Budget, gemessen mit `browser/solver.spec.mjs` (gleiche Nonce, 1,2 Mio. Versuche, alter Weg gegen Widget): Chromium 8,7-mal,
+Firefox 13,8-mal, WebKit 3,9- bis 4,4-mal so schnell. Vier wäre Gleichstand bei 18 gegen 16 Bit, also wartet niemand mit JIT länger als vorher.
+Die volle Browser-Suite lehnt keinen Besucher ab.
+Bekannter Preis: Ohne JIT (Sperrmodus) rechnet das Widget wie bisher, also viermal so lange (Chromium ohne JIT auf M4 Pro etwa 0,5 s im Mittel,
+auf vierfach langsamerem Gerät geschätzt 2 s; hinter einem Massenversender mit 22 Bit etwa eine Minute).
+Damit dort nicht mehr Versuche scheitern als vorher (Fehlalarm-Budget), darf ein Versuch im Widget jetzt 240 statt 60 Sekunden dauern, bei viermal
+so viel Arbeit also dieselbe Abbruchquote; die Aufgabe gilt 300 Sekunden. Eine hängende Anfrage gibt das Widget weiter nach 60 Sekunden auf.
+Nicht gemessen: echte schwache Handys (die CPU-Drosselung von Chromium erfasst Worker nicht).
+Folge: Wer eine Grundschwierigkeit über 18 Bit einstellt, bekommt entsprechend kleinere Zuschläge.
+
 ## 2026-12-23: Deployment wie die Vorlage Todolino (Karte 63514499)
 
 Grund: Alle Server-Projekte sollen gleich eingerichtet und betrieben werden (Regelwerk, Prüfung

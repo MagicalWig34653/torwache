@@ -30,7 +30,7 @@ const reasonLabels = {
   bad_secret: "falsche Website",
 };
 
-const baseBits = {standard:16, strict:17};
+const baseBits = {standard:18, strict:18};
 const number = (value, digits = 0) =>
   value.toLocaleString("de-DE", {minimumFractionDigits:digits, maximumFractionDigits:digits, useGrouping:"always"});
 
@@ -80,7 +80,7 @@ function rows(standard, strict, labels, cell) {
 }
 
 const table = (id, title, body) => `<table id="${id}" aria-label="${title} nach Profil">
-<thead><tr><th scope="col">${title}</th><th scope="col">Standard · 16 Bit</th><th scope="col">Strenger · ab 17 Bit</th></tr></thead>
+<thead><tr><th scope="col">${title}</th><th scope="col">Standard · 18 Bit</th><th scope="col">Strenger · ab 18 Bit, mit Zuschlägen</th></tr></thead>
 <tbody>${body}</tbody></table>`;
 
 // The single decisions of the service stay in samples.json; the bot classes show their outcome.
@@ -117,7 +117,7 @@ export function report({standard, strict, form, bots}) {
 Jedes weitere Bit verdoppelt den Aufwand im Schnitt. „Gebremst“ heißt, dass die Aufgabe schwerer wurde.</p>
 <h2>Bot-Klassen</h2>
 <p>Die Zahl nennt, wie viele Anmeldungen durchkamen. Ab der 40. Anfrage einer Adresse in fünf Minuten wird die Aufgabe schwerer,
-ab der 128. noch schwerer. Im strengeren Profil erschweren auch Listentreffer die Aufgabe, eine Flut aus einer Liste stärker.</p>
+ab der 128. noch schwerer. Abgewiesen wird über die Menge niemand. Im strengeren Profil erschweren auch Listentreffer die Aufgabe, eine Flut aus einer Liste stärker.</p>
 ${table("bots", "Bot-Klasse", rows(bots.standard, bots.strict, botLabels, botCell))}
 <h2>Browser auf der Testseite</h2>
 <p>Mittlerer von drei Messwerten, in Klammern der kleinste und größte. Die Rechenzeit schwankt stark, weil jede Aufgabe

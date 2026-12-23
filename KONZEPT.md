@@ -93,7 +93,7 @@ Grundsatz: Was der Browser über sich selbst meldet, kann ein Angreifer fälsche
 | Signierte, ablaufende, einmalige Tokens | taugt | vom Server prüfbar, nicht fälschbar | blockiert |
 | Website- und Aktionsbindung | taugt | verhindert Weiterverwenden | blockiert |
 | Mindestalter (Zeit zwischen Ausgabe und Lösung, z. B. 1,5 s) | taugt begrenzt | vom Server gemessen; Warten kann jeder, begrenzt aber den Durchsatz je Sitzung | blockiert |
-| Proof-of-Work (SHA-256, Start etwa 2^16 Versuche) | Bremse, kein Beweis | native Rechner sind um Größenordnungen schneller als Handys; FCaptcha selbst nennt ihn eher Zeit- als Kostenschranke | blockiert |
+| Proof-of-Work (SHA-256, Start etwa 2^18 Versuche) | Bremse, kein Beweis | native Rechner sind um Größenordnungen schneller als Handys; FCaptcha selbst nennt ihn eher Zeit- als Kostenschranke | blockiert |
 | Rate je IP, steigende Schwierigkeit | taugt | vom Server gesehen; Vorsicht bei geteilten IPs (Mobilfunk, Firmen-WLAN), darum erst erschweren, dann bremsen | erschwert/bremst |
 | `navigator.webdriver` und `HeadlessChrome` im User-Agent (seit 22.12.) | billiger Hinweis | Selbstauskunft, fängt nur nachlässige Automation | nur zählen |
 | Spuren des Debug-Protokolls (CDP), Headless-Merkmale | brüchig | Wettrüsten mit jeder Browser-Version, ohne laufende Pflege wertlos | nein |
@@ -172,7 +172,7 @@ legt zwei Einbindungen an. Abschnitt 4 und 5 beschreiben die **Standardwerte**; 
 |---|---|---|---|
 | Signatur, Ablauf, Einmaligkeit, Bindung an Website und Aktion | Grundlage | **fest an** | keine; ohne sie gibt es kein Token |
 | Mindestalter | prüft hart | `on`, `off` | `seconds` = 1,5 (Bereich 0,5 bis 5) |
-| Proof-of-Work | Bremse | immer an | `bits` = 16 (Bereich 10 bis 22) |
+| Proof-of-Work | Bremse | immer an | `bits` = 18 (Bereich 10 bis 22) |
 | Rate je IP | Bremse | `on`, `off` | `window_s` = 300, `raise_at` = 40 (+2 Bit), `slow_at` = 128 (+4 Bit); ab 4 × `slow_at` in einer Stunde ebenfalls +4 Bit |
 | Automationsmerker (`navigator.webdriver`) | weiches Signal | `off`, `count`, `raise` | `extra_bits` = 2; Standardmodus `count` |
 | IP-Liste Tor | weiches Signal | `off`, `count`, `raise` | `extra_bits` = 2; Standardmodus `count` |
@@ -184,7 +184,7 @@ legt zwei Einbindungen an. Abschnitt 4 und 5 beschreiben die **Standardwerte**; 
 - **Aus** heißt: Der Mechanismus wird nicht ausgewertet, nicht gezählt und kann nichts ablehnen.
 - **Zählen** heißt: Treffer erhöhen nur einen Zähler (je Einbindung und Mechanismus, ohne IP).
 - **Erschweren** heißt: Die Aufgabe bekommt `extra_bits` mehr; mehrere weiche Treffer wirken nicht addiert, es gilt der größte Zuschlag.
-  Zusammen mit der Rate ist der Gesamtzuschlag auf 6 Bits begrenzt (Vorschlag).
+  Zusammen mit der Rate ist der Gesamtzuschlag auf 6 Bits begrenzt, und kein Zuschlag führt über 22 Bit.
   Seit 22.12.2026: Kommen von einer erschwerenden IP-Liste insgesamt `rate.slow_at` Aufgaben je Fenster, gilt für ihre Adressen 4 Bits.
 - **Sperren durch eine IP-Liste gibt es nicht** (Entscheidung 8). Ablehnen können nur Mindestalter und Rate, wie in Version 1.
 
@@ -218,7 +218,7 @@ Die Einstellungen liegen in der Datenbank. Eine **neue** Datenbank übernimmt ei
 ```toml
 [defaults]
 min_age      = { mode = "on", seconds = 1.5 }
-pow          = { bits = 16 }
+pow          = { bits = 18 }
 rate         = { mode = "on", window_s = 300, raise_at = 40, slow_at = 128 }
 automation   = { mode = "count" }
 ip_lists     = { tor = "count", spamhaus_drop = "count", datacenter = "count" }
@@ -276,11 +276,11 @@ Die Einstellungen ändern, **wann** etwas passiert, nicht **wie** es nach außen
 
 | Besucher | `contact` (Tor erschweren) | `partner` (Listen aus, höhere Rate) |
 |---|---|---|
-| Privatanschluss, normal | 16 Bit, nichts weiter | 16 Bit, nichts weiter |
-| Tor-Ausgang | **18 Bit** (+2), Zähler `tor` +1 | 16 Bit, kein Zähler für Tor (aus) |
-| Rechenzentrums-IP (VPN der Partnerfirma) | 16 Bit, Zähler `datacenter` +1 (nur zählen) | 16 Bit, kein Zähler (aus) |
+| Privatanschluss, normal | 18 Bit, nichts weiter | 18 Bit, nichts weiter |
+| Tor-Ausgang | **20 Bit** (+2), Zähler `tor` +1 | 18 Bit, kein Zähler für Tor (aus) |
+| Rechenzentrums-IP (VPN der Partnerfirma) | 18 Bit, Zähler `datacenter` +1 (nur zählen) | 18 Bit, kein Zähler (aus) |
 | 60 Aufgaben in 5 Minuten hinter einer IP | ab 40 schwerer, nicht abgelehnt | unverändert, erst ab 120 schwerer |
-| 150 Aufgaben in 5 Minuten | ab 128: **20 Bit** (+4), nicht abgelehnt | unverändert, ab 400 deutlich schwerer |
+| 150 Aufgaben in 5 Minuten | ab 128: **22 Bit** (+4), nicht abgelehnt | unverändert, ab 400 deutlich schwerer |
 | Adresse aus `192.0.2.0/24` (Ausnahmeliste) | keine Ausnahmeliste: gilt wie jede andere Adresse | weiche Signale und Rate außen vor |
 
 ### Prüfliste (zusätzlich zu Abschnitt 7)

@@ -23,7 +23,7 @@ async function signup(browser, session, host, profile, name) {
     const {bits, min_age_ms} = await (await challenge).json();
     // The disguised browser hides `webdriver`; it still names itself headless and is reported.
     expect(await page.evaluate(() => navigator.webdriver)).toBe(name !== "stealth");
-    expect(bits).toBe(profile === "standard" ? 16 : 19);
+    expect(bits).toBe(profile === "standard" ? 18 : 20);
     expect(min_age_ms).toBe(1500);
     const email = page.getByLabel("Ihre E-Mail-Adresse");
     if (name !== "browser") await email.pressSequentially("alex@example.org", {delay:85});
