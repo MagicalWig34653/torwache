@@ -4,6 +4,11 @@ Für Betreiber: neue Einträge oben, eine Zeile je Änderung. `./update.sh` zeig
 die das laufende Image noch nicht kennt.
 
 - 22.12.2026: Die Rechenaufgabe ist vierfach so schwer (18 statt 16 Bit), das Widget rechnet dafür schneller; kein Zuschlag führt über 22 Bit. Wer `pow.bits` gespeichert hat (auch aus der alten Beispieldatei), ändert den Wert über API oder MCP. Ohne JIT (Sperrmodus) dauert die Prüfung länger.
+- 22.12.2026: Zeigt ein CNAME auf das falsche Ziel, nennt die Domain-Prüfung den CNAME und was zu ändern ist, statt A- oder AAAA-Einträge des fremden Ziels.
+- 22.12.2026: Wer den früheren Einbau-Code aus der Anleitung nutzt, entfernt `data-status="visible"` aus dem Formular; sonst wirkt `done_message = "off"` dort nicht.
+- 22.12.2026: Versand, der sich über den Tag verteilt (unter 100 je Stunde), wird jetzt auch gemeldet: ab 300 Prüfungen in 24 Stunden und dem Dreifachen eines üblichen Tages. `surge` nennt dazu die Breite des Zeitraums (`hours`).
+- 22.12.2026: Ein CNAME auf den Servernamen besteht die Domain-Prüfung auch, wenn dieser wechselnde Adressen liefert (Round Robin, DynDNS).
+- 22.12.2026: „Sicherheitsprüfung abgeschlossen“ lässt sich in den Einstellungen abschalten (`done_message = "off"`, für alle oder je Einbindung). Vor einem Rückweg auf ein älteres Image den Wert zurücknehmen (`{"done_message": null}`), sonst startet dieses nicht.
 - 22.12.2026: Hat der Servername keinen A- oder AAAA-Eintrag, sagt die Domain-Prüfung genau das, statt `TORWACHE_PUBLIC_HOST` zu verlangen.
 - 22.12.2026: Der Hinweis zu einem früher gespeicherten falschen Host oder Sitekey (Feld `problem`) ist ganz deutsch und nennt die Einbindung.
 - 22.12.2026: Nur bei `raise`: Schickt eine IP-Liste insgesamt sehr viele Anfragen, wird die Prüfung für ihre Adressen noch schwerer (4 statt 2 Bit).

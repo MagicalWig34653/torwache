@@ -100,7 +100,7 @@ damit sich ein Assistent weder selbst noch anderen Zugang gibt):
 | `DELETE /admin/v1/passkeys/{id}` | Passkey entfernen, seine Sitzungen enden mit; der letzte bleibt |
 | `GET /admin/v1/access/changes` | Verlauf der Zugänge: wer einen Link machte, wer Zugang bekam oder verlor (`limit`) |
 
-`PATCH` nimmt nur die zu ändernden Felder (JSON Merge Patch): `hosts`, `secret_file`, `sitekey`, `active`, `min_age`,
+`PATCH` nimmt nur die zu ändernden Felder (JSON Merge Patch): `hosts`, `secret_file`, `sitekey`, `active`, `done_message`, `min_age`,
 `pow`, `rate`, `automation`, `ip_lists`, `exempt_ips`, wie in der Beispieldatei. `null` nimmt einen Wert zurück, dann
 gilt wieder der geerbte. `?dry_run=true` zeigt das Ergebnis, ohne zu speichern; jeder andere Parameter und jeder Parameter bei `DELETE` ergibt 400 und ändert nichts. Ist etwas falsch, ändert sich nichts und
 `error` nennt den Grund. Eine neue Einbindung braucht `hosts` und `secret_file`; `hosts` sind nur Namen wie `www.example.org` (ohne `https://`, Port, Pfad und Platzhalter, Großbuchstaben werden klein gelesen), ein `sitekey` hat nur Buchstaben, Ziffern, `_` und `-`; sonst lehnt der Dienst mit 400 ab und speichert nichts (ein früher gespeicherter falscher Wert verhindert den Start nicht, er steht als `warning:` im Log, bis er geändert ist); ohne `sitekey` bekommt sie einen aus ihrem Namen (`sk_<name>_<8 Zeichen>`); die Vorschau zeigt schon denselben.
@@ -137,9 +137,11 @@ Grund (`used`, `expired`, `too_early`, `bad_secret`, `bad_origin` …) und Ersch
 (`rate_raised`, `rate_slowed`, `automation_raised`, `tor_raised` …). Geschrieben wird alle zehn Sekunden und beim Beenden.
 
 **Ungewöhnlich viel Betrieb:** Hat eine Einbindung in dieser oder der letzten Stunde mindestens 100 Aufgaben und mindestens
-dreimal so viele wie in ihrer üblichen Spitzenstunde, nennt die Statistik das unter `surge` (Beginn der Stunde, Aufgaben,
-üblicher Wert) und das Log einmal je Stunde. Es wird nichts erschwert. So fällt Versand über viele Adressen auf, den die
-Rate je Adresse nicht sieht; langsam verteilten Versand unter der Schwelle erkennt Torwache nicht.
+dreimal so viele wie in ihrer üblichen Spitzenstunde, oder in den letzten 24 Stunden mindestens 300 und mindestens dreimal
+so viele wie an einem üblichen Tag, nennt die Statistik das unter `surge` (Beginn und Breite des Zeitraums in Stunden,
+Aufgaben, üblicher Wert) und das Log einmal je Zeitraum. Es wird nichts erschwert. So fällt Versand über viele Adressen auf,
+den die Rate je Adresse nicht sieht. Nicht erkannt wird, was zusammen mit den echten Besuchern unter dem Dreifachen des
+Üblichen bleibt, oder unter 100 je Stunde und zugleich unter 300 in 24 Stunden.
 
 ## Widget und Wechsel von Turnstile
 
@@ -149,7 +151,7 @@ Für einen neuen Einbau dieses Element ins Formular setzen und die Funktionen de
 
 ```html
 <div class="cf-turnstile" data-sitekey="sk_contact_0001" data-action="contact"
-     data-status="visible" data-callback="ready" data-expired-callback="expired"></div>
+     data-callback="ready" data-expired-callback="expired"></div>
 <script src="https://guard.example.org/turnstile/v0/api.js" async defer></script>
 ```
 
@@ -187,11 +189,25 @@ Für einen neuen Einbau dieses Element ins Formular setzen und die Funktionen de
 ### Statuszeile anpassen
 
 Mit `data-status` am Widget oder `status` bei `turnstile.render` wählen Sie die Anzeige je Formular.
-Die Option im JavaScript hat Vorrang. Bei einer erfolgreichen Prüfung unter einer Sekunde bleibt die Zeile wie bisher leer.
+Die Option im JavaScript hat Vorrang.
+
+**Für alle Formulare abschalten:** `done_message = "off"` in `[defaults]` oder je Einbindung (`"on"` ist Standard),
+im laufenden Dienst mit `PATCH /admin/v1/defaults` oder `…/integrations/{name}` und `{"done_message": "off"}`
+(MCP `set_defaults`, `set_integration`). Dann wirkt `hide-complete` auf allen Seiten, deren Formular selbst nichts
+angibt, ohne den eingebauten Code zu ändern; schon offene Seiten folgen mit ihrer nächsten Prüfung. Fehler und die
+Bitte, noch einmal abzusenden, bleiben sichtbar.
+
+**Die Zeile bleibt trotz `"off"` stehen?** Eine Angabe am Formular (`data-status`, `status`) hat Vorrang. Der frühere
+Einbau-Code dieser Anleitung enthielt `data-status="visible"`: Dieses Attribut auf Ihren Seiten entfernen.
+
+Vor einem Rückweg auf ein älteres Image den Wert mit `{"done_message": null}` zurücknehmen (bei Vorgaben und jeder
+Einbindung, die ihn setzt), sonst startet das ältere Image nicht.
+
+Bei einer erfolgreichen Prüfung unter einer Sekunde bleibt die Zeile wie bisher leer.
 
 | Wert | Während der Prüfung | Nach Abschluss |
 | --- | --- | --- |
-| `visible` (Standard, auch bei unbekanntem Wert) | sichtbar | sichtbar |
+| `visible` (ohne Angabe bei `done_message = "on"`; auch bei unbekanntem Wert) | sichtbar | sichtbar |
 | `hide-complete` | sichtbar | nur für Screenreader |
 | `screen-reader` | nur für Screenreader | nur für Screenreader |
 

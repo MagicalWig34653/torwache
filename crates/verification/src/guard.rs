@@ -44,6 +44,8 @@ pub struct Issued {
     pub challenge: String,
     pub bits: u8,
     pub min_age_ms: u64,
+    /// Whether the widget shows that the check is complete.
+    pub done_message: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -427,6 +429,7 @@ impl Guard {
             challenge: self.key.challenge(&spec, random, now_ms),
             bits: spec.bits,
             min_age_ms: spec.min_age_ms,
+            done_message: i.done_message.value,
         })
     }
 
@@ -623,8 +626,9 @@ impl Guard {
         })
     }
 
-    /// Integrations with unusually many challenges in this or the last hour, over all addresses
-    /// together. It only tells; nothing is made harder or refused because of it.
+    /// Integrations with unusually many challenges within this or the last hour, or over the last
+    /// 24 hours, all addresses together. It only tells; nothing is made harder or refused because
+    /// of it.
     pub fn surges(&self, now_ms: u64) -> Result<BTreeMap<String, Surge>, String> {
         self.flush()?;
         let from = Resolution::Hour.slot(now_ms.saturating_sub(statistics::SURGE_LOOKBACK_MS));

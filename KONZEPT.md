@@ -312,12 +312,14 @@ zugleich sitzen (Firmen- und Mobilfunknetze). 20 Personen in einem gemeinsamen W
 länger. Sendet über dieselbe Adresse jemand massenhaft, rechnen auch sie die schwere Aufgabe (auf schwachen Geräten einige Sekunden, bis zu eine Stunde lang), kommen aber durch.
 
 **Verteilter Versand:** Viele Adressen mit je wenigen Aufgaben bleiben unter jeder Grenze je IP. Sichtbar ist nur die Summe
-je Einbindung: Eine Stunde mit mindestens 100 Aufgaben und mindestens dem Dreifachen der üblichen Spitzenstunde (Median der
-Tagesspitzen der letzten 7 Tage, ab einem Tag Verlauf) steht als `surge` in der Statistik und einmal im Log. Das meldet nur,
-es erschwert nichts, denn eine Welle kann auch eine Aktion mit echten Menschen sein, und braucht keine IP-Adressen.
-**Nicht erreichbar** bleibt: Versand unter dieser Schwelle, ein langsames Anwachsen oder eine Welle, die länger als vier
-Tage dauert (sie wird selbst zum Üblichen), und die Zuordnung, welche Anfragen der Welle von Bots stammen. Botnetze über
-Privatanschlüsse erkennt Torwache ohne fremde Netzdaten nicht.
+je Einbindung, gemessen an zwei Zeiträumen: eine Stunde mit mindestens 100 Aufgaben und mindestens dem Dreifachen der
+üblichen Spitzenstunde, sonst die letzten 24 Stunden mit mindestens 300 Aufgaben und mindestens dem Dreifachen eines
+üblichen Tages (jeweils Median der letzten 7 Tage, ab einem vollen Tag Verlauf davor). Beides steht als `surge` in der
+Statistik und im Log. Das meldet nur, es erschwert nichts, denn eine Welle kann auch eine Aktion mit echten Menschen sein,
+und braucht keine IP-Adressen. **Nicht erreichbar** bleibt: was zusammen mit den echten Besuchern unter dem Dreifachen
+des Üblichen bleibt, oder unter 100 je Stunde und zugleich unter 300 in 24 Stunden; ein langsames Anwachsen oder eine Welle,
+die länger als vier Tage dauert (sie wird selbst zum Üblichen, bei wenig Verlauf auch früher); und die Zuordnung, welche
+Anfragen der Welle von Bots stammen. Botnetze über Privatanschlüsse erkennt Torwache ohne fremde Netzdaten nicht.
 
 ### Was Besucher erleben
 

@@ -25,9 +25,10 @@ const sitekey = "sk_contact_0001";
 
 // The form and the verification service deliberately run on different origins.
 export async function fixture(profile = "test") {
-  const build = profile === "test" ? "debug" : "release";
+  const build = ["test", "quiet"].includes(profile) ? "debug" : "release";
   const settings = {
     test: "pow = { bits = 12 }",
+    quiet: 'pow = { bits = 12 }\ndone_message = "off"',
     standard: "",
     strict: 'automation = { mode = "raise" }',
   };

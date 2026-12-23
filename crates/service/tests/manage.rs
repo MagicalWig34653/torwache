@@ -738,3 +738,38 @@ fn the_defaults_can_be_read_by_api_and_mcp_and_say_whom_they_concern() {
         3
     );
 }
+
+#[test]
+fn switching_off_the_done_message_reaches_the_widget_at_once() {
+    let e = env();
+    let p = Program::start(&e, "");
+    let task = |p: &Program| {
+        let body = json!({"sitekey": "sk_contact_0001", "action": "contact"}).to_string();
+        let headers = [("Origin", "https://www.example.org")];
+        send(p.api, "POST", "/v1/challenge", &headers, &body).json()
+    };
+    // on: the answer stays as it always was
+    assert_eq!(task(&p).get("done_message"), None);
+
+    let patch = json!({"done_message": "off"});
+    let a = p.admin("PATCH", "/admin/v1/defaults", patch);
+    assert_eq!(a.status, 200, "{}", a.text);
+    assert_eq!(task(&p)["done_message"], false);
+
+    let path = "/admin/v1/integrations/contact";
+    let a = p.admin("PATCH", path, json!({"done_message": "on"})).json();
+    let shown = &a["integration"]["values"]["done_message"];
+    assert_eq!(*shown, json!({"value": "on", "from": "integration"}), "{a}");
+    assert_eq!(task(&p).get("done_message"), None);
+}
+
+#[test]
+fn the_documented_embed_code_leaves_the_done_message_to_the_setting() {
+    // what a form says wins over the setting: a fixed "visible" would make `done_message` useless
+    let readme = include_str!("../../../README.md");
+    let blocks: Vec<&str> = readme.split("```").skip(1).step_by(2).collect();
+    assert!(blocks.iter().any(|b| b.contains("cf-turnstile")));
+    for block in blocks {
+        assert!(!block.contains(r#"data-status="visible""#), "{block}");
+    }
+}
