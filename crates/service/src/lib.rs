@@ -11,6 +11,8 @@ pub mod ip_lists;
 pub mod manage;
 mod mcp;
 pub mod passkey;
+pub mod secrets;
+pub mod web;
 
 use std::collections::BTreeMap;
 use std::io;
@@ -52,10 +54,22 @@ pub fn system_error(e: &io::Error) -> String {
     }
 }
 
-/// The secret of an integration, from the file the operator keeps it in.
-fn read_secret(integration: &Integration) -> Result<Vec<u8>, String> {
+/// The secrets the service made itself: encrypted rows and the key that opens them.
+struct Stored<'a> {
+    sealer: &'a secrets::Sealer,
+    rows: &'a BTreeMap<String, Vec<u8>>,
+}
+
+/// The secret of an integration: from the file the operator keeps it in, or the stored one.
+fn read_secret(name: &str, integration: &Integration, stored: &Stored) -> Result<Vec<u8>, String> {
     let Some(path) = &integration.secret_file else {
-        return Err("secret_file is missing".into());
+        let Some(sealed) = stored.rows.get(name) else {
+            return Err("secret_file is missing".into());
+        };
+        return stored.sealer.open(name, sealed).ok_or_else(|| {
+            "the stored secret cannot be read any more (the signing key was changed), renew it"
+                .into()
+        });
     };
     let place = path.display();
     let unreadable =
@@ -131,12 +145,12 @@ fn wrong_value_text(name: &str, section: &Value) -> String {
     let (what, how) = if name.is_empty() {
         (
             "Die Standardwerte enthalten".to_string(),
-            "PATCH /admin/v1/defaults oder MCP set_defaults".to_string(),
+            "PATCH /admin/v1/defaults oder MCP update_defaults".to_string(),
         )
     } else {
         (
             format!("Die Einbindung „{name}“ enthält"),
-            format!("PATCH /admin/v1/integrations/{name} oder MCP set_integration"),
+            format!("PATCH /admin/v1/integrations/{name} oder MCP update_integration"),
         )
     };
     format!(
@@ -159,6 +173,7 @@ fn unguessable() -> Vec<u8> {
 /// before it was checked: an error for `strict` (empty name: the defaults), else only a warning.
 fn build(
     sections: &BTreeMap<String, Value>,
+    stored: &Stored,
     loaded: &[IpList],
     strict: impl Fn(&str) -> bool,
     warn: bool,
@@ -167,7 +182,14 @@ fn build(
     let integrations: serde_json::Map<_, _> = sections
         .iter()
         .filter(|(name, _)| !name.is_empty())
-        .map(|(name, body)| (name.clone(), body.clone()))
+        .map(|(name, body)| {
+            // the title is for people and means nothing to the core
+            let mut body = body.clone();
+            if let Some(map) = body.as_object_mut() {
+                map.remove("title");
+            }
+            (name.clone(), body)
+        })
         .collect();
     let defaults = sections
         .get("")
@@ -211,7 +233,7 @@ fn build(
         }
     }
     let settings = Settings::new(all, |name, i| {
-        read_secret(i).or_else(|problem| {
+        read_secret(name, i, stored).or_else(|problem| {
             if strict(name) {
                 return Err(format!("[integration.{name}]: {problem}"));
             }
@@ -238,7 +260,13 @@ fn import(path: &Path, loaded: &[IpList]) -> Result<Vec<(String, Value)>, String
     let all = settings::load(&text, loaded).map_err(|e| fail(&e))?;
     let count = all.len();
     Settings::new(all, |name, i| {
-        read_secret(i).map_err(|problem| format!("[integration.{name}]: {problem}"))
+        let none = BTreeMap::new();
+        let unused = secrets::Sealer::new(&[0; 32]);
+        let stored = Stored {
+            sealer: &unused,
+            rows: &none,
+        };
+        read_secret(name, i, &stored).map_err(|problem| format!("[integration.{name}]: {problem}"))
     })
     .map_err(|e| fail(&e))?;
 
@@ -279,6 +307,10 @@ pub struct Service {
     /// The page of the management; `None`: no passkeys.
     origin: Option<passkey::Origin>,
     ceremonies: Mutex<auth::Ceremonies>,
+    sealer: secrets::Sealer,
+    attempts: Mutex<auth::Attempts>,
+    /// The address of the public service, for the instructions on the page.
+    public_url: Option<String>,
     /// Set by "update now"; the thread that keeps the IP lists fresh takes it.
     refresh: AtomicBool,
     /// Per integration and window width the start of the latest surge that is in the log.
@@ -312,7 +344,13 @@ impl Service {
                 paths.config.display()
             );
         }
-        let (settings, problems) = build(&db.sections()?, loaded, |_| false, true)?;
+        let sealer = secrets::Sealer::new(&bytes);
+        let rows = db.secrets()?;
+        let stored = Stored {
+            sealer: &sealer,
+            rows: &rows,
+        };
+        let (settings, problems) = build(&db.sections()?, &stored, loaded, |_| false, true)?;
         let guard = Guard::new(key, settings, loaded, Box::new(db.clone()));
         for &list in loaded {
             ip_lists::restore(&guard, &paths.lists, list);
@@ -326,6 +364,9 @@ impl Service {
             lists_dir: paths.lists,
             origin: None,
             ceremonies: Mutex::default(),
+            sealer,
+            attempts: Mutex::default(),
+            public_url: None,
             surges_logged: Mutex::default(),
             refresh: AtomicBool::new(false),
         };
@@ -337,6 +378,16 @@ impl Service {
     pub fn with_dns(mut self, resolver: Box<dyn dns::Resolver>, target: domains::Target) -> Self {
         self.dns = Some(Dns { resolver, target });
         self
+    }
+
+    /// The address visitors reach the service at (`TORWACHE_PUBLIC_URL`).
+    pub fn with_public_url(mut self, url: &str) -> Self {
+        self.public_url = Some(url.trim_end_matches('/').to_string());
+        self
+    }
+
+    pub fn public_url(&self) -> Option<&str> {
+        self.public_url.as_deref()
     }
 
     fn problems(&self) -> MutexGuard<'_, Problems> {

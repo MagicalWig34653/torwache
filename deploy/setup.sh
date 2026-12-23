@@ -7,6 +7,10 @@
 #   --mode compose|swarm Betriebsart (Standard: compose)
 #   --stack NAME         Stack-Name im Swarm (Standard: guard)
 #   --proxies LISTE      Adressen oder Netze des Reverse Proxys (TORWACHE_PROXIES), kommagetrennt
+#   --admin-url URL      Verwaltungsseite einschalten, z. B. https://verwaltung.example.org (genau wie im Browser)
+#   --public-url URL     öffentliche Adresse des Dienstes für die Einbau-Anleitung
+#   --public-host NAME   öffentlicher Name des Servers für eigene Domains (CNAME-Ziel)
+#   --public-ips LISTE   öffentliche IP-Adressen des Servers für eigene Domains, kommagetrennt
 #   --tag TAG            Stand des Images (Standard: latest)
 #   --restore ORDNER     neuer Server: Schlüssel und Daten aus einer Sicherung (backup.sh) übernehmen
 #   --no-pull            Image nicht laden (lokal gebaut)
@@ -18,16 +22,20 @@ cd "$ROOT"
 # shellcheck source=deploy/lib.sh
 . "$ROOT/lib.sh"
 
-HOST='' MODE_ARG='' STACK_ARG='' PROXIES='' TAG=latest RESTORE='' NO_PULL=0
+HOST='' MODE_ARG='' STACK_ARG='' PROXIES='' ADMIN_URL='' PUBLIC_URL='' PUBLIC_HOST='' PUBLIC_IPS='' TAG=latest RESTORE='' NO_PULL=0
 while [ $# -gt 0 ]; do
     case "$1" in
-        --host | --mode | --stack | --proxies | --tag | --restore)
+        --host | --mode | --stack | --proxies | --admin-url | --public-url | --public-host | --public-ips | --tag | --restore)
             [ $# -ge 2 ] || fail "Wert fehlt für $1"
             case "$1" in
                 --host) HOST=$2 ;;
                 --mode) MODE_ARG=$2 ;;
                 --stack) STACK_ARG=$2 ;;
                 --proxies) PROXIES=$2 ;;
+                --admin-url) ADMIN_URL=${2%/} ;;
+                --public-url) PUBLIC_URL=${2%/} ;;
+                --public-host) PUBLIC_HOST=$2 ;;
+                --public-ips) PUBLIC_IPS=$2 ;;
                 --tag) TAG=$2 ;;
                 --restore) RESTORE=$2 ;;
             esac
@@ -78,6 +86,10 @@ if [ "$MODE" = swarm ]; then
     [ "$DRY" = 0 ] || set -- "$@" --dry-run
     [ -z "$HOST" ] || export SETUP_HOST="$HOST"
     [ -z "$PROXIES" ] || export SETUP_TORWACHE_PROXIES="$PROXIES"
+    [ -z "$ADMIN_URL" ] || export SETUP_TORWACHE_ADMIN_ORIGIN="$ADMIN_URL"
+    [ -z "$PUBLIC_URL" ] || export SETUP_TORWACHE_PUBLIC_URL="$PUBLIC_URL"
+    [ -z "$PUBLIC_HOST" ] || export SETUP_TORWACHE_PUBLIC_HOST="$PUBLIC_HOST"
+    [ -z "$PUBLIC_IPS" ] || export SETUP_TORWACHE_PUBLIC_IPS="$PUBLIC_IPS"
     bash "$ROOT/deploy/swarm/setup.sh" "$@" || exit
     if [ -n "$RESTORE" ] && [ "$DRY" = 0 ]; then "$ROOT/restore.sh" "$RESTORE" --yes --skip-backup; fi
     exit 0
@@ -150,10 +162,18 @@ env_set TORWACHE_SETTINGS_FILE ./settings.local.toml
 [ -z "$PROXIES" ] || env_set TORWACHE_PROXIES "$PROXIES"
 if [ -n "$RESTORE" ]; then
     # further values of the old server, such as list sources and the management address
-    grep -E '^TORWACHE_(LIST_[A-Z_]+|ADMIN_ADDRESS)=' "$RESTORE/.env" >"$ENV_FILE.kept" 2>/dev/null || true
+    grep -E '^TORWACHE_(LIST_[A-Z_]+|ADMIN_ADDRESS|ADMIN_ORIGIN|PUBLIC_URL|PUBLIC_HOST|PUBLIC_IPS|DNS_SERVER)=' "$RESTORE/.env" >"$ENV_FILE.kept" 2>/dev/null || true
     while IFS= read -r line; do env_set "${line%%=*}" "${line#*=}"; done <"$ENV_FILE.kept"
     rm -f "$ENV_FILE.kept"
 fi
+if [ -n "$ADMIN_URL" ]; then
+    env_set TORWACHE_ADMIN_ORIGIN "$ADMIN_URL"
+    # reachable for the reverse proxy inside the Docker network, never published on the host
+    env_set TORWACHE_ADMIN_ADDRESS 0.0.0.0:8081
+fi
+[ -z "$PUBLIC_URL" ] || env_set TORWACHE_PUBLIC_URL "$PUBLIC_URL"
+[ -z "$PUBLIC_HOST" ] || env_set TORWACHE_PUBLIC_HOST "$PUBLIC_HOST"
+[ -z "$PUBLIC_IPS" ] || env_set TORWACHE_PUBLIC_IPS "$PUBLIC_IPS"
 repo_setting=$(image_repo)
 [ "$repo_setting" = "$DEFAULT_REPO" ] || env_set TORWACHE_IMAGE_REPO "$repo_setting"
 
@@ -177,4 +197,9 @@ step "Fertig. Jetzt noch:"
 note "1. Reverse Proxy (TLS) auf http://torwache:8080 leiten, seine Adresse in TORWACHE_PROXIES (.env), dann ./update.sh --redeploy"
 note "2. In das Formular: sitekey sk_contact_0001 (Widget, siehe README auf main)"
 note "3. Dem Formularserver sicher übergeben: $ROOT/secrets/contact_secret"
+if [ -n "$(env_get TORWACHE_ADMIN_ORIGIN)" ]; then
+    note "4. Reverse Proxy: $(env_get TORWACHE_ADMIN_ORIGIN) auf http://torwache:8081 leiten, dann den Einrichtungslink aus dem Log öffnen:"
+    if [ "$MODE" = swarm ]; then note "   docker service logs $(service_name) 2>&1 | grep 'setup link'"
+    else note "   docker compose -f stack.yml logs torwache | grep 'setup link'"; fi
+fi
 note "Nie weitergeben: secrets/torwache_key und secrets/admin_token. Diesen Ordner nicht löschen."

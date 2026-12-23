@@ -11,6 +11,8 @@ services:
       TORWACHE_PUBLIC_IPS: "${TORWACHE_PUBLIC_IPS:-}"
       TORWACHE_DNS_SERVER: "${TORWACHE_DNS_SERVER:-}"
       TORWACHE_ADMIN_ADDRESS: "${TORWACHE_ADMIN_ADDRESS:-127.0.0.1:8081}"
+      TORWACHE_ADMIN_ORIGIN: "${TORWACHE_ADMIN_ORIGIN:-}"
+      TORWACHE_PUBLIC_URL: "${TORWACHE_PUBLIC_URL:-}"
     configs:
       - source: settings
         target: /etc/torwache/torwache.toml

@@ -528,3 +528,33 @@ fn a_server_name_without_addresses_is_named_and_not_asked_to_be_set() {
     );
     assert!(!said.contains("TORWACHE_PUBLIC_HOST"), "{said}");
 }
+
+#[test]
+fn the_texts_for_people_name_no_settings_and_ask_only_for_records_that_are_shown() {
+    let dns = FakeDns::start();
+    let server = dns.address.to_string();
+    let e = Env::new(CONFIG);
+    // the server does not know its own address
+    let p = Program::start_with(&e, "", &[("TORWACHE_DNS_SERVER", &server)]);
+
+    let list = p.admin("GET", "/admin/v1/domains", Value::Null).json();
+    assert!(
+        list["notice"].as_str().unwrap().contains("nur noch unter"),
+        "{list}"
+    );
+
+    let path = format!("/admin/v1/domains/{DOMAIN}");
+    let a = p.admin("PUT", &path, Value::Null).json();
+    assert_eq!(a["dns_records"], json!([]));
+    let said = a["status_text"].as_str().unwrap();
+    assert!(!said.contains("Lege die DNS-Einträge an"), "{said}");
+    assert!(said.contains("kennt seine eigene Adresse"), "{said}");
+
+    let a = p
+        .admin("POST", &format!("{path}/check"), Value::Null)
+        .json();
+    assert!(
+        !a["status_text"].as_str().unwrap().contains("TORWACHE_"),
+        "{a}"
+    );
+}

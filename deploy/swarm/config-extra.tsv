@@ -10,6 +10,8 @@ TORWACHE_PUBLIC_HOST	Netz	text:free?				256		envOnly	0	Eigene öffentliche Adres
 TORWACHE_PUBLIC_IPS	Netz	text:free?				512		envOnly	0	Eigene öffentliche IP-Adressen, kommagetrennt.
 TORWACHE_DNS_SERVER	Netz	text:free?				256		envOnly	0	Eigener DNS-Server für die Domain-Prüfung.
 TORWACHE_ADMIN_ADDRESS	Netz	text:free	127.0.0.1:8081			256		envOnly	0	Adresse der Verwaltung im Container.
+TORWACHE_ADMIN_ORIGIN	Netz	text:free?				256		envOnly	0	Adresse der Verwaltungsseite wie im Browser (leer = aus).
+TORWACHE_PUBLIC_URL	Netz	text:free?				256		envOnly	0	Öffentliche Adresse von Torwache für die Einbau-Anleitung.
 TORWACHE_LIST_TOR	IP-Listen	text:free	off			512		envOnly	0	IP-Liste Tor-Ausgänge: off oder Adresse, von der sie geladen wird.
 TORWACHE_LIST_SPAMHAUS_DROP	IP-Listen	text:free	off			512		envOnly	0	IP-Liste Spamhaus DROP: off oder Adresse, von der sie geladen wird.
 TORWACHE_LIST_DATACENTER	IP-Listen	text:free	off			512		envOnly	0	IP-Liste Rechenzentren: off oder Adresse, von der sie geladen wird.

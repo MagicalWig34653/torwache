@@ -244,7 +244,7 @@ pub fn check(resolver: &dyn Resolver, domain: &str, target: &Target) -> Report {
                 None => report.problems.push(format!(
                     "Der Servername {host} hat keinen A- und keinen AAAA-Eintrag, darum ist nicht \
                      bekannt, worauf die Domain zeigen soll. Der Betreiber des Servers legt für \
-                     {host} einen A- oder AAAA-Eintrag an oder stellt TORWACHE_PUBLIC_IPS ein."
+                     {host} einen A- oder AAAA-Eintrag an oder trägt die IP-Adressen des Servers in den Server-Einstellungen ein."
                 )),
                 Some(DnsError::Failed(why)) => {
                     report.inconclusive = true;
@@ -257,14 +257,15 @@ pub fn check(resolver: &dyn Resolver, domain: &str, target: &Target) -> Report {
                 Some(DnsError::NoSuchDomain) => report.problems.push(format!(
                     "Der Servername {host} hat selbst keinen DNS-Eintrag, darum ist nicht bekannt, \
                      worauf die Domain zeigen soll. Der Betreiber des Servers legt für {host} einen \
-                     A- und AAAA-Eintrag an oder stellt TORWACHE_PUBLIC_IPS ein."
+                     A- und AAAA-Eintrag an oder trägt die IP-Adressen des Servers in den Server-Einstellungen ein."
                 )),
             }
             return report;
         }
         report.problems.push(
             "Dieser Server kennt seine öffentliche Adresse nicht. Der Betreiber des Servers muss \
-             TORWACHE_PUBLIC_IPS oder TORWACHE_PUBLIC_HOST einstellen, vorher lässt sich keine \
+             den Namen oder die IP-Adressen des Servers in den Server-Einstellungen eintragen, \
+             vorher lässt sich keine \
              Domain prüfen."
                 .into(),
         );
@@ -448,13 +449,20 @@ fn strings(value: &Value, key: &str) -> Vec<String> {
         .collect()
 }
 
-fn status_text(row: &DomainRow) -> String {
+/// `records`: whether there are DNS entries to show next to it.
+fn status_text(row: &DomainRow, records: bool) -> String {
     let problems = strings(&row.result, "problems");
     let notes = strings(&row.result, "notes");
     match (row.checked_ms, row.active) {
-        (None, _) => format!(
+        (None, _) if records => format!(
             "Die Domain ist eingetragen, aber noch nicht geprüft. Lege die DNS-Einträge an und \
              starte dann die Prüfung. Bis dahin wird {} nicht bedient.",
+            row.name
+        ),
+        (None, _) => format!(
+            "Die Domain ist eingetragen, aber noch nicht geprüft, und {} wird nicht bedient. Der \
+             Server kennt seine eigene Adresse noch nicht, darum kann er keine DNS-Einträge \
+             nennen. Wer den Server betreut, trägt sie zuerst in den Server-Einstellungen ein.",
             row.name
         ),
         (Some(_), true) => {
@@ -477,7 +485,7 @@ impl Service {
         self.dns.as_ref().ok_or_else(|| {
             Failure::Invalid(
                 "Die DNS-Prüfung ist auf diesem Server nicht eingerichtet (kein Name-Server \
-                 gefunden). Setze TORWACHE_DNS_SERVER."
+                 gefunden). Wer den Server betreut, trägt einen in den Server-Einstellungen ein."
                     .into(),
             )
         })
@@ -525,7 +533,7 @@ impl Service {
             "active": row.active,
             "added_ms": row.added_ms,
             "checked_ms": row.checked_ms,
-            "status_text": status_text(row),
+            "status_text": status_text(row, !records.is_empty()),
             "problems": row.result.get("problems").cloned().unwrap_or(json!([])),
             "notes": row.result.get("notes").cloned().unwrap_or(json!([])),
             "cname_chain": row.result.get("cname_chain").cloned().unwrap_or(json!([])),
@@ -584,6 +592,8 @@ impl Service {
         });
         Ok(json!({
             "domains": rows.iter().map(|r| self.domain_view(r)).collect::<Vec<_>>(),
+            // said before the first domain is entered, too
+            "notice": self.notice(),
             "server": server.unwrap_or(json!({"public_host": null, "public_ips": []})),
         }))
     }

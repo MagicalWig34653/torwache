@@ -1,0 +1,83 @@
+import { api } from './api';
+import { checks, listNames, merge } from './settings';
+import { number } from './format';
+
+/** Unsaved changes of one section: kept here, checked and resolved by a dry run of the server. */
+export class Draft {
+  patch = $state<any>({});
+  /** What the server would answer if the patch were saved. */
+  preview = $state<any>(null);
+  error = $state('');
+  busy = $state(false);
+  #path: () => string;
+  #latest = 0;
+
+  constructor(path: () => string) {
+    this.#path = path;
+  }
+
+  get dirty() {
+    return Object.keys(this.patch).length > 0;
+  }
+
+  async edit(part: any) {
+    this.patch = merge($state.snapshot(this.patch), part);
+    const mine = ++this.#latest;
+    try {
+      const preview = await api('PATCH', `${this.#path()}?dry_run=true`, this.patch);
+      if (mine !== this.#latest) return;
+      this.preview = preview;
+      this.error = '';
+    } catch (e) {
+      if (mine === this.#latest) this.error = (e as Error).message;
+    }
+  }
+
+  discard() {
+    this.#latest++;
+    this.patch = {};
+    this.preview = null;
+    this.error = '';
+  }
+
+  async save(after: () => Promise<unknown>) {
+    this.busy = true;
+    try {
+      await api('PATCH', this.#path(), this.patch);
+      await after();
+      this.discard();
+    } catch (e) {
+      this.error = (e as Error).message;
+    }
+    this.busy = false;
+  }
+}
+
+/** What the change would have meant for the visitors of the last seven days. */
+export function effect(before: any, after: any, totals: Record<string, number> | null): string {
+  if (!totals) return '';
+  const hits: [string, any, any][] = [['automation', before.automation, after.automation]];
+  for (const key of Object.keys(listNames)) hits.push([key, before.ip_lists[key], after.ip_lists[key]]);
+  const harder = hits
+    .filter(([, was, is]) => was.mode.value !== 'raise' && is.mode.value === 'raise')
+    .reduce((sum, [key]) => sum + (totals[`${key}_hit`] ?? 0), 0);
+  const stricter = hits.some(([, was, is]) => was.mode.value !== 'raise' && is.mode.value === 'raise');
+  return stricter ? `In den letzten 7 Tagen wären hier ${number(harder)} Aufgaben etwas schwerer gewesen. ` : '';
+}
+
+/** "Tor-Netz von „Zählen“ auf „Erschweren“" */
+export function differences(before: any, after: any): string[] {
+  const out: string[] = [];
+  const said = (values: any, check: (typeof checks)[number]) =>
+    check.options(values).find((o) => o.id === check.current(values))?.label;
+  for (const check of checks) {
+    const [was, is] = [said(before, check), said(after, check)];
+    if (was !== is) out.push(`${check.label} von „${was}“ auf „${is}“`);
+    else if (check.settled(before).some((s, i) => s.from !== check.settled(after)[i].from)) out.push(`${check.label}: andere Herkunft, gleicher Wert`);
+  }
+  const list = (v: any) => v.join(', ') || 'keine';
+  if (list(before.exempt_ips.value) !== list(after.exempt_ips.value)) out.push(`Ausnahmen: ${list(after.exempt_ips.value)}`);
+  if (list(before.hosts.value) !== list(after.hosts.value)) out.push(`Websites: ${list(after.hosts.value)}`);
+  if (before.active.value !== after.active.value) out.push(after.active.value === 'on' ? 'Schutz einschalten' : 'Schutz ausschalten');
+  return out;
+}

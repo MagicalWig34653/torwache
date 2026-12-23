@@ -38,7 +38,8 @@ for name in torwache_key admin_token contact_secret; do
 done
 docker swarm init --advertise-addr eth0 >/dev/null
 docker node update --label-add torwache=true "$(docker info -f '{{.Swarm.NodeID}}')"
-docker stack deploy --resolve-image never -c stack.yml guard
+TORWACHE_ADMIN_ORIGIN=https://admin.example.org TORWACHE_PUBLIC_URL=https://check.example.org \
+    docker stack deploy --resolve-image never -c stack.yml guard
 for attempt in $(seq 1 60); do
     id=$(docker ps -q --filter label=com.docker.swarm.service.name=guard_torwache --filter health=healthy)
     if [ -n "$id" ]; then
@@ -64,6 +65,8 @@ docker tag torwache:local torwache:next
 ./update.sh --tag local --no-pull --yes
 grep -x 'TORWACHE_MODE=swarm' .env
 grep -x 'TORWACHE_STACK=guard' .env
+grep -x 'TORWACHE_ADMIN_ORIGIN=https://admin.example.org' .env
+grep -x 'TORWACHE_PUBLIC_URL=https://check.example.org' .env
 ./backup.sh
 id=$(docker ps -q --filter label=com.docker.swarm.service.name=guard_torwache --filter health=healthy)
 docker exec -i "$id" sh -s -- changed.example.org < set-host.sh
@@ -156,9 +159,10 @@ cp -a . /fresh/
 cd /fresh
 rm -rf .env secrets backups settings.local.toml
 export TORWACHE_IMAGE_REPO=torwache
-# typed at a terminal as a person does it: stack, tag, website, port, proxy, own address, confirmation
+# typed at a terminal as a person does it: stack, tag, website, port, proxy, own address, management page,
+# address for the embed code, confirmation
 # (stdin stays open for a moment: at its end script would close the terminal)
-{ printf '\n\nfresh.example.org\n38095\n\n\nj\n'; sleep 20; } |
+{ printf '\n\nfresh.example.org\n38095\n\n\nhttps://admin.example.org\nhttps://check.example.org\nj\n'; sleep 20; } |
     timeout 300 script -qec 'deploy/swarm/setup.sh --tag local --skip-checks' /setup.log
 grep -F 'Fertig nach' /setup.log
 test "$(stat -c %a .env)" = 600
@@ -166,6 +170,23 @@ grep -x 'TORWACHE_STACK=torwache' .env
 grep -x 'TORWACHE_IMAGE_TAG=local' .env
 if grep -E '(KEY|TOKEN|SECRET)=[0-9a-f]{16}' .env; then exit 1; fi
 for name in torwache_torwache_key torwache_admin_token torwache_contact_secret; do docker secret inspect "$name" >/dev/null; done
+# the management page is on for a reverse proxy on the stack network, without editing anything by hand
+id=$(docker ps -q --filter label=com.docker.swarm.service.name=torwache_torwache)
+docker exec "$id" wget -qO- http://torwache:8081/admin/v1/auth/info | grep '"password_login":false'
+# the documented way back after a lost passkey, as written in README.md and docs/deployment.md
+docker exec "$id" torwache recovery-link | grep '^https://admin.example.org/'
+# the root script hands the same answers to the Swarm wizard (in an empty folder: it refuses an installed one)
+mkdir /dryrun
+cp -a . /dryrun/
+cd /dryrun
+rm -rf .env secrets backups settings.local.toml
+./setup.sh --mode swarm --admin-url https://admin.example.org/ --public-host check.example.org \
+    --stack other --tag local --host other.example.org --dry-run --yes >/dry.log 2>&1 || { cat /dry.log; exit 1; }
+env_file=$(sed -n 's/^Env-Datei: *\([^ ]*\) .*/\1/p' /dry.log)
+grep -x 'TORWACHE_PUBLIC_HOST=check.example.org' "$env_file"
+grep -x 'TORWACHE_ADMIN_ORIGIN=https://admin.example.org' "$env_file"
+grep -x 'TORWACHE_ADMIN_ADDRESS=0.0.0.0:8081' "$env_file"
+cd /fresh
 deploy/swarm/settings.sh --check
 deploy/swarm/settings.sh --set TORWACHE_PROXIES=10.0.0.5
 deploy/swarm/update.sh --tag next --no-pull --yes

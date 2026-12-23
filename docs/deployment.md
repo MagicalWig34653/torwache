@@ -169,9 +169,52 @@ eingerichteter Stack (`guard`) bleibt: `./update.sh` übernimmt ihn mit seinen S
   from 172.18.0.5 is ignored …“). Der Proxy muss eingehende `X-Forwarded-For`-Werte ersetzen.
 - Die drei [IP-Listen](https://github.com/MagicalWig34653/torwache/blob/main/README.md#ip-listen) sind im
   Stack abgeschaltet. Eigene Quellen als `TORWACHE_LIST_…=https://…` in `.env` eintragen.
-- Die Verwaltung (Port 8081) hört nur im Container. Wer sie aus einem anderen Container braucht, setzt
-  `TORWACHE_ADMIN_ADDRESS=0.0.0.0:8081` in `.env` und schützt den Zugang mit TLS und Anmeldung. Port 8081
-  nie am Host oder über den öffentlichen Proxy freigeben.
+- Die Verwaltung (Port 8081) hört nur im Container und wird nie am Host freigegeben.
+
+## Verwaltungsseite öffnen
+
+Beim Einrichten gleich mitgeben, dann ist nichts von Hand zu ändern:
+
+```sh
+./setup.sh --host www.example.org --admin-url https://verwaltung.example.org --public-url https://check.example.org
+```
+
+Auf einem Swarm fragt `deploy/swarm/setup.sh` nach beiden Adressen. Der Reverse Proxy muss dafür im Netz des Stacks
+(`torwache_default`) hängen, denn Port 8081 wird am Knoten nie geöffnet.
+
+Nachträglich in `.env` eintragen, dann `./update.sh --redeploy`:
+
+```sh
+TORWACHE_ADMIN_ADDRESS=0.0.0.0:8081
+TORWACHE_ADMIN_ORIGIN=https://verwaltung.example.org   # genau die Adresse im Browser
+TORWACHE_PUBLIC_URL=https://check.example.org          # steht in der Einbau-Anleitung
+```
+
+Im Proxy eine **eigene** Adresse mit HTTPS auf `torwache:8081` legen, am besten nur aus dem eigenen Netz oder VPN
+erreichbar. Nie denselben Namen wie den öffentlichen Dienst verwenden. Der erste Einrichtungslink steht im Log
+(`docker compose logs torwache`, gültig 15 Minuten; Neustart macht einen neuen). Ohne `TORWACHE_ADMIN_ORIGIN` ist
+die Oberfläche aus.
+Im Swarm heißt der Befehl für das Log `docker service logs torwache_torwache` (`<Stack-Name>_torwache`; vor dem
+23.12.2026 eingerichtete Stacks heißen meist `guard`).
+
+## Passkey verloren
+
+Wer auf der Maschine des Dienstes einen Befehl ausführen kann, macht einen neuen Einrichtungslink (15 Minuten,
+einmal). Im Swarm auf dem Server, auf dem der Dienst läuft (`torwache` ist der Stack-Name, bei älteren Stacks
+meist `guard`):
+
+```sh
+docker exec "$(docker ps -q --filter label=com.docker.swarm.service.name=torwache_torwache)" torwache recovery-link
+```
+
+Mit Compose, im Betriebsordner:
+
+```sh
+docker compose -f stack.yml exec torwache torwache recovery-link
+```
+
+Den Link im Browser öffnen, den bisherigen Namen eingeben, den neuen Passkey einrichten und den verlorenen unter „Zugänge“
+entfernen. Mit einem anderen Namen entsteht ein zweiter Zugang.
 
 ## Image selbst bauen (für Entwickler)
 
@@ -203,7 +246,8 @@ Der Besucher sieht dann nur diese Adresse. Das TLS-Zertifikat macht der Reverse-
 ### 1. Server-Adresse bekanntgeben
 
 Der Dienst muss wissen, worauf die DNS-Einträge zeigen sollen. Trage in die Datei `.env` im Betriebsordner
-(neben `stack.yml`) mindestens eine der ersten beiden Zeilen ein:
+(neben `stack.yml`) mindestens eine der ersten beiden Zeilen ein (bei der Einrichtung geht das mit
+`./setup.sh --public-host …` oder `--public-ips …`):
 
 ```sh
 TORWACHE_PUBLIC_HOST=torwache.example.org
@@ -262,7 +306,7 @@ bleibt alles wie bisher. `GET /admin/v1/integrations/<name>/embed?domain=check.k
    schon auf den Server zeigt, also erst DNS, dann Zertifikat) und HTTPS erzwingen.
 3. Der Proxy muss den `Host`-Header unverändert weitergeben (Standard) und `X-Forwarded-For` mit der echten
    Besucheradresse setzen, eingehende Werte also ersetzen.
-4. Port 8081 (Verwaltung) nie über den Proxy veröffentlichen.
+4. Port 8081 (Verwaltung) nie unter dieser Domain veröffentlichen, siehe [Verwaltungsseite öffnen](#verwaltungsseite-öffnen).
 
 ### 5. Echte Besucheradresse (auch IPv6)
 

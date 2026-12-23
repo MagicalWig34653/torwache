@@ -4,19 +4,27 @@ Für Betreiber: neue Einträge oben, eine Zeile je Änderung. `./update.sh` zeig
 die das laufende Image noch nicht kennt.
 
 - 23.12.2026: Das Widget zeigt jetzt ein Siegel im Absendeknopf des Formulars. Es nimmt die Textfarbe des Knopfs an, lässt sich über `.torwache-seal` gestalten und mit `data-seal="off"` je Formular ausblenden.
+- 23.12.2026: Neu: Verwaltungsseite im Browser (Anmeldung per Passkey, installierbar). Einschalten mit `TORWACHE_ADMIN_ORIGIN`, im Swarm fragt `deploy/swarm/setup.sh` danach; siehe `docs/deployment.md`, „Verwaltungsseite öffnen“.
 - 23.12.2026: Swarm wird wie jedes Server-Projekt eingerichtet (`deploy/swarm/setup.sh`), geändert (`deploy/swarm/settings.sh`) und aktualisiert (`deploy/swarm/update.sh`; `./update.sh` ruft es auf). `.env` nennt dann `TORWACHE_IMAGE_TAG`; einen Port öffnet nur `TORWACHE_PORT`. Auf dem Swarm-Knoten braucht es jetzt `bash` und `curl`. Images heißen jetzt `sha-<commit>`, `latest` und bei Versionen `x.y.z`.
+- 22.12.2026: Verwaltungsseite: „Hinweis nach der Prüfung“ lässt sich unter „Standardwerte“ und je Eingangsweg umschalten und zurücksetzen.
 - 22.12.2026: Die Rechenaufgabe ist vierfach so schwer (18 statt 16 Bit), das Widget rechnet dafür schneller; kein Zuschlag führt über 22 Bit. Wer `pow.bits` gespeichert hat (auch aus der alten Beispieldatei), ändert den Wert über API oder MCP. Ohne JIT (Sperrmodus) dauert die Prüfung länger.
 - 22.12.2026: Zeigt ein CNAME auf das falsche Ziel, nennt die Domain-Prüfung den CNAME und was zu ändern ist, statt A- oder AAAA-Einträge des fremden Ziels.
 - 22.12.2026: Wer den früheren Einbau-Code aus der Anleitung nutzt, entfernt `data-status="visible"` aus dem Formular; sonst wirkt `done_message = "off"` dort nicht.
 - 22.12.2026: Versand, der sich über den Tag verteilt (unter 100 je Stunde), wird jetzt auch gemeldet: ab 300 Prüfungen in 24 Stunden und dem Dreifachen eines üblichen Tages. `surge` nennt dazu die Breite des Zeitraums (`hours`).
 - 22.12.2026: Ein CNAME auf den Servernamen besteht die Domain-Prüfung auch, wenn dieser wechselnde Adressen liefert (Round Robin, DynDNS).
+- 22.12.2026: „Abgewiesen“ in der Statistik (auch API und MCP) zählt jetzt alle Gründe, auch „zu schnell“ und „falsche Lösung“; die Zahl kann dadurch höher sein als vorher.
+- 22.12.2026: `recovery-link`: Mit dem bisherigen Namen kommt der neue Passkey zum eigenen Zugang.
+- 22.12.2026: Eigene Domains: `./setup.sh --public-host` oder `--public-ips` gibt dem Server seine Adresse; die Verwaltungsseite fragt vor der ersten Domain nach.
+- 22.12.2026: Verwaltungsseite im Browser: Eingangswege mit Vorschau, Schlüssel, Statistik, Zugänge. Einschalten
+  mit `./setup.sh --admin-url` oder `TORWACHE_ADMIN_ORIGIN` in `.env`.
+- 22.12.2026: Passkey verloren? Der Befehl dafür steht in `docs/deployment.md`.
 - 22.12.2026: „Sicherheitsprüfung abgeschlossen“ lässt sich in den Einstellungen abschalten (`done_message = "off"`, für alle oder je Einbindung). Vor einem Rückweg auf ein älteres Image den Wert zurücknehmen (`{"done_message": null}`), sonst startet dieses nicht.
 - 22.12.2026: Hat der Servername keinen A- oder AAAA-Eintrag, sagt die Domain-Prüfung genau das, statt `TORWACHE_PUBLIC_HOST` zu verlangen.
 - 22.12.2026: Der Hinweis zu einem früher gespeicherten falschen Host oder Sitekey (Feld `problem`) ist ganz deutsch und nennt die Einbindung.
 - 22.12.2026: Nur bei `raise`: Schickt eine IP-Liste insgesamt sehr viele Anfragen, wird die Prüfung für ihre Adressen noch schwerer (4 statt 2 Bit).
 - 22.12.2026: Das Widget meldet auch ein Chrome ohne Fenster, das sein Automatisierungs-Merkmal versteckt (nur ein Hinweis).
 - 22.12.2026: Wer von einer Adresse 512 Prüfungen in einer Stunde holt (vierfaches `slow_at`), rechnet schwerer, auch knapp unter der 5-Minuten-Grenze. Die Adresse bleibt dafür bis zu eine Stunde im Speicher.
-- 22.12.2026: Ungewöhnlich viele Prüfungen eines Eingangswegs (verteilter Versand) stehen in Statistik und Log.
+- 22.12.2026: Ungewöhnlich viele Prüfungen eines Eingangswegs (verteilter Versand) stehen in Statistik (auch auf der Übersicht der Verwaltungsseite) und Log.
 - 22.12.2026: „Was ist neu“ bleibt auf Systemen mit BusyBox nicht mehr leer; keine englischen Compose-Hinweise mehr, wenn das Ersetzen scheitert.
 - 22.12.2026: Im Swarm hängen `restore.sh` und `update.sh` nach einem gescheiterten Rückweg nicht mehr.
 - 22.12.2026: Eine Domain nur mit AAAA-Eintrag wird nicht mehr aktiv, wenn sich die IPv4-Adresse des Servers gerade nicht nachschlagen lässt.
