@@ -13,7 +13,7 @@
   import Dialog from '$lib/components/Dialog.svelte';
   import LoadError from '$lib/components/LoadError.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
-  import { close, drawIn, tear } from '$lib/motion';
+  import { close, drawIn, tear, move } from '$lib/motion';
   import { Work } from '$lib/work.svelte';
   import { flip } from 'svelte/animate';
   import Switch from '$lib/components/Switch.svelte';
@@ -146,7 +146,7 @@
       {#snippet actions()}<Button onclick={() => open('invite')}>{@render plus()}Person einladen</Button>{/snippet}
       <ul>
         {#each load.data.people as person (person.id)}
-          <li animate:flip={{ duration: 240 }} in:drawIn out:close class="border-b-[1.5px] border-hairline py-3">
+          <li animate:flip={move} in:drawIn out:close class="border-b-[1.5px] border-hairline py-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="min-w-0">
                 <p class="title break-words">{person.name}{#if person.me}<span class="ml-1 font-normal text-muted-foreground">(du)</span>{/if}</p>
@@ -194,7 +194,7 @@
       {#if load.data.keys.length}
         <ul>
           {#each load.data.keys as key (key.id)}
-            <li animate:flip={{ duration: 240 }} in:drawIn out:close class="flex flex-wrap items-center justify-between gap-2 border-b-[1.5px] border-hairline py-3">
+            <li animate:flip={move} in:drawIn out:close class="flex flex-wrap items-center justify-between gap-2 border-b-[1.5px] border-hairline py-3">
               <div class="min-w-0">
                 <p class="title break-words">{key.name}</p>
                 <p class="text-sm text-muted-foreground">{key.write ? 'Lesen und ändern' : 'Nur lesen'} · {key.last_used ? `zuletzt ${ago(key.last_used)}` : 'noch nie benutzt'}</p>

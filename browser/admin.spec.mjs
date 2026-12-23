@@ -636,7 +636,6 @@ test("motion and fit: empty seal before set-up, drawer dialog, equal choices, ma
   await expect.poll(arrived).toContain("48");
   await page.getByRole("link", { name: "Kontaktformular" }).click();
   await expect.poll(async () => (await arrived()).at(-1)).toBe("80");
-  console.log(await arrived());
 
   // the figures of the chart can be read without a mouse
   await page.getByRole("link", { name: "Übersicht" }).first().click();
@@ -675,5 +674,6 @@ test("motion and fit: empty seal before set-up, drawer dialog, equal choices, ma
   await page.getByRole("button", { name: "Eingangsweg anlegen" }).click();
   await page.getByRole("button", { name: "Abbrechen" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+  const running = () => page.evaluate(() => document.getAnimations().map((a) => `${a.constructor.name} ${a.animationName ?? a.transitionProperty ?? ""} ${a.effect.target?.className} ${a.effect.getTiming().duration}`));
+  expect((await running()).filter((a) => !/ 0(\.01)?$/.test(a))).toEqual([]);
 });

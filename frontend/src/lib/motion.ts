@@ -5,6 +5,9 @@ export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 export const EASE = 'cubic-bezier(0.3, 0.8, 0.3, 1)';
 const ms = (duration: number) => (calm() ? 0 : duration);
 
+/** The rest of a list moves up. */
+export const move = { duration: () => ms(240) };
+
 /** A new entry is drawn in from the left. */
 export const drawIn = (_: Element) => ({ duration: ms(280), easing: cubicOut, css: (t: number) => `clip-path: inset(0 ${(1 - t) * 100}% 0 0)` });
 /** A removed entry closes towards the right. */

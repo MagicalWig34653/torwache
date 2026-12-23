@@ -14,7 +14,7 @@
   import Card from '$lib/components/Card.svelte';
   import Changes from '$lib/components/Changes.svelte';
   import Count from '$lib/components/Count.svelte';
-  import { calm, close, drawIn } from '$lib/motion';
+  import { calm, close, drawIn, move } from '$lib/motion';
   import { flip } from 'svelte/animate';
   import Chart from '$lib/components/Chart.svelte';
   import Checks from '$lib/components/Checks.svelte';
@@ -150,7 +150,7 @@
         <p class="mb-1 text-sm font-medium">Websites, auf denen das Formular steht</p>
         <ul class="mb-4 flex flex-wrap items-center gap-2">
           {#each shown.values.hosts.value as host (host)}
-            <li animate:flip={{ duration: 240 }} in:drawIn out:close class="flex items-center gap-1 border-[1.5px] border-input py-1 pr-1 pl-3 text-sm break-all">
+            <li animate:flip={move} in:drawIn out:close class="flex items-center gap-1 border-[1.5px] border-input py-1 pr-1 pl-3 text-sm break-all">
               {host}
               {#if shown.values.hosts.value.length > 1}
                 <button type="button" class="relative size-7 after:absolute after:-inset-2" aria-label="{host} entfernen" onclick={() => draft.edit({ hosts: shown.values.hosts.value.filter((h: string) => h !== host) })}>×</button>

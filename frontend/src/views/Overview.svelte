@@ -12,7 +12,7 @@
   import Badge from '$lib/components/Badge.svelte';
   import Card from '$lib/components/Card.svelte';
   import Count from '$lib/components/Count.svelte';
-  import { close, drawIn, marker, tear } from '$lib/motion';
+  import { close, drawIn, marker, tear, move } from '$lib/motion';
   import { Work } from '$lib/work.svelte';
   import { flip } from 'svelte/animate';
   import Chart from '$lib/components/Chart.svelte';
@@ -196,7 +196,7 @@
           <span></span><span>Name</span><span>Website</span><span>Zustand</span><span class="text-right">Bestanden</span><span class="text-right">Abgewiesen</span><span></span>
         </li>
         {#each rows as w (w.name)}
-          <li animate:flip={{ duration: 240 }} in:drawIn out:close class="row relative grid grid-cols-[3.25rem_1fr_auto] items-center gap-x-3 gap-y-0.5 border-b-[1.5px] border-hairline py-2.5 xl:grid-cols-[3.25rem_2fr_2fr_1.5fr_1fr_1fr_1rem] {w.removed ? '' : 'pr-5 hover:bg-card xl:pr-0'}">
+          <li animate:flip={move} in:drawIn out:close class="row relative grid grid-cols-[3.25rem_1fr_auto] items-center gap-x-3 gap-y-0.5 border-b-[1.5px] border-hairline py-2.5 xl:grid-cols-[3.25rem_2fr_2fr_1.5fr_1fr_1fr_1rem] {w.removed ? '' : 'pr-5 hover:bg-card xl:pr-0'}">
             <span class="row-span-3 self-center xl:row-span-1"><Seal name={w.name} state={sealOf(w.state)} travel={w.name} /></span>
             {#if w.removed}
               <span class="title col-span-2 break-words text-muted-foreground xl:col-span-1">{w.title}</span>

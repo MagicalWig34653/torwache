@@ -9,7 +9,7 @@
   import Confirm from '$lib/components/Confirm.svelte';
   import LoadError from '$lib/components/LoadError.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
-  import { close, drawIn, flow, tear } from '$lib/motion';
+  import { close, drawIn, flow, tear, move } from '$lib/motion';
   import { Work } from '$lib/work.svelte';
   import { flip } from 'svelte/animate';
   const work = new Work();
@@ -88,7 +88,7 @@
     </Card>
 
     {#each load.data.domains as d (d.name)}
-      <div animate:flip={{ duration: 240 }} in:drawIn out:close>
+      <div animate:flip={move} in:drawIn out:close>
       <Card title={d.name}>
         {#snippet actions()}<span class="{states[d.state]?.[1]}">{states[d.state]?.[0]}</span>{/snippet}
         <p class="mb-2">{d.status_text}</p>

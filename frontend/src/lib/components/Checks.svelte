@@ -2,7 +2,7 @@
   import { checks, merge, type Check } from '$lib/settings';
   import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
-  import { close, drawIn } from '$lib/motion';
+  import { close, drawIn, move } from '$lib/motion';
   import { flip } from 'svelte/animate';
 
   /** The table of all checks. `shown` are the values with the draft applied (from a dry run). */
@@ -75,7 +75,7 @@
     <div>
       <ul class="mb-2 flex flex-wrap gap-2">
         {#each shown.exempt_ips.value as n (n)}
-          <li animate:flip={{ duration: 240 }} in:drawIn out:close class="flex items-center gap-1 border-[1.5px] border-input py-1 pr-1 pl-3 text-sm break-all">
+          <li animate:flip={move} in:drawIn out:close class="flex items-center gap-1 border-[1.5px] border-input py-1 pr-1 pl-3 text-sm break-all">
             {n}
             <button type="button" class="relative size-7 after:absolute after:-inset-2" aria-label="{n} entfernen" onclick={() => edit({ exempt_ips: shown.exempt_ips.value.filter((x: string) => x !== n) })}>×</button>
           </li>
