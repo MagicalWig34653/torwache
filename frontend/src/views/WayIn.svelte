@@ -89,6 +89,7 @@
     draft.discard(); // nothing left to save: a later save would create the way again
     dialog = null; // the question is gone, so that the seal is seen tearing
     torn = true; // and nothing on this page can be used any more
+    scrollTo(0, 0); // the button is far down, the seal at the top
     const here = route.path;
     if (!calm()) await new Promise((done) => setTimeout(done, 540));
     if (route.path !== here) return; // already somewhere else
