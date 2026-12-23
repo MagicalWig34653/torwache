@@ -118,6 +118,12 @@ export const listNames: Record<string, string> = {
   datacenter: 'Rechenzentren',
 };
 
+export const listHints: Record<string, string> = {
+  tor: 'Anonymisierungsnetz',
+  spamhaus_drop: 'Netze, die für Missbrauch bekannt sind',
+  datacenter: 'Server statt Haushalte',
+};
+
 export const stateNames: Record<string, [string, string]> = {
   ok: ['Geschützt', 'good'],
   weakened: ['Schutz abgeschwächt', 'warn'],
