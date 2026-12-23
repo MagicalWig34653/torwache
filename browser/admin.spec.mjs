@@ -543,3 +543,42 @@ test("touch: every control is at least 44 px and fields stay usable on phone and
   await expect(page.getByRole("alert")).toContainText("gilt nicht mehr");
   expect(await smallTargets(page), "used setup link").toEqual([]);
 });
+
+test("hig: the page speaks in the words of its choices, marks wrong input and says why it signs out", async ({ page }) => {
+  await setUp(page);
+  await page.evaluate(() => fetch("/admin/v1/integrations/kontaktformular", {
+    method: "PATCH", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title: "Kontaktformular", hosts: ["www.example.org"] }),
+  }));
+  const bar = page.getByRole("region", { name: "Ungespeicherte Änderungen" });
+  const nav = page.getByRole("navigation");
+  await nav.getByRole("link", { name: "Standardwerte" }).click();
+  await page.getByLabel("Versuche je Adresse").selectOption({ label: "Streng" });
+  await bar.getByRole("button", { name: "Speichern" }).click();
+  await expect(bar).toHaveCount(0);
+  // the history names the choice, not the numbers behind it
+  await expect(page.getByText("Versuche je Adresse von „Standardwert“ auf „Streng“")).toBeVisible();
+  await expect(page.locator("main")).not.toContainText("Versuche bis");
+  await page.getByRole("button", { name: "Versuche je Adresse zurücksetzen" }).click();
+  await expect(bar).toContainText("Versuche je Adresse");
+  await expect(bar).not.toContainText("Herkunft");
+  await bar.getByRole("button", { name: "Verwerfen" }).click();
+
+  // wrong input is marked at its field
+  await page.getByLabel("Adresse oder Netz").fill("not a network");
+  await page.getByRole("button", { name: "Hinzufügen" }).click();
+  await expect(page.getByLabel("Adresse oder Netz")).toHaveAttribute("aria-invalid", "true");
+  await bar.getByRole("button", { name: "Verwerfen" }).click();
+
+  // the browser tab names the way in, and the list again afterwards
+  await nav.getByRole("link", { name: "Übersicht" }).click();
+  await page.getByRole("link", { name: "Kontaktformular" }).click();
+  await expect(page).toHaveTitle("Kontaktformular · Torwache");
+  await nav.getByRole("link", { name: "Übersicht" }).click();
+  await expect(page).toHaveTitle("Übersicht · Torwache");
+
+  // an ended session is explained on the sign-in page
+  await page.context().clearCookies();
+  await nav.getByRole("link", { name: "Domains" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Du wurdest abgemeldet" })).toBeVisible();
+});
