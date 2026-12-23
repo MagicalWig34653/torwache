@@ -61,8 +61,8 @@
     <Button size="lg" disabled={busy} onclick={passkey}>Mit Passkey anmelden</Button>
     {#if passwordOn}
       <form class="grid gap-3 border-t-[1.5px] border-hairline pt-4" onsubmit={withPassword}>
-        <div class="grid gap-1"><Label for="name">Benutzername</Label><Input id="name" autocomplete="username" required bind:value={name} /></div>
-        <div class="grid gap-1"><Label for="password">Passwort</Label><Input id="password" type="password" autocomplete="current-password" required bind:value={password} /></div>
+        <div class="grid gap-2"><Label for="name">Benutzername</Label><Input id="name" autocomplete="username" required bind:value={name} /></div>
+        <div class="grid gap-2"><Label for="password">Passwort</Label><Input id="password" type="password" autocomplete="current-password" required bind:value={password} /></div>
         <Button variant="outline" type="submit" disabled={busy}>Mit Passwort anmelden</Button>
       </form>
     {/if}

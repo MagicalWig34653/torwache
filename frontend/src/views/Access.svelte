@@ -162,7 +162,7 @@
                 {#each person.passkeys as key (key.id)}
                   <li class="flex flex-wrap items-center justify-between gap-2 py-1">
                     <span class="break-words">{key.label} <span class="text-sm text-muted-foreground">· zuletzt {ago(key.last_used ?? key.created)}</span></span>
-                    <button type="button" class="lk min-h-9 text-destructive" aria-label="Passkey {key.label} entfernen" onclick={() => confirm(`Passkey „${key.label}“ entfernen?`, 'Mit diesem Gerät kannst du dich danach nicht mehr anmelden.', 'Passkey entfernen', `/admin/v1/passkeys/${key.id}`)}>Entfernen</button>
+                    <button type="button" class="lk min-h-11 text-destructive" aria-label="Passkey {key.label} entfernen" onclick={() => confirm(`Passkey „${key.label}“ entfernen?`, 'Mit diesem Gerät kannst du dich danach nicht mehr anmelden.', 'Passkey entfernen', `/admin/v1/passkeys/${key.id}`)}>Entfernen</button>
                   </li>
                 {/each}
               </ul>
@@ -209,7 +209,7 @@
 {#if dialog?.kind === 'invite'}
   <Dialog title="Person einladen" close={() => (dialog = null)}>
     <form class="grid gap-3" onsubmit={invite}>
-      <div class="grid gap-1"><Label for="person">Name der Person</Label><Input id="person" required maxlength={60} bind:value={name} /></div>
+      <div class="grid gap-2"><Label for="person">Name der Person</Label><Input id="person" required maxlength={60} bind:value={name} /></div>
       <p class="text-sm text-muted-foreground">Du bekommst einen Link, den du der Person selbst schickst. Er gilt 15 Minuten und nur einmal. Alle Personen dürfen dasselbe.</p>
       {#if failed}<p role="alert" class="text-destructive">{failed}</p>{/if}
       <div class="flex justify-end gap-2">
@@ -230,7 +230,7 @@
 {:else if dialog?.kind === 'connect'}
   <Dialog title="Assistent verbinden" close={() => (dialog = null)}>
     <form class="grid gap-3" onsubmit={connect}>
-      <div class="grid gap-1"><Label for="assistant">Name</Label><Input id="assistant" required maxlength={60} placeholder="z. B. Claude" bind:value={name} /></div>
+      <div class="grid gap-2"><Label for="assistant">Name</Label><Input id="assistant" required maxlength={60} placeholder="z. B. Claude" bind:value={name} /></div>
       <fieldset class="grid gap-2">
         <legend class="mb-1 text-sm font-medium">Darf</legend>
         <label class="flex min-h-9 items-center gap-2"><input type="radio" name="may" checked={!write} onchange={() => (write = false)} />Nur lesen</label>
@@ -254,7 +254,7 @@
   <Dialog title="Passwort festlegen" close={() => (dialog = null)}>
     <form class="grid gap-3" onsubmit={setPassword}>
       <p class="text-muted-foreground">Dein Benutzername ist <strong>{session.me?.actor}</strong>.</p>
-      <div class="grid gap-1"><Label for="new-password">Neues Passwort (mindestens 12 Zeichen)</Label><Input id="new-password" type="password" autocomplete="new-password" required minlength={12} bind:value={password} /></div>
+      <div class="grid gap-2"><Label for="new-password">Neues Passwort (mindestens 12 Zeichen)</Label><Input id="new-password" type="password" autocomplete="new-password" required minlength={12} bind:value={password} /></div>
       {#if failed}<p role="alert" class="text-destructive">{failed}</p>{/if}
       <div class="flex justify-end gap-2">
         <Button variant="outline" onclick={() => (dialog = null)}>Abbrechen</Button>

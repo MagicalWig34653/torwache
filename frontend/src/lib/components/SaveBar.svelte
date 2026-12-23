@@ -5,7 +5,7 @@
 </script>
 
 {#if draft.dirty}
-  <div class="savebar sticky bottom-16 z-10 mt-6 flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 md:bottom-3" role="region" aria-label="Ungespeicherte Änderungen">
+  <div class="savebar sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 mt-6 flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 md:bottom-3" role="region" aria-label="Ungespeicherte Änderungen">
     <div class="min-w-0" aria-live="polite">
       {#if draft.error}
         <p role="alert">{draft.error}</p>
@@ -16,7 +16,7 @@
     </div>
     <div class="ml-auto flex gap-2">
       <Button variant="outline" class="text-primary-foreground hover:bg-transparent" onclick={() => draft.discard()}>Verwerfen</Button>
-      <Button class="bg-card text-foreground hover:bg-background" disabled={draft.busy || !!draft.error || !draft.preview} onclick={save}>Speichern</Button>
+      <Button class="bg-card text-foreground hover:bg-background disabled:bg-transparent disabled:text-primary-foreground disabled:shadow-[inset_0_0_0_1.5px_currentColor] disabled:[border-style:dashed]" disabled={draft.busy || !!draft.error || !draft.preview} onclick={save}>Speichern</Button>
     </div>
   </div>
 {/if}

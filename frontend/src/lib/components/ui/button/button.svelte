@@ -7,10 +7,10 @@
   } from 'svelte/elements';
 
   export const buttonVariants = tv({
-    base: "bt [&_svg:not([class*='size-'])]:size-4 group/button inline-flex shrink-0 items-center justify-center whitespace-nowrap border-0 select-none disabled:pointer-events-none disabled:opacity-40 aria-disabled:opacity-40 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+    base: "bt [&_svg:not([class*='size-'])]:size-4 group/button inline-flex shrink-0 items-center justify-center whitespace-nowrap border-0 select-none disabled:pointer-events-none disabled:text-muted-foreground disabled:shadow-[inset_0_0_0_1.5px_var(--hairline)] aria-disabled:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0",
     variants: {
       variant: {
-        default: 'bg-primary text-primary-foreground hover:bg-(--accent-hover)',
+        default: 'bg-primary text-primary-foreground hover:bg-(--accent-hover) disabled:bg-wash',
         outline: 'text-foreground shadow-[inset_0_0_0_1.5px_currentColor] hover:bg-wash',
         secondary: 'bg-wash text-foreground',
         ghost: 'text-foreground hover:bg-wash',

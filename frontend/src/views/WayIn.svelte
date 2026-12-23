@@ -98,10 +98,10 @@
   <div class="mt-3"><Skeleton /></div>
 {:else}
   <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
-    <div class="flex min-w-0 items-center gap-4">
-      <Seal {name} state={sealOf(load.data.unreachable ? 'unreachable' : way.state)} size="size-16 sm:size-20" />
+    <div class="flex min-w-0 items-center gap-3 sm:gap-4">
+      <Seal {name} state={sealOf(load.data.unreachable ? 'unreachable' : way.state)} size="size-12 sm:size-20" />
       <div class="min-w-0">
-        <h1 class="break-words">{shown.title}</h1>
+        <h1 class="break-words hyphens-auto max-sm:text-[1.625rem]">{shown.title}</h1>
         <p class="break-all text-muted-foreground">{shown.values.hosts.value.join(', ')}</p>
       </div>
     </div>
@@ -136,7 +136,7 @@
         <Chart bars={bars(week, load.data.stats ? [load.data.stats] : [])} />
       </Card>
       <Card title="Allgemein">
-        <div class="mb-4 grid gap-1">
+        <div class="mb-4 grid gap-2">
           <Label for="title">Name</Label>
           <Input id="title" maxlength={80} value={shown.title} onchange={(e: Event) => draft.edit({ title: (e.currentTarget as HTMLInputElement).value.trim() || null })} />
         </div>
@@ -146,14 +146,14 @@
             <li class="flex items-center gap-1 border-[1.5px] border-input py-1 pr-1 pl-3 text-sm break-all">
               {host}
               {#if shown.values.hosts.value.length > 1}
-                <button type="button" class="size-7" aria-label="{host} entfernen" onclick={() => draft.edit({ hosts: shown.values.hosts.value.filter((h: string) => h !== host) })}>×</button>
+                <button type="button" class="relative size-7 after:absolute after:-inset-2" aria-label="{host} entfernen" onclick={() => draft.edit({ hosts: shown.values.hosts.value.filter((h: string) => h !== host) })}>×</button>
               {:else}<span class="w-2"></span>{/if}
             </li>
           {/each}
-          <li><button type="button" class="lk min-h-9 text-link" onclick={() => (dialog = 'host')}>Website hinzufügen</button></li>
+          <li><button type="button" class="lk min-h-11 text-link" onclick={() => (dialog = 'host')}>Website hinzufügen</button></li>
         </ul>
         <p class="mb-1 text-sm font-medium">Kennung für die Website</p>
-        <p class="break-all"><code>{way.sitekey}</code> <button type="button" class="lk min-h-9 text-link" onclick={() => (dialog = 'install')}>Einbau-Anleitung</button></p>
+        <p class="break-all"><code>{way.sitekey}</code> <button type="button" class="lk min-h-11 text-link" onclick={() => (dialog = 'install')}>Einbau-Anleitung</button></p>
         <p class="text-sm text-muted-foreground">Steht öffentlich im Formular und sagt Torwache, welcher Eingangsweg gemeint ist.</p>
       </Card>
     </div>
@@ -191,7 +191,7 @@
 {#if dialog === 'host'}
   <Dialog title="Website hinzufügen" close={() => (dialog = null)}>
     <form class="grid gap-3" onsubmit={addHost}>
-      <div class="grid gap-1"><Label for="host">Website, auf der das Formular steht</Label><Input id="host" required placeholder="shop.example.org" bind:value={newHost} /></div>
+      <div class="grid gap-2"><Label for="host">Website, auf der das Formular steht</Label><Input id="host" required placeholder="shop.example.org" bind:value={newHost} /></div>
       <div class="flex justify-end gap-2">
         <Button variant="outline" onclick={() => (dialog = null)}>Abbrechen</Button>
         <Button type="submit">Übernehmen</Button>

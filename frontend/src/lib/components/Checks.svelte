@@ -40,7 +40,7 @@
       <strong class="text-link">Geändert, nicht gespeichert</strong>
     {:else if own}
       <strong class="text-link">Eigener Wert</strong> ·
-      <button type="button" class="lk min-h-8 text-link" aria-label="{label} zurücksetzen" onclick={() => edit(reset)}>Zurücksetzen</button>
+      <button type="button" class="lk min-h-11 text-link" aria-label="{label} zurücksetzen" onclick={() => edit(reset)}>Zurücksetzen</button>
     {:else}
       <span class="text-muted-foreground">{origin === 'way' ? 'Standardwert' : 'Voreinstellung'}</span>
     {/if}
@@ -75,7 +75,7 @@
         {#each shown.exempt_ips.value as n (n)}
           <li class="flex items-center gap-1 border-[1.5px] border-input py-1 pr-1 pl-3 text-sm break-all">
             {n}
-            <button type="button" class="size-7" aria-label="{n} entfernen" onclick={() => edit({ exempt_ips: shown.exempt_ips.value.filter((x: string) => x !== n) })}>×</button>
+            <button type="button" class="relative size-7 after:absolute after:-inset-2" aria-label="{n} entfernen" onclick={() => edit({ exempt_ips: shown.exempt_ips.value.filter((x: string) => x !== n) })}>×</button>
           </li>
         {:else}
           <li class="text-sm text-muted-foreground">keine</li>

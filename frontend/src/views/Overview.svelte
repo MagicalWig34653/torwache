@@ -186,21 +186,22 @@
     <Card title="Eingangswege">
       {#snippet actions()}<Button onclick={open}>Eingangsweg anlegen</Button>{/snippet}
       <ul>
-        <li class="hidden grid-cols-[3.25rem_2fr_2fr_1.5fr_1fr_1fr] gap-3 border-b-[1.5px] border-border pb-2 text-sm text-muted-foreground xl:grid" aria-hidden="true">
-          <span></span><span>Name</span><span>Website</span><span>Zustand</span><span class="text-right">Bestanden</span><span class="text-right">Abgewiesen</span>
+        <li class="hidden grid-cols-[3.25rem_2fr_2fr_1.5fr_1fr_1fr_1rem] gap-3 border-b-[1.5px] border-border pb-2 text-sm text-muted-foreground xl:grid" aria-hidden="true">
+          <span></span><span>Name</span><span>Website</span><span>Zustand</span><span class="text-right">Bestanden</span><span class="text-right">Abgewiesen</span><span></span>
         </li>
         {#each rows as w (w.name)}
-          <li class="grid grid-cols-[3.25rem_1fr_auto] items-center gap-x-3 gap-y-0.5 border-b-[1.5px] border-hairline py-2.5 xl:grid-cols-[3.25rem_2fr_2fr_1.5fr_1fr_1fr]">
+          <li class="relative grid grid-cols-[3.25rem_1fr_auto] items-center gap-x-3 gap-y-0.5 border-b-[1.5px] border-hairline py-2.5 xl:grid-cols-[3.25rem_2fr_2fr_1.5fr_1fr_1fr_1rem] {w.removed ? '' : 'pr-5 hover:bg-card xl:pr-0'}">
             <span class="row-span-3 self-center xl:row-span-1"><Seal name={w.name} state={sealOf(w.state)} /></span>
             {#if w.removed}
               <span class="title col-span-2 break-words text-muted-foreground xl:col-span-1">{w.title}</span>
             {:else}
-              <a href="/integrations/{w.name}" use:link class="title col-span-2 min-h-7 break-words underline-offset-4 hover:underline xl:col-span-1">{w.title}</a>
+              <a href="/integrations/{w.name}" use:link class="title col-span-2 break-words after:absolute after:inset-0 xl:col-span-1">{w.title}</a>
             {/if}
             <span class="order-3 col-span-2 text-sm break-all text-muted-foreground xl:order-none xl:col-span-1 xl:text-base">{w.values?.hosts.value.join(', ') ?? ''}</span>
             <span class="order-2 col-span-2 xl:order-none xl:col-span-1"><Badge state={w.state} /></span>
             <span class="order-4 col-start-2 text-sm tabular-nums xl:order-none xl:col-start-auto xl:text-right xl:text-base">{number(w.passed)}<span class="ml-1 xl:sr-only">bestanden</span></span>
             <span class="order-5 text-right text-sm tabular-nums xl:order-none xl:text-base">{number(w.rejected)}<span class="ml-1 xl:sr-only">abgewiesen</span></span>
+            {#if !w.removed}<span class="absolute top-1/2 right-0 -translate-y-1/2 text-xl xl:static xl:translate-y-0 xl:justify-self-end" aria-hidden="true">›</span>{/if}
           </li>
         {/each}
       </ul>
@@ -213,12 +214,12 @@
     {#if creating === 'form'}
       <form class="grid gap-3" onsubmit={show}>
         <p class="text-muted-foreground">Für jede Stelle, an der Besucher etwas abschicken, einen eigenen.</p>
-        <div class="grid gap-1">
+        <div class="grid gap-2">
           <Label for="title">Name</Label>
           <Input id="title" required maxlength={80} placeholder="z. B. Kontaktformular" bind:value={title} />
           <p class="text-sm text-muted-foreground">Nur für dich, z. B. in der Statistik.</p>
         </div>
-        <div class="grid gap-1">
+        <div class="grid gap-2">
           <Label for="host">Website, auf der das Formular steht</Label>
           <Input id="host" required placeholder="www.example.org" bind:value={host} />
         </div>
@@ -229,7 +230,7 @@
         </div>
       </form>
     {:else}
-      <dl class="mb-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+      <dl class="mb-4 grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-4 gap-y-1">
         <dt class="text-muted-foreground">Name</dt><dd class="break-words">{preview.title}</dd>
         <dt class="text-muted-foreground">Website</dt><dd class="break-all">{preview.values.hosts.value.join(', ')}</dd>
         {#each checks as check}

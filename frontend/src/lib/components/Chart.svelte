@@ -68,5 +68,5 @@
   <div class="mt-1 flex text-xs text-muted-foreground" aria-hidden="true">
     {#each bars as b, i}<span class="min-w-0 flex-1 overflow-visible text-center whitespace-nowrap">{i % step === 0 ? b.label : ''}</span>{/each}
   </div>
-  <figcaption class="mt-3 text-sm text-muted-foreground">Grüne Linien: bestanden. Rote Risse: abgewiesen.</figcaption>
+  <figcaption class="mt-3 text-sm text-muted-foreground">Linien: bestanden. Rote Risse: abgewiesen.</figcaption>
 </figure>

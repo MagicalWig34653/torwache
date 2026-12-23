@@ -491,6 +491,13 @@ test("the design language: own fonts, a seal per way in that follows its state, 
   await expect(page.locator("body")).toHaveCSS("background-color", "rgb(15, 38, 32)");
   await page.setViewportSize({ width: 320, height: 700 });
   await noHorizontalScroll(page);
+  // the whole row opens the way in, and on a narrow phone its title stays one word
+  await row.locator("canvas").click({ force: true });
+  await expect(heading).toBeVisible();
+  expect((await heading.boundingBox()).height).toBeLessThan(45);
+  await noHorizontalScroll(page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(page.getByRole("navigation", { name: "Bereiche" })).toHaveCSS("box-shadow", /inset/);
 });
 
 test("loading, a failing server, an old link and a way in that is not there", async ({ page }) => {

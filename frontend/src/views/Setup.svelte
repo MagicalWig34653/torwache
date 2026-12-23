@@ -56,9 +56,9 @@
     </p>
     <form class="grid gap-3" onsubmit={setUp}>
       {#if step.kind === 'first' || step.kind === 'recovery'}
-        <div class="grid gap-1"><Label for="label">{step.kind === 'recovery' ? 'Dein bisheriger Name' : 'Dein Name'}</Label><Input id="label" autocomplete="name" required maxlength={60} bind:value={label} /></div>
+        <div class="grid gap-2"><Label for="label">{step.kind === 'recovery' ? 'Dein bisheriger Name' : 'Dein Name'}</Label><Input id="label" autocomplete="name" required maxlength={60} bind:value={label} /></div>
       {:else if step.kind === 'passkey'}
-        <div class="grid gap-1"><Label for="label">Name für diesen Passkey</Label><Input id="label" required maxlength={60} placeholder="z. B. Handy" bind:value={label} /></div>
+        <div class="grid gap-2"><Label for="label">Name für diesen Passkey</Label><Input id="label" required maxlength={60} placeholder="z. B. Handy" bind:value={label} /></div>
       {/if}
       <Button type="submit" size="lg" disabled={busy}>Passkey anlegen</Button>
     </form>
