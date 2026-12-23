@@ -156,6 +156,7 @@ valid_mem() { [[ "$1" =~ ^([0-9]+[bBkKmMgG]?)$ ]] || bad "Speicher-Limit wie 512
 valid_domain() { { valid_host "$1" 2>/dev/null && [ "$1" = "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" ]; } || bad "Adresse in Kleinbuchstaben ohne https://, Port oder Pfad, z. B. www.example.org"; }
 valid_list() { [[ "$1" =~ ^[0-9A-Fa-f.:/,]*$ ]] || bad "IP-Adressen oder Netze, kommagetrennt (leer = keine)"; }
 valid_optional_host() { [ -z "$1" ] || valid_host "$1"; }
+valid_optional_url() { [ -z "$1" ] || [[ "$1" =~ ^(https://[a-z0-9.-]+|http://localhost)(:[0-9]{1,5})?$ ]] || bad "https://name, ohne Pfad (leer = keine)"; }
 
 # ---------------------------------------------------------------- docker helpers
 docker_ok() { [ "$DRY" = 1 ] && return 1; docker "$@" >/dev/null 2>&1; }
@@ -255,6 +256,12 @@ ask TORWACHE_PROXIES "Adresse oder Netz des Reverse Proxys, kommagetrennt (leer 
   "Nur von dort gilt X-Forwarded-For. Ohne Eintrag teilen sich alle Besucher hinter dem Proxy eine Rate."
 ask TORWACHE_PUBLIC_HOST "Eigene öffentliche Adresse von Torwache für die Domain-Prüfung (leer = keine)" "" valid_optional_host
 TORWACHE_PUBLIC_IPS="$(get TORWACHE_PUBLIC_IPS '')"
+ask TORWACHE_ADMIN_ORIGIN "Adresse der Verwaltungsseite, z. B. https://verwaltung.example.org (leer = aus)" "" valid_optional_url \
+  "Die Verwaltungsseite bekommt eine eigene Adresse; der Reverse Proxy erreicht sie im Stack-Netz auf torwache:8081."
+TORWACHE_PUBLIC_URL="$(get TORWACHE_PUBLIC_URL '')"
+if [ -n "$TORWACHE_ADMIN_ORIGIN" ]; then
+  ask TORWACHE_PUBLIC_URL "Öffentliche Adresse von Torwache für die Einbau-Anleitung (leer = keine)" "$TORWACHE_PUBLIC_URL" valid_optional_url
+fi
 
 if [ "$DRY" = 0 ] && [ "$SKIP_CHECKS" = 0 ] && ! docker_ok service inspect "${TORWACHE_STACK}_torwache"; then
   if curl -s -o /dev/null -m 2 "http://127.0.0.1:${TORWACHE_PORT}"; then die "Port ${TORWACHE_PORT} ist schon belegt (anderen Port wählen oder --skip-checks)"; fi
@@ -293,6 +300,7 @@ Image:             ${IMAGE_REPO}:${TORWACHE_IMAGE_TAG}
 Website:           ${HOST:-(aus settings.local.toml)}
 Port:              $TORWACHE_PORT
 Reverse Proxy:     ${TORWACHE_PROXIES:-(noch keiner eingetragen)}
+Verwaltungsseite:  ${TORWACHE_ADMIN_ORIGIN:-(aus)}
 Env-Datei:         $OUT_ENV (Modus 600)
 EOF
 if [ "$DRY" = 0 ] && [ "$YES" = 0 ] && [ "$NONINTERACTIVE" = 0 ]; then
@@ -316,6 +324,12 @@ write_env() {
     [ -z "$TORWACHE_PROXIES" ] || echo "TORWACHE_PROXIES=$TORWACHE_PROXIES"
     [ -z "$TORWACHE_PUBLIC_HOST" ] || echo "TORWACHE_PUBLIC_HOST=$TORWACHE_PUBLIC_HOST"
     [ -z "$TORWACHE_PUBLIC_IPS" ] || echo "TORWACHE_PUBLIC_IPS=$TORWACHE_PUBLIC_IPS"
+    if [ -n "$TORWACHE_ADMIN_ORIGIN" ]; then
+      echo "TORWACHE_ADMIN_ORIGIN=$TORWACHE_ADMIN_ORIGIN"
+      # reachable inside the stack network only, never published on the node
+      echo "TORWACHE_ADMIN_ADDRESS=0.0.0.0:8081"
+    fi
+    [ -z "$TORWACHE_PUBLIC_URL" ] || echo "TORWACHE_PUBLIC_URL=$TORWACHE_PUBLIC_URL"
     echo "TORWACHE_SETTINGS_FILE=./settings.local.toml"
     echo "TORWACHE_KEY_SECRET=$TORWACHE_KEY_SECRET"
     echo "ADMIN_TOKEN_SECRET=$ADMIN_TOKEN_SECRET"
@@ -329,7 +343,7 @@ write_env() {
       if [[ "$line" =~ ^([A-Z][A-Z0-9_]*)= ]]; then
         key="${BASH_REMATCH[1]}"
         ! grep -q "^${key}=" "$tmp" || continue
-        case "$key" in TORWACHE_IMAGE|TORWACHE_IMAGE_REPO|TORWACHE_PROXIES|TORWACHE_PUBLIC_HOST) continue ;; esac
+        case "$key" in TORWACHE_IMAGE|TORWACHE_IMAGE_REPO|TORWACHE_PROXIES|TORWACHE_PUBLIC_HOST|TORWACHE_ADMIN_ORIGIN|TORWACHE_PUBLIC_URL) continue ;; esac
       fi
       printf '%s\n' "$line" >> "$tmp"
     done < "$ENV_FILE"
@@ -417,6 +431,10 @@ echo "  1. Reverse Proxy (TLS) auf Port $TORWACHE_PORT dieses Knotens zeigen las
 echo "  2. In das Formular: sitekey sk_contact_0001 (Widget, siehe README auf main)"
 echo "  3. Backups einrichten: ./backup.sh (Daten und Schlüssel), Rückweg: ./restore.sh"
 echo "  4. Updates: deploy/swarm/update.sh"
+if [ -n "$TORWACHE_ADMIN_ORIGIN" ]; then
+  echo "  5. Verwaltungsseite: Reverse Proxy im Netz ${TORWACHE_STACK}_default: $TORWACHE_ADMIN_ORIGIN auf http://torwache:8081 leiten,"
+  echo "     dann den Einrichtungslink öffnen: docker service logs ${TORWACHE_STACK}_torwache 2>&1 | grep 'setup link'"
+fi
 [ "$SWARM_CREATED" = 0 ] || echo "  Hinweis: Dieses Skript hat den Swarm initialisiert ('docker swarm leave --force' macht das rückgängig)."
 if [ "$HEALTH_OK" = 0 ]; then
   echo "Health-Prüfung nicht erfolgreich: docker service ps ${TORWACHE_STACK}_torwache; docker service logs ${TORWACHE_STACK}_torwache" >&2
