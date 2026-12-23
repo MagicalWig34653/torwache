@@ -80,6 +80,7 @@
   const saving = new Work();
   let made = $state<{ secret: string; sitekey: string; name: string } | null>(null);
   const name = $derived(slug(title, rows.map((r) => r.name)));
+  const hostWrong = $derived(/Website/.test(failed));
   const body = () => ({ title: title.trim(), hosts: [hostOf(host)] });
 
   function open() {
@@ -231,9 +232,9 @@
         </div>
         <div class="grid gap-2">
           <Label for="host">Website, auf der das Formular steht</Label>
-          <Input id="host" required placeholder="www.example.org" bind:value={host} />
+          <Input id="host" required placeholder="www.example.org" aria-invalid={hostWrong || undefined} aria-describedby={hostWrong ? 'create-error' : undefined} bind:value={host} />
         </div>
-        {#if failed}<p role="alert" class="text-destructive">{failed}</p>{/if}
+        {#if failed}<p id="create-error" role="alert" class="text-destructive">{failed}</p>{/if}
         <div class="flex justify-end gap-2">
           <Button variant="outline" onclick={() => (creating = null)}>Abbrechen</Button>
           <Button type="submit" work={previewing.state} disabled={busy}>Vorschau ansehen</Button>

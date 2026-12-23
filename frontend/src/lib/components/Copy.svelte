@@ -15,7 +15,7 @@
   <p {id} class="mb-1 text-sm font-medium">{label}</p>
   <!-- code gets the whole width of a phone, the button goes below it -->
   <div class="flex gap-2 {multiline ? 'flex-col items-end sm:flex-row sm:items-start' : 'items-start'}">
-    <pre aria-labelledby={id} data-testid="copy-value" class="min-w-0 flex-1 self-stretch overflow-x-auto bg-background p-3 text-sm {multiline ? '' : 'break-all whitespace-pre-wrap'}">{value}</pre>
+    <pre aria-labelledby={id} data-testid="copy-value" class="min-w-0 flex-1 self-stretch bg-background p-3 text-sm whitespace-pre-wrap {multiline ? '[overflow-wrap:anywhere]' : 'break-all'}">{value}</pre>
     <Button variant="outline" onclick={copy}>{copied ? 'Kopiert' : 'Kopieren'}</Button>
   </div>
 </div>

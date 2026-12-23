@@ -108,10 +108,9 @@ test("sign in, create a way in with a preview, keep its key, see the numbers, ch
   await expect(effort).toHaveValue("18");
   await effort.selectOption({ label: "Hoch (einige Sekunden)" });
   // leaving asks first
-  let asked = "";
-  page.once("dialog", (d) => { asked = d.message(); d.dismiss(); });
   await page.getByRole("link", { name: "Übersicht" }).first().click();
-  expect(asked).toContain("nicht gespeichert");
+  await expect(page.getByRole("dialog")).toContainText("nicht gespeichert");
+  await page.getByRole("button", { name: "Hier bleiben" }).click();
   await expect(effort).toHaveValue("20");
   await bar.getByRole("button", { name: "Speichern" }).click();
   await expect(bar).toHaveCount(0);
@@ -576,14 +575,15 @@ test("hig: the page speaks in the words of its choices, marks wrong input and sa
   await expect(bar).not.toContainText("Herkunft");
   await bar.getByRole("button", { name: "Verwerfen" }).click();
 
-  // wrong input is marked at its field
-  await page.getByLabel("Adresse oder Netz").fill("not a network");
+  // wrong input stays in its field, is marked there and never becomes an entry
+  const network = page.getByLabel("Adresse oder Netz");
+  await network.fill("not a network");
   await page.getByRole("button", { name: "Hinzufügen" }).click();
-  await expect(page.getByLabel("Adresse oder Netz")).toHaveAttribute("aria-invalid", "true");
-  // no tick beside the error, not even after typing on
-  await page.getByLabel("Adresse oder Netz").fill("198.51.100.0/24");
-  await expect(page.getByLabel("Adresse oder Netz")).not.toHaveAttribute("data-ok");
-  await bar.getByRole("button", { name: "Verwerfen" }).click();
+  await expect(network).toHaveAttribute("aria-invalid", "true");
+  await expect(network).toHaveValue("not a network");
+  await expect(network).not.toHaveAttribute("data-ok");
+  await expect(bar).toHaveCount(0);
+  await network.fill("");
 
   // the browser tab names the way in, and the list again afterwards
   await nav.getByRole("link", { name: "Übersicht" }).click();
@@ -685,3 +685,77 @@ test("motion and fit: empty seal before set-up, drawer dialog, equal choices, ma
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Eingangsweg anlegen" })).toBeFocused();
 });
+
+test("hig: unsaved changes survive an ended session, code is never cut off, wrong websites are marked", async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setUp(page);
+  await page.getByRole("button", { name: "Eingangsweg anlegen" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Kontaktformular");
+  const website = page.getByLabel("Website, auf der das Formular steht");
+  await website.fill("not a website!");
+  await page.getByRole("button", { name: "Vorschau ansehen" }).click();
+  await expect(website).toHaveAttribute("aria-invalid", "true");
+  await expect(website).toHaveAttribute("aria-describedby", "create-error");
+  await website.fill("www.example.org");
+  await page.getByRole("button", { name: "Vorschau ansehen" }).click();
+  await page.getByRole("button", { name: "Anlegen", exact: true }).click();
+  await expect(page.getByTestId("copy-value").first()).toBeVisible();
+  const cut = await page.getByTestId("copy-value").evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth).length);
+  expect(cut).toBe(0);
+  await page.getByRole("button", { name: "Ich habe den Schlüssel gespeichert" }).click();
+
+  await page.getByRole("navigation").getByRole("link", { name: "Standardwerte" }).click();
+  const effort = page.getByLabel("Rechenaufwand", { exact: true });
+  await effort.selectOption({ label: "Hoch (einige Sekunden)" });
+  const cookies = await context.cookies();
+  await context.clearCookies();
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Änderungen sind noch da" })).toBeVisible();
+  await context.addCookies(cookies);
+  await page.getByRole("button", { name: "Mit Passkey anmelden" }).click();
+  await expect(effort).toHaveValue("20");
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await expect(page.getByRole("region", { name: "Ungespeicherte Änderungen" })).toHaveCount(0);
+});
+
+test("hig: keyboard reaches every control, nothing overflows when zoomed or in landscape", async ({ page }) => {
+  await setUp(page);
+  await page.evaluate(() => fetch("/admin/v1/integrations/kontaktformular", {
+    method: "PATCH", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title: "Kontaktformular", hosts: ["www.example.org"] }),
+  }));
+  for (const path of ["/", "/integrations/kontaktformular", "/defaults", "/ip-lists", "/domains", "/access"]) {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(host.page + path);
+    await expect(page.locator("main h1")).toBeVisible();
+    await expect(page.getByTestId("loading")).toHaveCount(0);
+    const count = await page.evaluate(() => {
+      const all = [...document.querySelectorAll("a[href], button, input, select")].filter((e) => e.getClientRects().length && !e.disabled);
+      all.forEach((e) => (e.dataset.tab = "wanted"));
+      return all.length;
+    });
+    const faults = [];
+    for (let i = 0; i < count + 5; i++) {
+      await page.keyboard.press("Tab");
+      const fault = await page.evaluate(() => {
+        const e = document.activeElement;
+        if (!e?.dataset.tab) return null;
+        e.dataset.tab = "reached";
+        for (const a of document.getAnimations()) if (Number.isFinite(a.effect.getComputedTiming().endTime)) a.finish();
+        const style = getComputedStyle(e);
+        const name = e.getAttribute("aria-label") || e.labels?.[0]?.textContent.trim() || e.textContent.trim();
+        if (!name) return `no name: ${e.outerHTML.slice(0, 80)}`;
+        return style.outlineStyle === "none" && style.boxShadow === "none" ? `no visible focus: ${name}` : null;
+      });
+      if (fault) faults.push(fault);
+    }
+    expect(faults, path).toEqual([]);
+    expect(await page.locator('[data-tab="wanted"]').evaluateAll((all) => all.map((e) => e.outerHTML.slice(0, 80))), `not reached on ${path}`).toEqual([]);
+    // 200 % and 400 % zoom of a 1280 px window, and a phone held sideways
+    for (const [width, height] of [[640, 450], [320, 640], [844, 390]]) {
+      await page.setViewportSize({ width, height });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${path} at ${width}`).toBeLessThanOrEqual(0);
+    }
+  }
+});
+

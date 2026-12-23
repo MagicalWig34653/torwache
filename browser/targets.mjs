@@ -30,3 +30,13 @@ export const smallTargets = (page) => page.evaluate(() => {
   scrollTo(0, 0);
   return small;
 });
+
+/** Ends the short transitions a resize or a change of colour scheme starts. */
+export const settle = (page) => page.evaluate(async () => {
+  const frame = () => new Promise((done) => requestAnimationFrame(done));
+  await frame();
+  for (const animation of document.getAnimations()) {
+    if (Number.isFinite(animation.effect.getComputedTiming().endTime)) animation.finish();
+  }
+  await frame();
+});

@@ -4,6 +4,9 @@ import { number } from './format';
 import { Work } from './work.svelte';
 import { calm } from './motion';
 
+// signed out is told by the sign-in page; the draft stays and is saved after it
+const said = (e: unknown) => ((e as { status?: number }).status === 401 ? '' : (e as Error).message);
+
 /** Unsaved changes of one section: kept here, checked and resolved by a dry run of the server. */
 export class Draft {
   patch = $state<any>({});
@@ -33,7 +36,7 @@ export class Draft {
       this.preview = preview;
       this.error = '';
     } catch (e) {
-      if (mine === this.#latest) this.error = (e as Error).message;
+      if (mine === this.#latest) this.error = said(e);
     }
   }
 
@@ -56,7 +59,7 @@ export class Draft {
       if (sent === this.#latest) this.discard();
       else await this.edit({});
     } catch (e) {
-      this.error = (e as Error).message;
+      this.error = said(e);
     }
     this.busy = false;
   }

@@ -3,7 +3,7 @@
 import { test, expect } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { passkeys, service, visit } from "./admin-host.mjs";
-import { smallTargets } from "./targets.mjs";
+import { settle, smallTargets } from "./targets.mjs";
 
 const shots = process.env.SHOTS;
 test.skip(!shots, "set SHOTS to take the pictures");
@@ -33,6 +33,7 @@ async function shot(page, name, { loading = false } = {}) {
         const full = await page.evaluate(() => document.documentElement.scrollHeight);
         await page.setViewportSize({ width, height: Math.max(height, full) });
       }
+      await settle(page);
       await page.screenshot({ path: `${shots}/${name}__${device}-${scheme}.png`, animations: "disabled" });
       await page.setViewportSize({ width, height });
     }
@@ -242,9 +243,8 @@ test("loading and failing", async ({ page }) => {
   await nav(page, "Standardwerte");
   await page.getByLabel("Adresse oder Netz").fill("not a network");
   await page.getByRole("button", { name: "Hinzufügen" }).click();
-  await expect(bar(page).getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("alert")).toBeVisible();
   await shot(page, "46-defaults-wrong-input");
-  await bar(page).getByRole("button", { name: "Verwerfen" }).click();
   await nav(page, "Übersicht");
   await page.getByRole("button", { name: "Eingangsweg anlegen" }).click();
   await page.getByLabel("Name", { exact: true }).fill("Zweites Formular");

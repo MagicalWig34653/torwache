@@ -167,7 +167,7 @@
           <li><button type="button" class="lk min-h-11 text-link" onclick={() => (dialog = 'host')}>Website hinzufügen</button></li>
         </ul>
         <p class="mb-1 text-sm font-medium">Kennung für die Website</p>
-        <p class="break-all"><code>{way.sitekey}</code> <button type="button" class="lk min-h-11 text-link" onclick={() => (dialog = 'install')}>Einbau-Anleitung</button></p>
+        <p class="break-all"><code class="mr-3">{way.sitekey}</code> <button type="button" class="lk min-h-11 text-link" onclick={() => (dialog = 'install')}>Einbau-Anleitung</button></p>
         <p class="text-sm text-muted-foreground">Steht öffentlich im Formular und sagt Torwache, welcher Eingangsweg gemeint ist.</p>
       </Card>
     </div>
