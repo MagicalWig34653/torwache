@@ -488,3 +488,12 @@ Nachtrag: Die Stufen beim Rechenaufwand folgen dem neuen Standard (Karte 4B399C1
 ## 2026-12-23: Konzept-Nachtrag auf den Stand gebracht (Karte 29214EA5)
 Entscheidung: KONZEPT.md Abschnitt 15 bleibt der eine Nachtrag und wird ergänzt: Einbau ins Newsletter-System wie gebaut, Formular-Backend über die eigenständige Torwache (Lino, 21.12.: eigenständiger Betrieb soll auch für die Formulare genutzt werden; ersetzt „Formular-Server ruht“ vom 20.12. insoweit), Regel „jede Funktion in PWA und MCP genau einmal“, Fallbeispiel Wiederholungsangriff als offene Anforderungen. „Branch `deploy` ohne Verlauf“ heißt: ohne Quelltext und Verlauf von `main`; Anhängen und Fast-Forward bleiben (20.12.).
 Grund: Der Nachtrag vom 20.12. war durch Linos Vorgabe vom 21.12. und den gemergten Newsletter-Einbau überholt.
+
+## 2026-12-23: Siegel im Absendeknopf (Karte EE547697)
+Entscheidung: Das Widget zeichnet das Siegel der Designsprache selbst als `canvas.torwache-seal` in den ersten
+Absendeknopf des Formulars, standardmäßig an. Abschalten je Formular mit `data-seal="off"` bzw. `seal`, gestalten mit
+CSS (Größe, `color`, `--torwache-seal-accent`); keine Servereinstellung. Knopftexte und Statuszeile bleiben wie sie
+sind. Die Grundregel steht in einem konstruierten Stylesheet mit der Gewichtung eines `canvas`-Selektors, damit jede
+Klasse der Seite gewinnt und eine strenge CSP nicht stört.
+Grund: Das Siegel soll aussehen wie in der Vorlage und zur Website passen, ohne Funktionen oder Texte der Seite zu
+ändern. Die Verwaltungsseite (PR 56) kam während des Baus auf main und bekommt die Designsprache in einem eigenen Schritt.

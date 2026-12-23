@@ -211,6 +211,29 @@ Für einen neuen Einbau dieses Element ins Formular setzen und die Funktionen de
   Standard ist `/v1/` am Skripthost. Am Skript legt etwa `data-api-base="https://guard.example.org/custom/v1/"`
   eine andere API-Adresse fest.
 
+### Siegel im Absendeknopf
+
+Das Widget setzt ein gezeichnetes Siegel vorne in den ersten Absendeknopf (`<button>`) des Formulars: leere Ringe in
+Ruhe, wachsende Linien während der Prüfung, ein geschlossenes Siegel mit Haken, wenn sie bestanden ist, und ein
+gerissenes mit Kreuz, wenn sie nicht möglich ist. Die Knopfbeschriftung bleibt Sache der Seite. Bei reduzierter
+Bewegung stehen nur die Endbilder. `<input type="submit">` und Formulare ohne Absendeknopf bekommen kein Siegel.
+
+**Ausblenden:** `data-seal="off"` am Widget oder `seal: "off"` bei `turnstile.render`.
+
+**Gestalten:** im Stylesheet der Seite über `.torwache-seal`. Ohne Angabe ist es 42 px groß und nimmt die Textfarbe
+des Knopfs an; auf dunklen Knöpfen ist jede dritte Linie hellgrün, sonst einfarbig.
+
+```css
+.torwache-seal {
+  width: 34px;
+  height: 34px;
+  color: #ffffff;                  /* Linien, Haken */
+  --torwache-seal-accent: #bfe8cf; /* jede dritte Linie */
+}
+```
+
+`data-state` unterscheidet `idle`, `running`, `done` und `unavailable`.
+
 ### Statuszeile anpassen
 
 Mit `data-status` am Widget oder `status` bei `turnstile.render` wählen Sie die Anzeige je Formular.

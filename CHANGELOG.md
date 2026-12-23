@@ -3,6 +3,7 @@
 Für Betreiber: neue Einträge oben, eine Zeile je Änderung. `./update.sh` zeigt vor der Rückfrage die Zeilen,
 die das laufende Image noch nicht kennt.
 
+- 23.12.2026: Das Widget zeigt jetzt ein Siegel im Absendeknopf des Formulars. Es nimmt die Textfarbe des Knopfs an, lässt sich über `.torwache-seal` gestalten und mit `data-seal="off"` je Formular ausblenden.
 - 23.12.2026: Neu: Verwaltungsseite im Browser (Anmeldung per Passkey, installierbar). Einschalten mit `TORWACHE_ADMIN_ORIGIN`, im Swarm fragt `deploy/swarm/setup.sh` danach; siehe `docs/deployment.md`, „Verwaltungsseite öffnen“.
 - 23.12.2026: Swarm wird wie jedes Server-Projekt eingerichtet (`deploy/swarm/setup.sh`), geändert (`deploy/swarm/settings.sh`) und aktualisiert (`deploy/swarm/update.sh`; `./update.sh` ruft es auf). `.env` nennt dann `TORWACHE_IMAGE_TAG`; einen Port öffnet nur `TORWACHE_PORT`. Auf dem Swarm-Knoten braucht es jetzt `bash` und `curl`. Images heißen jetzt `sha-<commit>`, `latest` und bei Versionen `x.y.z`.
 - 22.12.2026: Verwaltungsseite: „Hinweis nach der Prüfung“ lässt sich unter „Standardwerte“ und je Eingangsweg umschalten und zurücksetzen.
