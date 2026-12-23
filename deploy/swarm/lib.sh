@@ -4,7 +4,7 @@
 
 # Image repository from stack.yaml: ghcr.io/magicalwig34653/torwache.
 stack_image_base() {
-  sed -n 's/^ *image: *\(ghcr\.io\/[^:$ ]*\).*/\1/p' "$SCRIPT_DIR/stack.yaml" | head -n 1
+  sed -n 's/^ *image: *[^ ]*\(ghcr\.io\/[^:$ }]*\).*/\1/p' "$SCRIPT_DIR/stack.yaml" | head -n 1
 }
 
 ACCEPT='application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json'

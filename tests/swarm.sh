@@ -157,7 +157,8 @@ cd /fresh
 rm -rf .env secrets backups settings.local.toml
 export TORWACHE_IMAGE_REPO=torwache
 # typed at a terminal as a person does it: stack, tag, website, port, proxy, own address, confirmation
-printf '\n\nfresh.example.org\n38095\n\n\nj\n' |
+# (stdin stays open for a moment: at its end script would close the terminal)
+{ printf '\n\nfresh.example.org\n38095\n\n\nj\n'; sleep 20; } |
     timeout 300 script -qec 'deploy/swarm/setup.sh --tag local --skip-checks' /setup.log
 grep -F 'Fertig nach' /setup.log
 test "$(stat -c %a .env)" = 600
