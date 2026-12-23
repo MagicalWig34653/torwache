@@ -76,8 +76,6 @@ test("sign in, create a way in with a preview, keep its key, see the numbers, ch
   // the list behind already knows the new way in
   await expect(page.locator('a[href="/integrations/kontaktformular"]')).toHaveCount(1);
   await page.getByRole("button", { name: "Ich habe den Schlüssel gespeichert" }).click();
-  await expect(page.getByRole("main").getByRole("heading", { level: 2 }))
-    .toHaveText(["Personen", "KI-Assistenten", "Anmeldung mit Benutzername und Passwort"]);
 
   await expect(page.getByRole("heading", { name: "Kontaktformular" })).toBeVisible();
   await expect(page.locator("body")).not.toContainText(secret);
@@ -366,6 +364,8 @@ test("defaults, IP lists, domains, access, sign out and in again", async ({ page
   await page.getByRole("button", { name: "Verbinden", exact: true }).click();
   await expect(page.getByTestId("copy-value").nth(1)).toContainText("twa_");
   await page.getByRole("button", { name: "Ich habe den Schlüssel gespeichert" }).click();
+  await expect(page.getByRole("main").getByRole("heading", { level: 2 }))
+    .toHaveText(["Personen", "KI-Assistenten", "Anmeldung mit Benutzername und Passwort"]);
   await page.getByRole("switch", { name: "Anmeldung mit Benutzername und Passwort" }).click();
   await page.getByRole("button", { name: "Passwort festlegen" }).click();
   await page.getByLabel("Neues Passwort (mindestens 12 Zeichen)").fill("a long example password");
