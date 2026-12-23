@@ -56,7 +56,12 @@ for file in "$FROM"/secrets/*; do
         note "secrets/$name ist anders als in der Sicherung und bleibt, wie es ist"
     fi
 done
-start_service || fail "Dienst nicht gestartet"
+if [ "$MODE" = swarm ]; then
+    # deploy, not only scale up: after a failed update Swarm has gone back to another image than .env names
+    deploy_service || { show_logs; fail "Der Dienst meldet sich nicht gesund (Log oben)"; }
+else
+    start_service || fail "Dienst nicht gestartet"
+fi
 wait_healthy || { show_logs; fail "Der Dienst meldet sich nicht gesund (Log oben)"; }
 health_report || warn "Der Dienst läuft, aber nicht alles ist in Ordnung."
 step "Zurückgespielt"
