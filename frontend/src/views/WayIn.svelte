@@ -92,7 +92,6 @@
     const here = route.path;
     if (!calm()) await new Promise((done) => setTimeout(done, 540));
     if (route.path !== here) return; // already somewhere else
-    draft.discard(); // nothing left to save
     go('/');
   }
 </script>
