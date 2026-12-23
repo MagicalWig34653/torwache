@@ -505,3 +505,9 @@ der Zustand steht immer auch als Text daneben), Verlauf als Linienband mit roten
 Libre Franklin (SIL OFL, Lizenzen unter `frontend/public/licenses/`) liegen als Dateien im Programm. Bedienung,
 Seiten und Texte bleiben; nur die Legende des Verlaufs heißt jetzt „Linien: bestanden. Rote Risse: abgewiesen.“
 Grund: nur das Aussehen ändert sich. Nichts von fremden Servern (CSP `default-src 'self'`, Datenschutz).
+
+## 2026-12-23: Baukarten zur Einbettung, zuerst der Kern im Newsletter-Pilot (Karte 29214EA5)
+Entscheidung: Fünf Baukarten in KONZEPT.md Abschnitt 15; zuerst hebt das Newsletter-System seinen festen Stand von
+`verification` an. Das Siegel im Absendeknopf bleibt dort dabei abgeschaltet und ist eine eigene Karte.
+Grund: Der Pilot wies vielgenutzte Adressen noch ab (Fehlalarm-Budget null). Das Siegel ist sichtbar neu und braucht
+erst Linos Ja.

@@ -484,7 +484,7 @@ Rate, IP-Listen und Statistik (ADR 20.12. „Schnitt des Kerns“). Es gibt kein
 |---|---|---|
 | Wer ruft den Kern auf | das Gastsystem direkt als Rust-Bibliothek | der Dienst `torwache` (Abschnitt 3) |
 | Speicher (Verbrauchsliste, Statistik, Einstellungen) | Datenbank des Gastsystems | eigene SQLite-Datei auf dem Volume, eine Instanz |
-| Einstellungen und Statistik ansehen und ändern | Oberfläche und MCP des Gastsystems | API und MCP von Torwache; die Management-PWA folgt |
+| Einstellungen und Statistik ansehen und ändern | Oberfläche und MCP des Gastsystems | API, MCP und Management-PWA von Torwache |
 | Widget | liefert das Gastsystem unter einer eigenen Route aus (Dateien liegen im Crate) | liefert der Dienst aus (Abschnitt 11) |
 | Betrieb | mit dem Gastsystem, kein eigener Container | Image und Stack, Branch `deploy` |
 
@@ -504,6 +504,8 @@ Die Fehlergründe sind dieselben festen Kennungen wie in Abschnitt 3. Die IP-Lis
 - **Formulare:** Ist der Weg an, bringt der Einbettcode das Widget selbst mit; bereits eingefügter Code wird einmal neu kopiert.
 - **SDK:** Anmeldungen über die PHP-Bibliothek zählen zu den Formularen auf der Website. Der Browser löst die Aufgabe, der Server der
   Website reicht die Antwort weiter. Bei dieser Anbindung bleibt Turnstile als Alternative nutzbar.
+- **Stand des Kerns:** Am 23.12.2026 baute der Pilot noch auf einem Kern auf, der eine vielgenutzte Adresse ab 128 Aufgaben in
+  5 Minuten abwies (429). Baukarte 1 hebt ihn auf den Stand, der nur noch erschwert (ADR 22.12. „Die Rate bremst“).
 - **Technik:** Das Programm bindet das Crate `verification` auf einem festen Git-Stand ein, speichert in seiner eigenen Datenbank und
   liefert das Widget unter `/protection/` selbst aus. Es läuft kein zweiter Dienst.
 - **Statistik:** je Weg in derselben Einstellungskarte und per MCP (`signup_protection`, `signup_protection_save`).
@@ -516,7 +518,8 @@ Die Fehlergründe sind dieselben festen Kennungen wie in Abschnitt 3. Die IP-Lis
   Formular prüft wieder bei der Vorgabe (ohne eine für die ganze Installation: Cloudflare). Das ist vor dem Umstellen zu beheben.
   Umgestellt werden Adresse und Schlüssel; auf der Seite kommt das Skript dann von Torwache (Abschnitt 12).
 - Ohne eigene Adresse bleibt alles wie bisher. Ist die Torwache nicht erreichbar, wird abgelehnt (503), nie ungeprüft angenommen.
-- **Stand 23.12.2026:** im Formular-Backend gebaut und lokal gegen das Torwache-Image geprüft, noch nicht gemergt und nicht ausgerollt.
+- **Stand 23.12.2026:** Es gibt zwei Formular-Server. Im **alten** (PHP) ist die einstellbare Adresse gebaut und lokal gegen das
+  Torwache-Image geprüft, noch nicht gemergt und nicht ausgerollt. Der **neue** fragt noch fest bei Cloudflare (Baukarte 3).
 - Das eingebaute Modul (Aktivieren in den Einstellungen, automatisch bei den Formularen) kommt später, der Weg ist offen.
 
 ### Schalter je Eingangsweg
@@ -587,6 +590,21 @@ Stand 23.12.2026:
 4. **Meilenstein 1, Newsletter-Pilot, gemergt:** Einbau ins Newsletter-System (Einstellungen, Schalter je Eingangsweg, Statistik).
 5. **Paket 7 (neu), Meilenstein 2:** Datenbank, API und MCP **fertig**; Management-PWA **fertig** (kein Deploy).
 6. **Formular-Server:** über die eigenständige Torwache vorbereitet; eingebautes Modul später, der Weg ist offen.
+
+### Baukarten bis zum Ende (Stand 23.12.2026)
+
+In dieser Reihenfolge. „Fertig“ heißt je Karte: Test zuerst rot, dann grün, CI grün, kein Deploy.
+
+| Nr. | Baukarte | Neue Oberfläche | Fertig, wenn | Stand |
+|---|---|---|---|---|
+| 1 | **Newsletter: Pilot auf den aktuellen Kern** | nein | 150 Aufgaben von einer Adresse werden alle ausgegeben, die späteren schwerer; Zahlen je Weg unverändert; im Absendeknopf erscheint noch kein Siegel | gebaut, im Newsletter-Repository zum Zusammenführen |
+| 2 | **Alter Formular-Server: Anbindung abschließen** | nein | Speichern eines Formulars behält die von Hand gesetzte Prüfadresse; wer nur das Formular bearbeitet, kann sie nicht setzen; Prüfung gegen das Torwache-Image grün; gemergt (ausgerollt wird von Lino) | offen |
+| 3 | **Neuer Formular-Server: Prüfadresse einstellbar** | nein | je Formular oder für die Installation, nur durch den Betreiber; ohne Angabe wie bisher Cloudflare; Torwache nicht erreichbar heißt 503 | offen |
+| 4 | **Neuer Formular-Server: Angriffs-Einblick liest die Zahlen der Torwache** | nein | für Formulare mit Torwache stammen „abgewiesen“ und Grund aus `/admin/v1/stats`; nichts wird zweimal gezählt | offen, nach 3 |
+| 5 | **Newsletter: Siegel im Absendeknopf** | ja, erst als Bild | Lino hat das Bild auf Anmeldeseite und Formular (hell, dunkel, Handy) angenommen, dann eingeschaltet | wartet auf Bild und Ja |
+
+Keine Baukarte, weil noch nicht entschieden: das eingebaute Modul im Formular-Server, die Sperre für ein wiederkehrendes
+Netz und CrowdSec (Fallbeispiel unten). Die Seite „Schutz vor Bots“ im Newsletter hat eine eigene Karte (93BCF6BA).
 
 ### Fallbeispiel Wiederholungsangriff (Anforderungen, noch nicht entschieden)
 
