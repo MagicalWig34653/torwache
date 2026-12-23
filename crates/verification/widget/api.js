@@ -204,6 +204,224 @@
     return { token, issued, doneMessage };
   }
 
+  // The seal in the submit button: engraved lines that grow while the check runs, close with a
+  // tick when it passed and tear when it is not possible. Size and colour are plain CSS on
+  // `.torwache-seal`; the second line colour is `--torwache-seal-accent`.
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  // As specific as a bare `canvas` rule: it beats a page-wide canvas style and loses to any class.
+  const sealStyle = "canvas:where(.torwache-seal){display:inline-block;flex:none;width:42px;height:42px;" +
+    "margin:-9px 10px -9px -6px;padding:0;border:0;background:none;vertical-align:middle;pointer-events:none}";
+  let styled = false;
+
+  const clamp = (u, a = 0, b = 1) => Math.max(0, Math.min(1, (u - a) / (b - a)));
+  const ease = (u, a, b) => { const v = clamp(u, a, b); return v * v * (3 - 2 * v); };
+  const mix = (a, b, u) => a + (b - a) * u;
+
+  // p: drawn 0..1, gap: torn open 0..1, refused: tear colour and cross, mark: tick or cross 0..1,
+  // wander and at: a gap that travels while a check takes long.
+  function drawSeal(canvas, seed, { p = 0, gap = 0, refused = false, mark = 0, wander = 0, at = 0, zoom = 1 }) {
+    const width = canvas.clientWidth, height = canvas.clientHeight;
+    if (!width || !height) return;
+    const ratio = window.devicePixelRatio || 1;
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+    const x = canvas.getContext("2d", { willReadFrequently: true });
+    if (!x) return;
+
+    // The text colour of the button, so the seal follows the website. Read back as pixels, so
+    // that every CSS colour format works.
+    const style = getComputedStyle(canvas);
+    x.fillStyle = style.color;
+    x.fillRect(0, 0, 1, 1);
+    const [r, g, b] = x.getImageData(0, 0, 1, 1).data;
+    const light = 0.299 * r + 0.587 * g + 0.114 * b > 150;
+    x.clearRect(0, 0, 1, 1);
+    x.setTransform(ratio, 0, 0, ratio, 0, 0);
+    const ink = refused && !light ? "#a8322a" : style.color;
+    let accent = ink;
+    if (!refused) {
+      x.strokeStyle = ink;
+      // An unreadable value keeps the text colour.
+      x.strokeStyle = style.getPropertyValue("--torwache-seal-accent").trim() || (light ? "#bfe8cf" : "#259365");
+      accent = x.strokeStyle;
+    }
+
+    const radius = Math.min(width, height) * 0.49, size = zoom * radius;
+    let s = seed * 9973 + 17;
+    const random = () => (s = (s * 16807 + 11) % 2147483647) / 2147483647;
+    random();
+    random();
+    const n1 = 6 + (random() * 6 | 0), n2 = n1 * 2 + (random() * 5 | 0);
+    const a1 = 0.11 + random() * 0.1, a2 = 0.05 + random() * 0.06, twist = random() * 6;
+    const lines = 13, steps = 200;
+    x.lineWidth = 0.8;
+    if (p < 0.2) {
+      x.globalAlpha = (1 - p * 5) * 0.6;
+      x.strokeStyle = ink;
+      for (let k = 0; k < 3; k++) {
+        x.beginPath();
+        x.arc(width / 2, height / 2, radius * (0.35 + k * 0.24), 0, 7);
+        x.stroke();
+      }
+      if (p <= 0) return;
+    }
+    x.globalAlpha = 0.88;
+    for (let k = 0; k < lines; k++) {
+      const q = k / (lines - 1), end = steps * clamp(p * 1.6 - q * 0.6) | 0;
+      x.strokeStyle = k % 3 ? ink : accent;
+      x.beginPath();
+      let pen = false;
+      for (let i = 0; i <= end; i++) {
+        const torn = gap > 0 && Math.abs((i + k * 7 + 25) % 50 - 31.5) < 7 * gap;
+        if (torn || (wander && ((i / steps - at - k * 0.02) % 1 + 1) % 1 < 0.07 * wander)) {
+          pen = false;
+          continue;
+        }
+        const a = (i / steps + k * 0.03) * 2 * Math.PI;
+        const z = (0.24 + 0.72 * q) *
+          (1 + a1 * Math.sin(n1 * a + q * twist * 2) * (1 - q * 0.35) + a2 * Math.sin(n2 * a - q * 7)) * 0.82;
+        const px = width / 2 + Math.cos(a) * z * size, py = height / 2 + Math.sin(a) * z * size;
+        if (pen) x.lineTo(px, py);
+        else x.moveTo(px, py);
+        pen = true;
+      }
+      x.stroke();
+    }
+    x.globalAlpha = 1;
+    if (!mark) return;
+    x.globalCompositeOperation = "destination-out";
+    x.beginPath();
+    x.arc(width / 2, height / 2, radius * 0.36 * ease(mark, 0, 0.5), 0, 7);
+    x.fill();
+    x.globalCompositeOperation = "source-over";
+    x.strokeStyle = ink;
+    x.lineWidth = 2.6;
+    x.lineCap = x.lineJoin = "round";
+    const stroke = (u, ...points) => {
+      if (!u) return;
+      x.setLineDash([radius * 0.52 * u, 99]);
+      x.beginPath();
+      points.forEach(([px, py], i) => x[i ? "lineTo" : "moveTo"](width / 2 + radius * px, height / 2 + radius * py));
+      x.stroke();
+      x.setLineDash([]);
+    };
+    if (refused) {
+      stroke(clamp(mark, 0.3, 0.65), [-0.15, -0.15], [0.15, 0.15]);
+      stroke(clamp(mark, 0.65, 1), [0.15, -0.15], [-0.15, 0.15]);
+    } else stroke(clamp(mark, 0.3, 1), [-0.16, 0], [-0.03, 0.13], [0.18, -0.13]);
+  }
+
+  function createSeal(form, seed) {
+    if (!styled && document.adoptedStyleSheets) {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(sealStyle);
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+      styled = true;
+    }
+    const canvas = document.createElement("canvas");
+    canvas.className = "torwache-seal";
+    canvas.setAttribute("aria-hidden", "true");
+    canvas.width = canvas.height = 42;
+    // Older browsers without constructed stylesheets get the size only.
+    if (!styled) canvas.style.width = canvas.style.height = "42px";
+    let shape = { p: 0 };
+    let frame = 0;
+
+    const paint = () => drawSeal(canvas, seed, shape);
+    let queued = false;
+    function repaint() {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => {
+        queued = false;
+        paint();
+      });
+    }
+    function animate(duration, step) {
+      const from = performance.now();
+      const next = () => {
+        // Without motion only the final picture is drawn.
+        const t = calm.matches ? duration : performance.now() - from;
+        shape = step(Math.min(t, duration));
+        paint();
+        if (t < duration) frame = requestAnimationFrame(next);
+      };
+      next();
+    }
+    function set(state) {
+      if (canvas.dataset.state === state) return;
+      canvas.dataset.state = state;
+      cancelAnimationFrame(frame);
+      const from = shape;
+      if (state === "running") {
+        // Without motion half a seal stands still.
+        if (calm.matches) {
+          shape = { p: 0.62 };
+          paint();
+        } else {
+          animate(Infinity, t => ({
+            p: 0.01 + 0.87 * (1 - Math.exp(-t / 360)), wander: ease(t, 1200, 1700), at: t / 2400,
+          }));
+        }
+      } else if (state === "done") {
+        animate(380, t => {
+          const u = t / 380;
+          return {
+            p: mix(from.p, 1, ease(u, 0, 0.6)), wander: (from.wander || 0) * (1 - ease(u, 0, 0.4)), at: from.at,
+            mark: clamp(u, 0.45, 1), zoom: 1 + 0.05 * Math.sin(Math.PI * ease(u, 0.45, 1)),
+          };
+        });
+      } else if (state === "unavailable") {
+        animate(460, t => {
+          const u = t / 460;
+          return {
+            p: mix(from.p, 1, ease(u, 0, 0.35)), refused: true, mark: clamp(u, 0.5, 1),
+            gap: clamp(u, 0.35, 0.5) * (1 + 0.4 * Math.sin(Math.PI * clamp(u, 0.45, 0.9))),
+          };
+        });
+      } else {
+        shape = { p: 0 };
+        paint();
+      }
+    }
+
+    // First submit button of the form. Pages replace button labels and add buttons late.
+    function place() {
+      const button = Array.from(form.elements).find(e => e.localName === "button" && e.type === "submit");
+      if (button && canvas.parentNode === button) return;
+      // A second widget of the same form does not add a second seal.
+      if (button && !button.querySelector(":scope > .torwache-seal")) button.prepend(canvas);
+      else canvas.remove();
+      repaint();
+    }
+    const changes = new MutationObserver(() => {
+      place();
+      repaint();
+    });
+    changes.observe(form, { childList: true, subtree: true, attributeFilter: ["class", "style", "disabled", "type"] });
+    const size = new ResizeObserver(repaint);
+    size.observe(canvas);
+    // Colours of a button often change on hover, focus and between light and dark.
+    const events = ["pointerover", "pointerout", "focusin", "focusout", "transitionend"];
+    for (const event of events) form.addEventListener(event, repaint);
+    const scheme = matchMedia("(prefers-color-scheme: dark)");
+    scheme.addEventListener("change", repaint);
+
+    place();
+    set("idle");
+    return {
+      set,
+      remove() {
+        cancelAnimationFrame(frame);
+        changes.disconnect();
+        size.disconnect();
+        for (const event of events) form.removeEventListener(event, repaint);
+        scheme.removeEventListener("change", repaint);
+        canvas.remove();
+      },
+    };
+  }
+
   function render(target, options = {}) {
     const element = typeof target === "string" ? document.querySelector(target) : target;
     if (!element) throw Error("Missing widget container");
@@ -230,6 +448,9 @@
     status.setAttribute("aria-live", "polite");
     status.setAttribute("aria-atomic", "true");
     element.append(field, status);
+    // Each form gets its own pattern.
+    const seed = Array.from(sitekey + " " + action).reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 997, 7);
+    const seal = form && option("seal") !== "off" ? createSeal(form, seed) : null;
 
     let restoredStyles;
     function announce(state) {
@@ -277,6 +498,7 @@
       clearTimeout(timer);
       const controller = new AbortController();
       active = controller;
+      seal?.set("running");
       const timeout = setTimeout(() => controller.abort(), attemptLimit);
       const pending = setTimeout(() => {
         if (!status.textContent) announce("running");
@@ -292,6 +514,7 @@
         if (active !== controller) return;
         const delay = delays[failures++];
         announce(delay ? "retry" : "unavailable");
+        seal?.set(delay ? "idle" : "unavailable");
         if (delay) {
           retryAt = Date.now() + delay;
           timer = setTimeout(attempt, delay);
@@ -310,6 +533,7 @@
       expires = result.issued + refreshAfter;
       timer = setTimeout(resume, Math.max(0, expires - Date.now()));
       if (status.textContent) announce(blocked ? "resubmit" : "done");
+      seal?.set("done");
       blocked = false;
       notify("callback", field.value);
     }
@@ -319,6 +543,7 @@
       if (field.value && Date.now() >= expires) {
         field.value = "";
         announce("idle");
+        seal?.set("idle");
         started = engaged;
         notify("expired-callback");
       }
@@ -339,6 +564,7 @@
       clearTimeout(timer);
       field.value = "";
       announce("idle");
+      seal?.set("idle");
       failures = 0;
       blocked = false;
       started = !manual;
@@ -381,6 +607,7 @@
       }
       field.remove();
       status.remove();
+      seal?.remove();
       widgets.delete(id);
     }
 
