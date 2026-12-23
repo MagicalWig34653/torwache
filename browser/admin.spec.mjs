@@ -84,8 +84,8 @@ test("sign in, create a way in with a preview, keep its key, see the numbers, ch
   const challenge = await request.post(host.api + "/v1/challenge", { headers: { Origin: origin }, data: { sitekey, action: "contact" } });
   expect(challenge.status()).toBe(200);
   await request.post(host.api + "/v1/verify", { data: { secret, token: "nonsense", action: "contact" } });
-  for (let i = 0; i < 3; i++) expect((await visit(request, { sitekey, secret })).token).toBeTruthy();
-  const fast = await visit(request, { sitekey, secret, wait: false });
+  for (let i = 0; i < 3; i++) expect((await visit(request, { api: host.api, sitekey, secret })).token).toBeTruthy();
+  const fast = await visit(request, { api: host.api, sitekey, secret, wait: false });
   expect(fast.token).toBeFalsy();
   await page.reload();
   await expect(page.getByRole("definition").first()).toBeVisible();

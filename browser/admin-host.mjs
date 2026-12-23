@@ -53,7 +53,7 @@ export async function service() {
 }
 
 /** One visitor: challenge, work, solution and the check by the operator's server. */
-export async function visit(request, { sitekey, secret, wait = true }) {
+export async function visit(request, { api, sitekey, secret, wait = true }) {
   const headers = { Origin: "https://www.example.org" };
   // A visitor who is meant to be too fast has to send before the minimum time is over. The work
   // takes a random while, so a task that took too long on a slow machine is dropped, not sent.
@@ -63,7 +63,7 @@ export async function visit(request, { sitekey, secret, wait = true }) {
   do {
     dropped++;
     started = Date.now();
-    issued = await (await request.post(host.api + "/v1/challenge", { headers, data: { sitekey, action: "contact" } })).json();
+    issued = await (await request.post(api + "/v1/challenge", { headers, data: { sitekey, action: "contact" } })).json();
     nonce = 0;
     const zeros = () => {
       let bits = 0;
@@ -76,8 +76,8 @@ export async function visit(request, { sitekey, secret, wait = true }) {
     while (zeros() < issued.bits) nonce++;
   } while (!wait && Date.now() - started > issued.min_age_ms / 2);
   if (wait) await new Promise((done) => setTimeout(done, issued.min_age_ms + 100));
-  const solved = await (await request.post(host.api + "/v1/solve", { headers, data: { challenge: issued.challenge, nonce } })).json();
-  if (solved.token) await request.post(host.api + "/v1/verify", { data: { secret, token: solved.token, action: "contact" } });
+  const solved = await (await request.post(api + "/v1/solve", { headers, data: { challenge: issued.challenge, nonce } })).json();
+  if (solved.token) await request.post(api + "/v1/verify", { data: { secret, token: solved.token, action: "contact" } });
   return { ...solved, dropped };
 }
 

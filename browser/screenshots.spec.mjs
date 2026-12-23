@@ -93,8 +93,8 @@ test("filled", async ({ page, request }) => {
     await api(page, "PATCH", `/admin/v1/integrations/${name}`, { title, hosts: ["www.example.org", "shop.example.org"] });
   }
   await api(page, "PATCH", "/admin/v1/integrations/warranty", { active: "off" });
-  for (let i = 0; i < 3; i++) await visit(request, { sitekey, secret });
-  await visit(request, { sitekey, secret, wait: false });
+  for (let i = 0; i < 3; i++) await visit(request, { api: host.api, sitekey, secret });
+  await visit(request, { api: host.api, sitekey, secret, wait: false });
   await request.post(host.api + "/v1/verify", { data: { secret, token: "nonsense", action: "contact" } });
 
   await nav(page, "Übersicht");
