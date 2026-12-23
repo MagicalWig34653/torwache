@@ -669,11 +669,16 @@ test("motion and fit: empty seal before set-up, drawer dialog, equal choices, ma
   await expect(page.getByRole("heading", { name: "Übersicht" })).toBeVisible();
 
   // with less motion everything stands at once
+  const running = () => page.evaluate(() => document.getAnimations()
+    .filter((a) => a.effect.getTiming().duration > 1)
+    .map((a) => `${a.animationName ?? a.transitionProperty ?? ""} ${a.effect.target?.className}`));
+  await expect.poll(running).toEqual([]); // what the steps before started has ended
   await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.getByRole("link", { name: "Standardwerte" }).click();
+  expect(await running()).toEqual([]);
   await page.getByRole("link", { name: "Übersicht" }).first().click();
   await page.getByRole("button", { name: "Eingangsweg anlegen" }).click();
+  expect(await running()).toEqual([]);
   await page.getByRole("button", { name: "Abbrechen" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  const running = () => page.evaluate(() => document.getAnimations().map((a) => `${a.constructor.name} ${a.animationName ?? a.transitionProperty ?? ""} ${a.effect.target?.className} ${a.effect.getTiming().duration}`));
-  expect((await running()).filter((a) => !/ 0(\.01)?$/.test(a))).toEqual([]);
 });
