@@ -2,6 +2,8 @@
   import { checks, merge, type Check } from '$lib/settings';
   import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
+  import { close, drawIn, move } from '$lib/motion';
+  import { flip } from 'svelte/animate';
 
   /** The table of all checks. `shown` are the values with the draft applied (from a dry run). */
   let {
@@ -49,7 +51,7 @@
 
 <ul>
   {#each checks as check (check.key)}
-    <li class="grid gap-2 border-b-[1.5px] border-hairline py-3 md:grid-cols-[3fr_2fr_1.5fr] md:items-center">
+    <li class="grid gap-2 border-b-[1.5px] border-hairline py-3 lg:grid-cols-[3fr_2fr_1.5fr] lg:items-center">
       <div>
         <label for="check-{check.key}" class="font-medium">{check.label}</label>
         {#if check.help(shown)}<p class="text-sm text-muted-foreground">{check.help(shown)}</p>{/if}
@@ -58,14 +60,14 @@
         id="check-{check.key}"
         value={check.current(shown)}
         onchange={(e) => edit(check.options(shown).find((o) => o.id === e.currentTarget.value)!.patch)}
-        class="md:justify-self-start"
+        class="w-full md:max-w-60"
       >
         {#each check.options(shown) as o (o.id)}<option value={o.id} selected={o.id === check.current(shown)}>{o.label}</option>{/each}
       </select>
       {@render source(check.settled(shown).some((s) => s.from === mine), changed(check), check.label, check.reset)}
     </li>
   {/each}
-  <li class="grid gap-2 py-3 md:grid-cols-[3fr_2fr_1.5fr] md:items-center">
+  <li class="grid gap-2 py-3 lg:grid-cols-[3fr_2fr_1.5fr] lg:items-center">
     <div>
       <p class="font-medium">Ausnahmen (eigene Netze)</p>
       <p class="text-sm text-muted-foreground">Adressen oder Netze, die nie erschwert werden, z. B. das Büro.</p>
@@ -73,13 +75,12 @@
     <div>
       <ul class="mb-2 flex flex-wrap gap-2">
         {#each shown.exempt_ips.value as n (n)}
-          <li class="flex items-center gap-1 border-[1.5px] border-input py-1 pr-1 pl-3 text-sm break-all">
+          <li animate:flip={move} in:drawIn out:close class="flex items-center gap-1 border-[1.5px] border-input py-1 pr-1 pl-3 text-sm break-all">
             {n}
             <button type="button" class="relative size-7 after:absolute after:-inset-2" aria-label="{n} entfernen" onclick={() => edit({ exempt_ips: shown.exempt_ips.value.filter((x: string) => x !== n) })}>×</button>
           </li>
-        {:else}
-          <li class="text-sm text-muted-foreground">keine</li>
         {/each}
+        {#if !shown.exempt_ips.value.length}<li class="text-sm text-muted-foreground">keine</li>{/if}
       </ul>
       <form class="flex gap-2" onsubmit={addNetwork}>
         <Input aria-label="Adresse oder Netz" placeholder="198.51.100.0/24" bind:value={network} />

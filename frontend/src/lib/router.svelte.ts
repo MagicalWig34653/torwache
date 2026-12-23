@@ -1,3 +1,5 @@
+import { rememberSeals } from './motion';
+
 export const route = $state({ path: location.pathname, query: location.search });
 
 let unsaved: (() => boolean) | null = null;
@@ -17,6 +19,7 @@ export function guardLeaving(dirty: () => boolean) {
 
 export function go(to: string, replace = false) {
   if (!replace && unsaved?.() && stay()) return;
+  rememberSeals();
   history[replace ? 'replaceState' : 'pushState']({}, '', to);
   route.path = location.pathname;
   route.query = location.search;
@@ -25,6 +28,7 @@ export function go(to: string, replace = false) {
 
 addEventListener('popstate', () => {
   if (unsaved?.() && stay()) return history.pushState({}, '', route.path + route.query);
+  rememberSeals();
   route.path = location.pathname;
   route.query = location.search;
 });

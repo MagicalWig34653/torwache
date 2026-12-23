@@ -2,7 +2,7 @@
   import { api, ApiError } from '$lib/api';
   import { hostOf, number } from '$lib/format';
   import { Load } from '$lib/load.svelte';
-  import { go, link, guardLeaving } from '$lib/router.svelte';
+  import { go, link, guardLeaving, route } from '$lib/router.svelte';
   import { session } from '$lib/session.svelte';
   import { differences, Draft, effect as visitorEffect } from '$lib/draft.svelte';
   import { sealOf, sentence, stateNames } from '$lib/settings';
@@ -13,6 +13,9 @@
   import Badge from '$lib/components/Badge.svelte';
   import Card from '$lib/components/Card.svelte';
   import Changes from '$lib/components/Changes.svelte';
+  import Count from '$lib/components/Count.svelte';
+  import { calm, close, drawIn, move } from '$lib/motion';
+  import { flip } from 'svelte/animate';
   import Chart from '$lib/components/Chart.svelte';
   import Checks from '$lib/components/Checks.svelte';
   import Confirm from '$lib/components/Confirm.svelte';
@@ -80,9 +83,16 @@
     load.reload(); // not awaited: the question must be gone when the new key shows
   }
 
+  let torn = $state(false);
   async function remove() {
     await api('DELETE', path());
-    draft.discard(); // nothing left to save
+    draft.discard(); // nothing left to save: a later save would create the way again
+    dialog = null; // the question is gone, so that the seal is seen tearing
+    torn = true; // and nothing on this page can be used any more
+    scrollTo(0, 0); // the button is far down, the seal at the top
+    const here = route.path;
+    if (!calm()) await new Promise((done) => setTimeout(done, 540));
+    if (route.path !== here) return; // already somewhere else
     go('/');
   }
 </script>
@@ -97,9 +107,10 @@
 {:else if !load.data}
   <div class="mt-3"><Skeleton /></div>
 {:else}
+  <div class="contents" inert={torn}>
   <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
     <div class="flex min-w-0 items-center gap-3 sm:gap-4">
-      <Seal {name} state={sealOf(load.data.unreachable ? 'unreachable' : way.state)} size="size-12 sm:size-20" />
+      <Seal {name} state={torn ? 'bad' : sealOf(load.data.unreachable ? 'unreachable' : way.state)} size="size-12 sm:size-20" travel={name} />
       <div class="min-w-0">
         <h1 class="break-words hyphens-auto max-sm:text-[1.625rem]">{shown.title}</h1>
         <p class="break-all text-muted-foreground">{shown.values.hosts.value.join(', ')}</p>
@@ -130,7 +141,7 @@
       <Card title="Letzte 7 Tage">
         <dl class="mb-4 flex gap-8">
           {#each [['bestanden', sum.passed ?? 0], ['abgewiesen', sum.rejected ?? 0], ['erschwert', raisedOf(sum)]] as [label, value]}
-            <div class="flex flex-col-reverse"><dt class="text-sm text-muted-foreground">{label}</dt><dd class="figure">{number(value as number)}</dd></div>
+            <div class="flex flex-col-reverse"><dt class="text-sm text-muted-foreground">{label}</dt><dd class="figure"><Count value={value as number} /></dd></div>
           {/each}
         </dl>
         <Chart bars={bars(week, load.data.stats ? [load.data.stats] : [])} />
@@ -143,7 +154,7 @@
         <p class="mb-1 text-sm font-medium">Websites, auf denen das Formular steht</p>
         <ul class="mb-4 flex flex-wrap items-center gap-2">
           {#each shown.values.hosts.value as host (host)}
-            <li class="flex items-center gap-1 border-[1.5px] border-input py-1 pr-1 pl-3 text-sm break-all">
+            <li animate:flip={move} in:drawIn out:close class="flex items-center gap-1 border-[1.5px] border-input py-1 pr-1 pl-3 text-sm break-all">
               {host}
               {#if shown.values.hosts.value.length > 1}
                 <button type="button" class="relative size-7 after:absolute after:-inset-2" aria-label="{host} entfernen" onclick={() => draft.edit({ hosts: shown.values.hosts.value.filter((h: string) => h !== host) })}>×</button>
@@ -186,6 +197,7 @@
   </div>
 
   <SaveBar {draft} {lines} {note} save={() => draft.save(() => load.reload())} />
+  </div>
 {/if}
 
 {#if dialog === 'host'}

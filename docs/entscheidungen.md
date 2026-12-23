@@ -506,6 +506,14 @@ Libre Franklin (SIL OFL, Lizenzen unter `frontend/public/licenses/`) liegen als 
 Seiten und Texte bleiben; nur die Legende des Verlaufs heißt jetzt „Linien: bestanden. Rote Risse: abgewiesen.“
 Grund: nur das Aussehen ändert sich. Nichts von fremden Servern (CSP `default-src 'self'`, Datenschutz).
 
+## 2026-12-23: Bewegungen der Verwaltungsseite (Karte EE547697)
+Entscheidung: Gebaut sind die Bewegungen der Designsprache aus Bordmitteln (CSS, Web Animations, Svelte), ohne neue
+Abhängigkeit; `frontend/src/lib/motion.ts` sammelt sie. Bei „weniger Bewegung“ steht jeder Endzustand sofort.
+Die aufklappende Auswahl gibt es nur, wo der Browser `appearance: base-select` kann; sonst bleibt seine eigene Liste.
+Nicht in der Verwaltung: Prüfung bestanden, abgewiesen, wandernde Lücke und Siegel im Absendeknopf zeigt das Widget;
+die Verwaltung prüft nichts. „Abschicken“ wartet nie auf eine Zeichnung; nur das Speichern lässt den Haken 0,4 s
+stehen und das Löschen das Siegel 0,5 s reißen, die Daten sind dann schon gespeichert.
+
 ## 2026-12-23: Baukarten zur Einbettung, zuerst der Kern im Newsletter-Pilot (Karte 29214EA5)
 Entscheidung: Fünf Baukarten in KONZEPT.md Abschnitt 15; zuerst hebt das Newsletter-System seinen festen Stand von
 `verification` an. Das Siegel im Absendeknopf bleibt dort dabei abgeschaltet und ist eine eigene Karte.
