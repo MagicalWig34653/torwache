@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { passkeys, service, visit } from "./admin-host.mjs";
+import { smallTargets } from "./targets.mjs";
 
 test.skip(({ browserName }) => browserName !== "chromium", "virtual passkeys need Chromium");
 
@@ -505,4 +506,34 @@ test("the browser offers to install the page", async () => {
     await context.close();
     rmSync(profile, { recursive: true, force: true });
   }
+});
+
+test("touch: every control is at least 44 px and fields stay usable on phone and tablet", async ({ page }) => {
+  await setUp(page);
+  await page.evaluate(() => fetch("/admin/v1/integrations/kontaktformular", {
+    method: "PATCH", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title: "Kontaktformular", hosts: ["www.example.org"] }),
+  }));
+  // one list behind and one domain that is not active: the warnings with their links show
+  await page.route("**/admin/v1/ip-lists", (route) => route.fulfill({ json: { ip_lists: [{ name: "tor", state: "failed", age_hours: null, entries: 0, hits: 0 }] } }));
+  for (const [width, height] of [[390, 844], [820, 1180]]) {
+    await page.setViewportSize({ width, height });
+    for (const path of ["/", "/integrations/kontaktformular", "/defaults", "/integrations/nope", "/nope"]) {
+      await page.goto(host.page + path);
+      await expect(page.locator("main h1")).toBeVisible();
+      await expect(page.getByTestId("loading")).toHaveCount(0);
+      expect(await smallTargets(page), `${path} at ${width}`).toEqual([]);
+      for (const field of await page.getByLabel("Adresse oder Netz").all()) {
+        expect((await field.boundingBox()).width, `network field on ${path} at ${width}`).toBeGreaterThanOrEqual(160);
+      }
+    }
+    await page.goto(host.page + "/access");
+    await page.getByRole("button", { name: "Assistent verbinden" }).click();
+    expect(await smallTargets(page), `assistant dialog at ${width}`).toEqual([]);
+    await page.getByRole("button", { name: "Abbrechen" }).click();
+  }
+  await page.context().clearCookies();
+  await page.goto(host.setup);
+  await expect(page.getByRole("alert")).toContainText("gilt nicht mehr");
+  expect(await smallTargets(page), "used setup link").toEqual([]);
 });

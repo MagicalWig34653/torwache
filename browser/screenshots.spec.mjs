@@ -82,6 +82,7 @@ test("filled", async ({ page, request }) => {
   await page.getByLabel("Name", { exact: true }).fill("Kontaktformular");
   await page.getByLabel("Website, auf der das Formular steht").fill("www.example.org");
   await page.getByRole("button", { name: "Vorschau ansehen" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Mindestzeit bis zum Abschicken");
   await shot(page, "11-create-preview");
   await page.getByRole("button", { name: "Anlegen", exact: true }).click();
   await expect(page.getByRole("dialog")).toContainText("nur jetzt");
@@ -121,6 +122,16 @@ test("filled", async ({ page, request }) => {
   await nav(page, "Übersicht");
   await page.getByRole("link", { name: "Gewährleistungsanfrage" }).click();
   await shot(page, "20-way-off");
+
+  // every warning of the first page at once: a list behind and no active domain
+  await page.route("**/admin/v1/ip-lists", (route) => route.fulfill({ json: { ip_lists: [{ name: "tor", state: "failed", age_hours: null, entries: 0, hits: 0 }] } }));
+  await page.route("**/admin/v1/domains", (route) => route.fulfill({ json: { notice: "", own_host: null, domains: [
+    { name: "forms.example.org", state: "failed", active: false, status_text: "", problems: [], notes: [], dns_records: [] },
+  ] } }));
+  await nav(page, "Übersicht");
+  await expect(page.getByText("Keine eingetragene Domain ist aktiv")).toBeVisible();
+  await shot(page, "20b-overview-warnings");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 
   await nav(page, "Standardwerte");
   await page.getByLabel("Versuche je Adresse").selectOption({ label: "Streng" });

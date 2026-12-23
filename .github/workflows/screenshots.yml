@@ -26,6 +26,10 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
           SHOTS="$GITHUB_WORKSPACE/pictures" npx playwright test --project=chromium --workers=1 screenshots.spec.mjs
+      - name: Touch sizes
+        if: success() || failure()
+        working-directory: browser
+        run: npx playwright test --project=chromium --workers=1 --output=touch-results admin.spec.mjs -g "touch:"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

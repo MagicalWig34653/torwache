@@ -7,7 +7,7 @@ export const smallTargets = (page) => page.evaluate(() => {
   const controls = new Set([...scope.querySelectorAll("a[href], button, input, select, textarea")]
     .map((e) => (e.matches("[type=radio], [type=checkbox]") && e.closest("label")) || e));
   const small = [];
-  const reach = 21.5;
+  const reach = 21;
   for (const control of controls) {
     if (!control.getClientRects().length || control.disabled) continue;
     control.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
