@@ -1,0 +1,35 @@
+name: Management page screenshots
+# Only on demand: "Run workflow", or before it is on main by pushing the commit to a shots/** branch.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['shots/**']
+permissions:
+  contents: read
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Management page
+        working-directory: frontend
+        run: npm ci && npm run build
+      - run: cargo build --locked -p service
+      - name: Pictures of every view, phone, tablet and desktop, light and dark
+        working-directory: browser
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          SHOTS="$GITHUB_WORKSPACE/pictures" npx playwright test --project=chromium --workers=1 screenshots.spec.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: management-screenshots
+          path: pictures
+          if-no-files-found: error
+          retention-days: 30

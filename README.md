@@ -305,6 +305,9 @@ HTTP 503 mit `internal-error` bedeutet, dass die Prüfung nicht verfügbar ist.
 auf freien Ports, alle Listenquellen sind aus. Die Tests senden das Kontaktformular und das
 Newsletter-Beispiel und prüfen die Antwort serverseitig. Mit `SHOTS=/tmp/widget npm test` schreibt
 Chromium Bilder der Zustände.
+Alle Ansichten der Verwaltungsseite auf Handy, Tablet und Rechner, hell und dunkel, leer, voll, ladend und
+mit Fehler, erzeugt der Lauf „Management page screenshots“ bei GitHub (von Hand oder per Push auf
+einen Zweig `shots/…`; Ergebnis als Artefakt).
 
 **Lokaler Vergleich der Schutzregeln.** Nach der Installation im Verzeichnis `browser/` auf macOS
 oder Linux `npm run check:local` ausführen und `local-results/report.html` öffnen. Das baut den
