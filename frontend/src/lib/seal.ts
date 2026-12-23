@@ -5,8 +5,8 @@ export type SealState = 'ok' | 'weak' | 'bad' | 'off';
 /** Every way in gets its own pattern, always the same for the same name. */
 export const seedOf = (text: string) => Array.from(text).reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 997, 7);
 
-/** Draws the seal; `drawn` runs from 0 to 1 while the lines grow. */
-export function drawSeal(canvas: HTMLCanvasElement, seed: number, state: SealState, drawn = 1) {
+/** Draws the seal; `drawn` runs from 0 to 1 while the lines grow, `open` from 0 to 1 while the gaps open. */
+export function drawSeal(canvas: HTMLCanvasElement, seed: number, state: SealState, drawn = 1, open = state === 'ok' ? 0 : 1) {
   const x = canvas.getContext('2d');
   const width = canvas.clientWidth;
   if (!x || !width) return;
@@ -41,7 +41,6 @@ export function drawSeal(canvas: HTMLCanvasElement, seed: number, state: SealSta
   const a1 = 0.11 + random() * 0.1;
   const a2 = 0.05 + random() * 0.06;
   const twist = random() * 6;
-  const gap = state === 'ok' ? 0 : 1;
   const warn = state === 'weak' ? colour('--warn') : colour('--danger');
 
   for (let k = 0; k < 13; k++) {
@@ -51,7 +50,7 @@ export function drawSeal(canvas: HTMLCanvasElement, seed: number, state: SealSta
     x.beginPath();
     let pen = false;
     for (let i = 0; i <= last; i++) {
-      if (gap && Math.abs(((i + k * 7 + 25) % 50) - 31.5) < 7) {
+      if (Math.abs(((i + k * 7 + 25) % 50) - 31.5) < 7 * open) {
         pen = false;
         continue;
       }
@@ -66,7 +65,7 @@ export function drawSeal(canvas: HTMLCanvasElement, seed: number, state: SealSta
     x.stroke();
   }
 
-  if (drawn < 1 || state === 'weak') return;
+  if (drawn < 1 || state === 'weak' || (state === 'ok' && open > 0)) return;
   x.fillStyle = colour('--page');
   x.beginPath();
   x.arc(centre, centre, R * 0.36, 0, 7);

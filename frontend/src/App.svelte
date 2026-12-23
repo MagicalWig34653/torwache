@@ -2,6 +2,7 @@
   import { api, whenSignedOut } from '$lib/api';
   import { link, route } from '$lib/router.svelte';
   import { session } from '$lib/session.svelte';
+  import { marker, wave } from '$lib/motion';
   import { Load } from '$lib/load.svelte';
   import LoadError from '$lib/components/LoadError.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
@@ -36,6 +37,11 @@
   const way = $derived(route.path.match(/^\/integrations\/([^/]+)$/)?.[1]);
   const here = $derived(way ? '/' : route.path);
   const title = $derived(pages.find((p) => p.href === here)?.label);
+  let shownPath = route.path;
+  $effect(() => {
+    if (route.path !== shownPath) wave();
+    shownPath = route.path;
+  });
   $effect(() => {
     document.title = session.me ? `${title ?? 'Nicht gefunden'} · Torwache` : 'Torwache';
   });
@@ -54,14 +60,14 @@
     <nav aria-label="Bereiche" class="fixed inset-x-0 bottom-0 z-20 border-t-[1.5px] border-border bg-card pb-[env(safe-area-inset-bottom)] md:frame md:sticky md:top-3 md:my-3 md:ml-3 md:flex md:h-[calc(100dvh-1.5rem)] md:w-60 md:shrink-0 md:flex-col md:self-start md:p-[6px]">
       <div class="band hidden md:block"></div>
       <p class="title hidden px-3 pt-4 pb-3 text-2xl md:block">Torwache</p>
-      <ul class="flex md:flex-col">
+      <ul use:marker class="menu relative isolate flex md:flex-col">
         {#each pages as page}
           <li class="flex-1">
             <a
               href={page.href}
               use:link
               aria-current={here === page.href ? 'page' : undefined}
-              class="relative flex min-h-[62px] flex-col items-center justify-center gap-1 text-[0.68rem] transition-colors focus-visible:-outline-offset-3 before:absolute before:inset-x-0 before:top-0 before:h-1 hover:bg-wash sm:text-xs md:min-h-12 md:flex-row md:justify-start md:px-3.5 md:text-base md:before:inset-y-0 md:before:right-auto md:before:h-auto md:before:w-1 {here === page.href ? 'before:bg-primary md:bg-wash' : ''}"
+              class="relative flex min-h-[62px] flex-col items-center justify-center gap-1 text-[0.68rem] transition-colors focus-visible:-outline-offset-3 hover:bg-wash sm:text-xs md:min-h-12 md:flex-row md:justify-start md:px-3.5 md:text-base"
             >
               <svg viewBox="0 0 24 24" class="size-5 md:hidden" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d={page.icon} /></svg>
               {page.label}
@@ -73,6 +79,7 @@
     </nav>
     <main class="mx-auto w-full max-w-5xl min-w-0 px-4 pt-5 pb-28 md:px-9 md:pt-8 md:pb-12">
       <div class="band -mx-4 -mt-5 mb-5 md:hidden"></div>
+      {#key route.path}<div class="page-in">
       {#if way}
         {#key way}<WayIn name={decodeURIComponent(way)} />{/key}
       {:else if route.path === '/'}
@@ -89,6 +96,7 @@
         <h1 class="mb-2">Diese Seite gibt es nicht</h1>
         <a href="/" use:link class="lk text-link">Zur Übersicht</a>
       {/if}
+      </div>{/key}
     </main>
   </div>
 {/if}

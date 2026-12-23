@@ -44,6 +44,8 @@
     WithElementRef<HTMLAnchorAttributes> & {
       variant?: ButtonVariant;
       size?: ButtonSize;
+      /** At work: a thread runs, then a tick is written or the frame tears. */
+      work?: '' | 'busy' | 'done' | 'fail';
     };
 </script>
 
@@ -56,6 +58,7 @@
     href = undefined,
     type = 'button',
     disabled,
+    work = '',
     children,
     ...restProps
   }: ButtonProps = $props();
@@ -81,8 +84,11 @@
     class={cn(buttonVariants({ variant, size }), className)}
     {type}
     {disabled}
+    data-work={work || undefined}
+    aria-busy={work === 'busy' || undefined}
     {...restProps}
   >
+    {#if work === 'done'}<svg viewBox="0 0 24 24" class="tick" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M5 13l4 4L19 7" /></svg>{/if}
     {@render children?.()}
   </button>
 {/if}

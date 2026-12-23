@@ -9,6 +9,10 @@
   import Confirm from '$lib/components/Confirm.svelte';
   import LoadError from '$lib/components/LoadError.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
+  import { close, drawIn, flow, tear, move } from '$lib/motion';
+  import { Work } from '$lib/work.svelte';
+  import { flip } from 'svelte/animate';
+  const work = new Work();
 
   const load = new Load(async () => api('GET', '/admin/v1/domains'));
   load.reload();
@@ -28,12 +32,17 @@
   async function act(what: string, run: () => Promise<unknown>) {
     busy = what;
     failed = '';
+    const stop = flow();
     try {
-      await run();
-      await load.reload();
+      await work.run(async () => {
+        await run();
+        await load.reload();
+      });
     } catch (e) {
       failed = (e as Error).message;
+      if (what === 'add') tear(document.querySelector('#domain'));
     }
+    stop();
     busy = '';
   }
 
@@ -74,11 +83,12 @@
           <Label for="domain">Domain</Label>
           <Input id="domain" required placeholder="pruefung.example.org" bind:value={name} />
         </div>
-        <Button type="submit" disabled={busy !== ''}>Eintragen</Button>
+        <Button type="submit" work={busy === 'add' ? work.state : ''} disabled={busy !== ''}>Eintragen</Button>
       </form>
     </Card>
 
     {#each load.data.domains as d (d.name)}
+      <div animate:flip={move} in:drawIn out:close>
       <Card title={d.name}>
         {#snippet actions()}<span class="{states[d.state]?.[1]}">{states[d.state]?.[0]}</span>{/snippet}
         <p class="mb-2">{d.status_text}</p>
@@ -98,16 +108,18 @@
         <div class="flex flex-wrap items-center justify-between gap-2">
           <p class="text-sm text-muted-foreground">{d.checked_ms ? `Zuletzt geprüft am ${when(d.checked_ms)}` : ''}</p>
           <div class="ml-auto flex gap-2">
-            <Button variant="outline" disabled={busy !== ''} onclick={() => act(d.name, () => api('POST', `${path(d.name)}/check`))}>
+            <Button variant="outline" work={busy === d.name ? work.state : ''} disabled={busy !== ''} onclick={() => act(d.name, () => api('POST', `${path(d.name)}/check`))}>
               {busy === d.name ? 'Wird geprüft …' : 'Jetzt prüfen'}
             </Button>
             <Button variant="destructive" onclick={() => (removing = d.name)}>Entfernen</Button>
           </div>
         </div>
       </Card>
-    {:else}
-      <p class="text-muted-foreground">Noch keine eigene Domain eingetragen. Das ist nur nötig, wenn Torwache unter einer anderen Adresse erreichbar sein soll.</p>
+      </div>
     {/each}
+    {#if !load.data.domains.length}
+      <p class="text-muted-foreground">Noch keine eigene Domain eingetragen. Das ist nur nötig, wenn Torwache unter einer anderen Adresse erreichbar sein soll.</p>
+    {/if}
   </div>
 {/if}
 
