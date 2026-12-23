@@ -63,20 +63,23 @@
     <p class="text-muted-foreground">Auf diesem Server sind alle IP-Listen abgeschaltet. Wer Torwache betreibt, kann sie in der Konfiguration des Servers wieder einschalten.</p>
   </Card>
 {:else}
-  <div class="grid gap-8">
+  <!-- one framed panel, the lists parted by lines -->
+  <div class="frame divide-y-[1.5px] divide-hairline px-5 py-3 sm:px-7">
     {#each load.data as list (list.name)}
+      <div class="py-3">
       <Card title={listNames[list.name] ?? list.name}>
         {#if list.state === 'stale'}
           <p class="mb-3 border-[1.5px] border-warning px-4 py-3 text-warning">Die Liste ist veraltet ({age(list.age_hours)}). Torwache versucht es weiter; bis dahin gilt der alte Stand.</p>
         {:else if list.state !== 'ok'}
           <p class="mb-3 border-[1.5px] border-destructive px-4 py-3 text-destructive">Die Liste ist nicht geladen und wirkt deshalb nicht. Torwache versucht es weiter.</p>
         {/if}
-        <dl class="grid grid-cols-3 gap-3 border-y-[1.5px] border-hairline py-3">
+        <dl class="grid grid-cols-3 gap-3">
           <div><dt class="text-sm text-muted-foreground">Stand</dt><dd class="font-semibold">{age(list.age_hours)}</dd></div>
           <div><dt class="text-sm text-muted-foreground">Einträge</dt><dd class="font-semibold">{number(list.entries)}</dd></div>
           <div><dt class="text-sm text-muted-foreground">Treffer in 7 Tagen</dt><dd class="font-semibold">{number(list.hits)}</dd></div>
         </dl>
       </Card>
+      </div>
     {/each}
   </div>
 {/if}

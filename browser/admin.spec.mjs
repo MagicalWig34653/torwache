@@ -619,6 +619,22 @@ test("motion and fit: empty seal before set-up, drawer dialog, equal choices, ma
   await page.getByRole("button", { name: "Ich habe den Schlüssel gespeichert" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
+  // the seal travels from the row to the title and back
+  await page.evaluate(() => {
+    window.moved = [];
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (...args) {
+      if (this.dataset.fly) window.moved.push(this.dataset.fly);
+      return animate.apply(this, args);
+    };
+  });
+  const moved = () => page.evaluate(() => window.moved.length);
+  await page.getByRole("link", { name: "Übersicht" }).first().click();
+  await page.getByRole("link", { name: "Kontaktformular" }).click();
+  await expect.poll(moved).toBe(1);
+  await page.getByRole("link", { name: "Übersicht" }).first().click();
+  await expect.poll(moved).toBe(2);
+
   // the figures of the chart can be read without a mouse
   await page.getByRole("link", { name: "Übersicht" }).first().click();
   await page.locator("figure svg rect").last().dispatchEvent("click");
@@ -640,6 +656,15 @@ test("motion and fit: empty seal before set-up, drawer dialog, equal choices, ma
   const bar = page.getByRole("region", { name: "Ungespeicherte Änderungen" });
   await bar.getByRole("button", { name: "Speichern" }).click();
   await expect(bar).toHaveCount(0);
+
+  // deleting: the question goes, then the seal tears, then the list is back
+  await page.getByRole("link", { name: "Übersicht" }).first().click();
+  await page.getByRole("link", { name: "Kontaktformular" }).click();
+  await page.getByRole("button", { name: "Löschen …" }).click();
+  await page.getByRole("button", { name: "Eingangsweg löschen" }).click();
+  await expect(page.locator('canvas.seal[data-state="bad"]')).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Übersicht" })).toBeVisible();
 
   // with less motion everything stands at once
   await page.emulateMedia({ reducedMotion: "reduce" });

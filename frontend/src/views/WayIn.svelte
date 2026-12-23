@@ -86,7 +86,8 @@
   let torn = $state(false);
   async function remove() {
     await api('DELETE', path());
-    torn = true; // the seal tears before the page is left
+    dialog = null; // the question is gone, so that the seal is seen tearing
+    torn = true;
     if (!calm()) await new Promise((done) => setTimeout(done, 540));
     draft.discard(); // nothing left to save
     go('/');

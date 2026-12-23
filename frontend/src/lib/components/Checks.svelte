@@ -51,7 +51,7 @@
 
 <ul>
   {#each checks as check (check.key)}
-    <li class="grid gap-2 border-b-[1.5px] border-hairline py-3 md:grid-cols-[3fr_2fr_1.5fr] md:items-center">
+    <li class="grid gap-2 border-b-[1.5px] border-hairline py-3 lg:grid-cols-[3fr_2fr_1.5fr] lg:items-center">
       <div>
         <label for="check-{check.key}" class="font-medium">{check.label}</label>
         {#if check.help(shown)}<p class="text-sm text-muted-foreground">{check.help(shown)}</p>{/if}
@@ -67,7 +67,7 @@
       {@render source(check.settled(shown).some((s) => s.from === mine), changed(check), check.label, check.reset)}
     </li>
   {/each}
-  <li class="grid gap-2 py-3 md:grid-cols-[3fr_2fr_1.5fr] md:items-center">
+  <li class="grid gap-2 py-3 lg:grid-cols-[3fr_2fr_1.5fr] lg:items-center">
     <div>
       <p class="font-medium">Ausnahmen (eigene Netze)</p>
       <p class="text-sm text-muted-foreground">Adressen oder Netze, die nie erschwert werden, z. B. das Büro.</p>
