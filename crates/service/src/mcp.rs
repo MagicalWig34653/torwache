@@ -80,7 +80,8 @@ static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
         Tool {
             name: "list_integrations",
             description: "All integrations with every value that applies and where it comes \
-                          from, the defaults and the IP lists.",
+                          from, the defaults and the IP lists. \"removed\" lists the deleted ones \
+                          of the last 13 months.",
             properties: json!({}),
             required: &[],
             writes: false,
@@ -116,7 +117,8 @@ static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
         },
         Tool {
             name: "delete_integration",
-            description: "Removes an integration; its forms are unknown from then on.",
+            description: "Removes an integration; its forms are unknown from then on. Its statistics \
+                          and changes stay visible for 13 months.",
             properties: json!({"name": name}),
             required: &["name"],
             writes: true,

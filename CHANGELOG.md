@@ -3,6 +3,7 @@
 Für Betreiber: neue Einträge oben, eine Zeile je Änderung. `./update.sh` zeigt vor der Rückfrage die Zeilen,
 die das laufende Image noch nicht kennt.
 
+- 24.12.2026: Gelöschte Eingangswege stehen 13 Monate als „Gelöscht“ in der Übersicht, mit Statistik und Änderungen (auch in API und MCP unter `removed`). Nichts umzustellen.
 - 23.12.2026: Verwaltungsseite auf Handy und Tablet leichter zu bedienen: größere Tippflächen, das Feld „Ausnahmen“ ist auf dem Tablet wieder nutzbar, Einbau-Code und DNS-Einträge sind lesbar.
 - 23.12.2026: Die Verwaltungsseite bewegt sich wie die Designsprache (Dialog von rechts, Siegel öffnet, schließt und wandert, Zahlen zählen mit); bei „weniger Bewegung“ steht alles sofort. Tageswerte im Verlauf lassen sich antippen. Nichts umzustellen.
 - 23.12.2026: Die Verwaltungsseite sieht neu aus (Siegel je Eingangsweg, grünes Papier, eigene Schriften, Verlauf als Linienband, hell und dunkel). Alle Funktionen und Texte bleiben; nichts umzustellen.
