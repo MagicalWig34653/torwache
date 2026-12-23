@@ -459,3 +459,7 @@ Begründete Abweichungen von der Vorlage (Torwache ist ein Dienst mit SQLite, oh
 - Abweichung VORLAGE-SECRET[github_app_client_secret]: Torwache hat keine GitHub-Anbindung.
 - Abweichung VORLAGE-SECRET[smtp_password]: Torwache verschickt keine Mails.
 - Abweichung VORLAGE-SECRET[settings_key_previous]: Es gibt keinen Konfigurationsschlüssel zum Rotieren.
+
+## 2026-12-23: Konzept-Nachtrag auf den Stand gebracht (Karte 29214EA5)
+Entscheidung: KONZEPT.md Abschnitt 15 bleibt der eine Nachtrag und wird ergänzt: Einbau ins Newsletter-System wie gebaut, Formular-Backend über die eigenständige Torwache (Lino, 21.12.: eigenständiger Betrieb soll auch für die Formulare genutzt werden; ersetzt „Formular-Server ruht“ vom 20.12. insoweit), Regel „jede Funktion in PWA und MCP genau einmal“, Fallbeispiel Wiederholungsangriff als offene Anforderungen. „Branch `deploy` ohne Verlauf“ heißt: ohne Quelltext und Verlauf von `main`; Anhängen und Fast-Forward bleiben (20.12.).
+Grund: Der Nachtrag vom 20.12. war durch Linos Vorgabe vom 21.12. und den gemergten Newsletter-Einbau überholt.
