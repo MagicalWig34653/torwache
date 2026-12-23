@@ -209,43 +209,84 @@
   // `.torwache-seal`; the second line colour is `--torwache-seal-accent`.
   const calm = matchMedia("(prefers-reduced-motion: reduce)");
   // As specific as a bare `canvas` rule: it beats a page-wide canvas style and loses to any class.
+  // The size containment keeps the bitmap from growing the element when a page sets `auto`.
   const sealStyle = "canvas:where(.torwache-seal){display:inline-block;flex:none;width:42px;height:42px;" +
+    "contain:size;contain-intrinsic-size:42px;" +
     "margin:-9px 10px -9px -6px;padding:0;border:0;background:none;vertical-align:middle;pointer-events:none}";
-  let styled = false;
+  let sheet;
+  const styledRoots = new WeakSet();
+
+  // The document or the shadow root that holds the seal needs the default style once.
+  function styleSeal(canvas) {
+    const root = canvas.getRootNode();
+    if (styledRoots.has(root) || !("adoptedStyleSheets" in root)) return;
+    if (!sheet) {
+      sheet = new CSSStyleSheet();
+      sheet.replaceSync(sealStyle);
+    }
+    root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
+    styledRoots.add(root);
+  }
 
   const clamp = (u, a = 0, b = 1) => Math.max(0, Math.min(1, (u - a) / (b - a)));
   const ease = (u, a, b) => { const v = clamp(u, a, b); return v * v * (3 - 2 * v); };
   const mix = (a, b, u) => a + (b - a) * u;
 
+  // WCAG relative luminance of an [r, g, b] colour.
+  const luminance = rgb => [0.2126, 0.7152, 0.0722].reduce((sum, weight, i) => {
+    const c = rgb[i] / 255;
+    return sum + weight * (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  }, 0);
+
+  // The text colour of the button, so the seal follows the website. Read back as pixels, so that
+  // every CSS colour format works.
+  function sealColors(canvas) {
+    const probe = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    if (!probe) return null;
+    const pixel = color => {
+      probe.clearRect(0, 0, 1, 1);
+      probe.fillStyle = color;
+      probe.fillRect(0, 0, 1, 1);
+      return probe.getImageData(0, 0, 1, 1).data;
+    };
+    const style = getComputedStyle(canvas);
+    const text = pixel(style.color);
+    const light = 0.299 * text[0] + 0.587 * text[1] + 0.114 * text[2] > 150;
+    // Light text gets the pale green of the engraving as second colour, dark text stays one colour.
+    probe.fillStyle = style.color;
+    // An unreadable value keeps the text colour.
+    probe.fillStyle = style.getPropertyValue("--torwache-seal-accent").trim() || (light ? "#bfe8cf" : style.color);
+    // Red for a torn seal only where it stays readable on the button.
+    let refused = style.color;
+    const ground = canvas.parentElement && pixel(getComputedStyle(canvas.parentElement).backgroundColor);
+    if (!light && ground) {
+      const onWhite = ground[3] < 128 ? [255, 255, 255] : ground;
+      const a = luminance(onWhite), b = luminance([168, 50, 42]);
+      if ((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 3) refused = "#a8322a";
+    }
+    return { ink: style.color, accent: probe.fillStyle, refused };
+  }
+
   // p: drawn 0..1, gap: torn open 0..1, refused: tear colour and cross, mark: tick or cross 0..1,
   // wander and at: a gap that travels while a check takes long.
-  function drawSeal(canvas, seed, { p = 0, gap = 0, refused = false, mark = 0, wander = 0, at = 0, zoom = 1 }) {
+  function drawSeal(canvas, colors, seed, { p = 0, gap = 0, refused = false, mark = 0, wander = 0, at = 0, zoom = 1 }) {
     const width = canvas.clientWidth, height = canvas.clientHeight;
-    if (!width || !height) return;
+    if (!width || !height || !colors) return;
     const ratio = window.devicePixelRatio || 1;
-    canvas.width = Math.round(width * ratio);
-    canvas.height = Math.round(height * ratio);
     const x = canvas.getContext("2d", { willReadFrequently: true });
     if (!x) return;
-
-    // The text colour of the button, so the seal follows the website. Read back as pixels, so
-    // that every CSS colour format works.
-    const style = getComputedStyle(canvas);
-    x.fillStyle = style.color;
-    x.fillRect(0, 0, 1, 1);
-    const [r, g, b] = x.getImageData(0, 0, 1, 1).data;
-    const light = 0.299 * r + 0.587 * g + 0.114 * b > 150;
-    x.clearRect(0, 0, 1, 1);
-    x.setTransform(ratio, 0, 0, ratio, 0, 0);
-    const ink = refused && !light ? "#a8322a" : style.color;
-    let accent = ink;
-    if (!refused) {
-      x.strokeStyle = ink;
-      // An unreadable value keeps the text colour.
-      // Light text gets the pale green of the engraving as second colour, dark text stays one colour.
-      x.strokeStyle = style.getPropertyValue("--torwache-seal-accent").trim() || (light ? "#bfe8cf" : ink);
-      accent = x.strokeStyle;
+    // A new bitmap only for a new size; otherwise the old one is wiped.
+    if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
+      canvas.width = Math.round(width * ratio);
+      canvas.height = Math.round(height * ratio);
     }
+    x.setTransform(ratio, 0, 0, ratio, 0, 0);
+    x.clearRect(0, 0, width, height);
+    x.globalAlpha = 1;
+    x.lineCap = "butt";
+    x.lineJoin = "miter";
+    const ink = refused ? colors.refused : colors.ink;
+    const accent = refused ? colors.refused : colors.accent;
 
     const radius = Math.min(width, height) * 0.49, size = zoom * radius;
     let s = seed * 9973 + 17;
@@ -313,38 +354,40 @@
   }
 
   function createSeal(form, seed) {
-    if (!styled && document.adoptedStyleSheets) {
-      const sheet = new CSSStyleSheet();
-      sheet.replaceSync(sealStyle);
-      document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
-      styled = true;
-    }
     const canvas = document.createElement("canvas");
     canvas.className = "torwache-seal";
     canvas.setAttribute("aria-hidden", "true");
     canvas.width = canvas.height = 42;
     // Older browsers without constructed stylesheets get the size only.
-    if (!styled) canvas.style.width = canvas.style.height = "42px";
+    if (!document.adoptedStyleSheets) canvas.style.width = canvas.style.height = "42px";
     let shape = { p: 0 };
     let frame = 0;
 
-    const paint = () => drawSeal(canvas, seed, shape);
+    // Colours are read once and again when something about the button changed.
+    let colors = null;
+    const paint = () => drawSeal(canvas, colors ||= sealColors(canvas), seed, shape);
     let queued = false;
     function repaint() {
       if (queued) return;
       queued = true;
       requestAnimationFrame(() => {
         queued = false;
+        colors = null;
         paint();
       });
     }
     function animate(duration, step) {
       const from = performance.now();
+      let drawn = 0;
       const next = () => {
         // Without motion only the final picture is drawn.
         const t = calm.matches ? duration : performance.now() - from;
-        shape = step(Math.min(t, duration));
-        paint();
+        // A long check only moves the gap: 30 pictures a second are enough for that.
+        if (t < 2000 || t >= duration || t - drawn >= 33) {
+          drawn = t;
+          shape = step(Math.min(t, duration));
+          paint();
+        }
         if (t < duration) frame = requestAnimationFrame(next);
       };
       next();
@@ -353,6 +396,7 @@
       if (canvas.dataset.state === state) return;
       canvas.dataset.state = state;
       cancelAnimationFrame(frame);
+      colors = null;
       const from = shape;
       if (state === "running") {
         // Without motion half a seal stands still.
@@ -393,6 +437,7 @@
       // A second widget of the same form does not add a second seal.
       if (button && !button.querySelector(":scope > .torwache-seal")) button.prepend(canvas);
       else canvas.remove();
+      if (canvas.isConnected) styleSeal(canvas);
       repaint();
     }
     const changes = new MutationObserver(() => {
@@ -400,6 +445,11 @@
       repaint();
     });
     changes.observe(form, { childList: true, subtree: true, attributeFilter: ["class", "style", "disabled", "type"] });
+    // Theme switches of a page usually sit on the root or the body.
+    const theme = new MutationObserver(repaint);
+    for (const root of [document.documentElement, document.body]) {
+      if (root) theme.observe(root, { attributeFilter: ["class", "style", "data-theme"] });
+    }
     const size = new ResizeObserver(repaint);
     size.observe(canvas);
     // Colours of a button often change on hover, focus and between light and dark.
@@ -415,6 +465,7 @@
       remove() {
         cancelAnimationFrame(frame);
         changes.disconnect();
+        theme.disconnect();
         size.disconnect();
         for (const event of events) form.removeEventListener(event, repaint);
         scheme.removeEventListener("change", repaint);
