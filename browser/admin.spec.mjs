@@ -362,7 +362,7 @@ test("defaults, IP lists, domains, access, sign out and in again", async ({ page
   await page.getByLabel("Versuche je Adresse").selectOption({ label: "Streng" });
   await expect(page.getByRole("region", { name: "Ungespeicherte Änderungen" })).toContainText("Streng");
   await page.getByRole("button", { name: "Speichern" }).click();
-  await expect(page.getByLabel("Versuche je Adresse")).toHaveValue("strict");
+  await expect(page.getByLabel("Versuche je Adresse", { exact: true })).toHaveValue("strict");
   await expect(page.getByText(/Versuche bis schwerer von „Standardwert“ auf „20“/)).toBeVisible();
   await expect(page.getByRole("option", { name: "1 Sekunde", exact: true })).toHaveCount(1);
   await shot(page, "10-defaults");
