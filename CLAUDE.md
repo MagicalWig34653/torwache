@@ -25,7 +25,9 @@ und `docs/entscheidungen.md` (zuerst lesen, neue Entscheidungen dort nachtragen)
 - `crates/verification/widget/api.js`: Widget mit Worker, als `verification::WIDGET` im Dienst und für Gastsysteme.
 - `deploy/`: Betriebsdateien, die `deploy/branch/update.sh` in den Branch `deploy` schreibt: Stack, `setup.sh`,
   `update.sh` (mit `files.sh` für das Holen), `backup.sh`, `restore.sh`, `healthcheck.sh`, gemeinsam `lib.sh`
-  (alles POSIX-sh). Tests: `tests/operations.sh` (Compose), `tests/swarm.sh`; `shellcheck -x deploy/*.sh deploy/branch/*.sh tests/*.sh`.
+  (alles POSIX-sh). Swarm wie die Todolino-Vorlage (bash): `deploy/swarm/` (`setup.sh`, `settings.sh`, `update.sh`,
+  `stack.yaml`), `scripts/swarm-deploy.sh` (einziger Weg zum Ausrollen), `.env.example`, `docs/BETRIEB.md`.
+  Tests: `tests/operations.sh` (Compose), `tests/swarm.sh`; `shellcheck -x deploy/*.sh deploy/branch/*.sh deploy/swarm/*.sh scripts/*.sh tests/*.sh`.
 - `browser/`: Turnstile-Beispielseite und lokale Playwright-Tests gegen den echten Dienst (siehe README).
 
 Noch offen: Management-PWA (eigenes Konzept mit Review), Newsletter-Pilot; Reihenfolge in `KONZEPT.md` Abschnitt 15.

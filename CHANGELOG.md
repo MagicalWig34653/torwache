@@ -3,6 +3,7 @@
 Für Betreiber: neue Einträge oben, eine Zeile je Änderung. `./update.sh` zeigt vor der Rückfrage die Zeilen,
 die das laufende Image noch nicht kennt.
 
+- 23.12.2026: Swarm wird wie jedes Server-Projekt eingerichtet (`deploy/swarm/setup.sh`), geändert (`deploy/swarm/settings.sh`) und aktualisiert (`deploy/swarm/update.sh`; `./update.sh` ruft es auf). `.env` nennt dann `TORWACHE_IMAGE_TAG`; einen Port öffnet nur `TORWACHE_PORT`. Auf dem Swarm-Knoten braucht es jetzt `bash` und `curl`. Images heißen jetzt `sha-<commit>`, `latest` und bei Versionen `x.y.z`.
 - 22.12.2026: Zeigt ein CNAME auf das falsche Ziel, nennt die Domain-Prüfung den CNAME und was zu ändern ist, statt A- oder AAAA-Einträge des fremden Ziels.
 - 22.12.2026: Wer den früheren Einbau-Code aus der Anleitung nutzt, entfernt `data-status="visible"` aus dem Formular; sonst wirkt `done_message = "off"` dort nicht.
 - 22.12.2026: Versand, der sich über den Tag verteilt (unter 100 je Stunde), wird jetzt auch gemeldet: ab 300 Prüfungen in 24 Stunden und dem Dreifachen eines üblichen Tages. `surge` nennt dazu die Breite des Zeitraums (`hours`).

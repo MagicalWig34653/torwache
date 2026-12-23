@@ -401,3 +401,40 @@ Verlauf vor dem Zeitraum). `surge` trägt dazu `hours` (1 oder 24); das Log meld
 keine Einstellung, keine IP-Adressen.
 Grund: Wer unter 100 je Stunde blieb, war unsichtbar, auch mit rund 2.400 am Tag auf einem Formular mit 20. Das ist aus den
 vorhandenen Stundenzahlen erkennbar. Die 300 halten Schwankungen kleiner Formulare (20 auf 200) heraus.
+
+## 2026-12-23: Deployment wie die Vorlage Todolino (Karte 63514499)
+
+Grund: Alle Server-Projekte sollen gleich eingerichtet und betrieben werden (Regelwerk, Prüfung
+`tools/regelwerk_pruefen.py`).
+
+- Swarm hat die Dateien der Vorlage (`deploy/swarm/`, `scripts/swarm-deploy.sh`, `.env.example`, `docs/BETRIEB.md`)
+  mit einem Stack `deploy/swarm/stack.yaml`. `scripts/swarm-deploy.sh` ist der einzige Weg zum Ausrollen; die
+  Skripte im Wurzelordner nutzen ihn, `./update.sh` ruft im Swarm `deploy/swarm/update.sh`. Compose bleibt wie bisher
+  (`deploy/stack.yml`). Ersetzt für Swarm „Ein Stack für Compose und Swarm“ (20.12.).
+- Neue Swarm-Einrichtungen haben Schlüssel nur als Swarm-Secrets; `backup.sh` liest sie aus dem laufenden Container.
+  Bestehende behalten Secret-Namen, Volume und Netz.
+- Ein Port wird nur geöffnet, wenn `TORWACHE_PORT` gesetzt ist (`stack.port.yaml`); bestehende Installationen
+  bekommen durch das Update keinen offenen Port. Ersetzt „Kein veröffentlichter Port“ (20.12.) für neue Einrichtungen.
+- Images baut und pusht `publish.yml` bei jedem Push auf main und bei `v*`-Tags (amd64 und arm64, nach den
+  Container-Tests): `sha-<commit>`, `latest`, Versionen, mit OCI-Labels. Ersetzt „Paket nach GHCR nur auf Knopfdruck“
+  (20.12.) und das Tag ohne `sha-`. Kein Deploy: Server holen den Stand erst mit `update.sh`.
+- Browser-Tests halten `mailto:`, `tel:` und `sms:` im Browser fest (`browser/e2e-system-links.mjs`).
+
+Begründete Abweichungen von der Vorlage (Torwache ist ein Dienst mit SQLite, ohne Datenbankserver, eine Instanz):
+
+
+- Abweichung MARIADB[]: Torwache speichert in SQLite auf dem Volume; ein Datenbankserver wäre ein zweiter Dienst ohne Nutzen.
+- Abweichung ADR[]: Die Entscheidungen stehen seit Beginn gesammelt in dieser Datei.
+- Abweichung VORLAGE-DATEI[deploy/swarm/placement.sh]: Es gibt nur eine Instanz auf dem Knoten mit den Daten; die Platzierung steht fest im Stack.
+- Abweichung VORLAGE-DATEI[deploy/swarm/stack.[agmops]*.yaml]: Die Zusätze gehören zu Funktionen von Todolino (KI, GitHub, E-Mail, Push, S3, Konfigurationsschlüssel, feste Replikate), die Torwache nicht hat.
+- Abweichung VORLAGE-DATEI[docs/GITHUB-APP-EINRICHTUNG.md]: Torwache hat keine GitHub-Anbindung.
+- Abweichung VORLAGE-DATEI[scripts/*db*.sh]: Daten und Schlüssel sichern und holen `backup.sh` und `restore.sh` (ein SQLite-Volume, kein Datenbankserver).
+- Abweichung VORLAGE-STACK[command]: Das Image startet den Dienst selbst.
+- Abweichung VORLAGE-STACK[order: start-first]: SQLite verträgt nur einen Schreiber; die alte Instanz muss vor der neuen enden.
+- Abweichung VORLAGE-STACK[dienst migrate]: Der Dienst passt seine Datenbank beim Start selbst an.
+- Abweichung VORLAGE-SECRET[db_password]: Es gibt keinen Datenbankserver.
+- Abweichung VORLAGE-SECRET[bootstrap_token]: Den ersten Zugang gibt `admin_token`; `bootstrap_token` wäre ein zweites Secret für dasselbe.
+- Abweichung VORLAGE-SECRET[*_key]: Anbindungen (KI, GitHub, Push, S3, Konfigurationsschlüssel) gibt es nicht; die eigenen Schlüssel heißen `torwache_key`, `admin_token`, `contact_secret`.
+- Abweichung VORLAGE-SECRET[github_app_client_secret]: Torwache hat keine GitHub-Anbindung.
+- Abweichung VORLAGE-SECRET[smtp_password]: Torwache verschickt keine Mails.
+- Abweichung VORLAGE-SECRET[settings_key_previous]: Es gibt keinen Konfigurationsschlüssel zum Rotieren.

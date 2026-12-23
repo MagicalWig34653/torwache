@@ -44,6 +44,8 @@ stop_service || fail "Dienst nicht angehalten; nichts geändert"
 docker run --rm -i --user 0 --network none -v "$(data_volume):/data" --entrypoint sh "$IMAGE" -c \
     'find /data -mindepth 1 -delete && tar -C /data -xzf -' <"$FROM/data.tar.gz" ||
     fail "Zurückspielen gescheitert; Dienst bleibt angehalten. Erneut ausführen."
+# an installation of deploy/swarm/setup.sh has no secrets/ yet
+[ -d secrets ] || (umask 077; mkdir secrets)
 for file in "$FROM"/secrets/*; do
     [ -f "$file" ] || continue
     name=${file##*/}
