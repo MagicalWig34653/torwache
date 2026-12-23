@@ -1,8 +1,9 @@
 # torwache: Konzept für einen eigenen Turnstile-Ersatz in Rust
 
-Stand 21.12.2026, Fassung 5 mit **Nachtrag „Einbettung und Eigenbetrieb“** (Abschnitt 15). **Gebaut und getestet:** der Kern
+Stand 23.12.2026, Fassung 5 mit **Nachtrag „Einbettung und Eigenbetrieb“** (Abschnitt 15). **Gebaut und getestet:** der Kern
 (`verification`) samt Einbettungsschnittstelle, der Dienst mit SQLite-Datenbank, Verwaltungs-API, MCP und Statistik, IP-Listen, Widget,
-Image und Stack für Compose und Swarm (Branch `deploy`). **Offen:** die Management-PWA; der erste Einbau in ein Gastsystem (Newsletter) läuft.
+Image und Stack für Compose und Swarm (Branch `deploy`). Der erste Einbau in ein Gastsystem (Newsletter) ist gemergt. **Offen:** die Management-PWA; die Anbindung des Formular-Backends
+ist gebaut, aber nicht gemergt und nicht ausgerollt.
 Die Entscheidungen stehen in Abschnitt 14 und in `docs/entscheidungen.md`. Zahlen zur Wirkung sind Festlegungen oder Vorschläge, keine Messwerte.
 
 Öffentliches Repository: <https://github.com/MagicalWig34653/torwache>
@@ -23,7 +24,7 @@ Abschnitt 5 zu IP-Listen).
 - Eigene API unter `/v1/`; dazu eine schmale Turnstile-Umstiegsschicht.
 - Neustart und Ablauf führen zu keiner Ablehnung durch alte Tokens; beim Update bleibt eine kurze Ausfalllücke (Abschnitt 7).
 - Entscheidungen (beschlossen am 07.12.2026): Abschnitt 14.
-- **Nachtrag 20.12.2026:** ein Kern für zwei Betriebsarten, eingebettet (zuerst im Newsletter-System, Pilot) und eigenständig mit eigener Datenbank, Management-PWA und API; Schalter und Statistik je Eingangsweg (Abschnitt 15).
+- **Nachtrag 20.12.2026:** ein Kern für zwei Betriebsarten, eingebettet (zuerst im Newsletter-System, Pilot) und eigenständig mit eigener Datenbank, Management-PWA und API; Schalter und Statistik je Eingangsweg. Nach der Vorgabe vom 21.12. sollen die Formulare die eigenständige Torwache nutzen; die Anbindung ist gebaut, noch nicht gemergt und nicht ausgerollt (Abschnitt 15).
 
 ## 1. Bedrohungsmodell
 
@@ -394,10 +395,13 @@ Nicht angeboten: sichtbare Varianten, `cData`, Idempotenzschlüssel, reCAPTCHA-E
 
 ## 10. Anbindung an einen Formular-Server
 
-Ruht (Nachtrag 20.12.2026, Abschnitt 15): später, der Weg ist offen. Die Punkte unten bleiben als Vorlage stehen.
+Nach der Vorgabe vom 21.12.2026 soll der Formular-Server die eigenständige Torwache nutzen; die Anbindung ist gebaut, noch nicht gemergt
+und nicht ausgerollt (Abschnitt 15, „Formular-Backend“). Ein eingebautes Modul
+kommt später, der Weg ist offen. Die Punkte unten sind die Vorlage für beides, nicht der Stand der Anbindung.
 
 - Anbieter je Formular wählbar (`turnstile`, `own`, `off`); ohne Angabe bleibt alles wie bisher.
-- Die Adresse des Dienstes setzt nur der Betreiber, nie das Formular (sonst wäre sie ein Weg für Server-Side Request Forgery).
+- Die Adresse des Dienstes setzt nur der Betreiber, je Formular oder für die ganze Installation, nie eine Einsendung oder wer nur das
+  Formular bearbeitet (sonst wäre sie ein Weg für Server-Side Request Forgery). Diese Regel gilt auch für die gebaute Anbindung.
 - Der Server prüft zusätzlich `hostname` und `action`, mit kurzer Frist (Vorschlag 10 s).
 - Dienst nicht erreichbar: Standard ist ablehnen (503 mit `Retry-After`), nicht ungeprüft annehmen.
 - Schlüssel je Anbieter getrennt ablegen, damit Zurückschalten jederzeit geht.
@@ -406,12 +410,14 @@ Ruht (Nachtrag 20.12.2026, Abschnitt 15): später, der Weg ist offen. Die Punkte
 
 Gebaut; die Anleitung steht in `docs/deployment.md`.
 
-- Container-Image für `linux/amd64` und `linux/arm64`. Das öffentliche Paket `ghcr.io/magicalwig34653/torwache` baut ein Handstart auf `main`
-  (ADR 20.12. „Paket nach GHCR“, ADR 21.12. „Image folgt `main`“).
-- Eine Stack-Datei für Compose und Swarm, Secrets als Dateien, Healthcheck im Image, kein veröffentlichter Port. Eine Replik, Update
-  `stop-first`; während des Updates ist der Dienst kurz weg (Folgen in Abschnitt 7).
-- **Branch `deploy`:** nur die Betriebsdateien, aus `main` erzeugt; der Workflow hängt Änderungen als neuen Commit an, damit ein Server per
-  Fast-Forward aktualisiert (ADR 20.12. „Betriebsdateien aus main“).
+- Container-Image für `linux/amd64` und `linux/arm64`. Das öffentliche Paket `ghcr.io/magicalwig34653/torwache` baut `publish.yml` bei jedem Push auf `main`
+  und bei `v*`-Tags (ADR 23.12.). Ein Push rollt nichts aus.
+- Compose (`deploy/stack.yml`) oder Swarm (`deploy/swarm/`, ausgerollt nur über `scripts/swarm-deploy.sh`); Secrets liegen nie im Image,
+  Healthcheck im Image. Ein Port wird nur geöffnet, wenn `TORWACHE_PORT` gesetzt ist. Eine Replik, Update `stop-first`; während des
+  Updates ist der Dienst kurz weg (Folgen in Abschnitt 7). Anleitung für Swarm: `docs/BETRIEB.md` (ADR 23.12. „Deployment wie die Vorlage“).
+- **Branch `deploy`:** enthält nur die Betriebsdateien, nichts vom Quelltext und nichts vom Verlauf von `main`. Der Workflow erzeugt ihn aus
+  `main` und hängt Änderungen als neuen Commit an, damit ein Server per Fast-Forward aktualisiert; `update.sh` holt auf dem Server nur den
+  neuesten Stand (ADR 20.12. „Betriebsdateien aus main“).
 - Datenbank und IP-Listen liegen auf einem lokalen Volume, der Dienst ist deshalb an einen Knoten gebunden. Sicherung: Dienst stoppen, Volume
   kopieren. `SIGTERM` beendet sauber.
 - Secrets (Signaturschlüssel, Admin-Token, Secrets je Website) nie im Image oder in Logs.
@@ -433,14 +439,14 @@ Gebaut; die Anleitung steht in `docs/deployment.md`.
 
 Bau freigegeben am 07.12.2026, je Stufe eine Abnahme. Die ursprüngliche Aufteilung; Reihenfolge und Stand ab Paket 4 stehen in Abschnitt 15.
 
-| Paket | Inhalt | Stand 21.12.2026 |
+| Paket | Inhalt | Stand 23.12.2026 |
 |---|---|---|
 | 1 | Bibliothek `verification` mit Testvektoren, darunter die Auflösung der Einstellungen (Abschnitt 6) | fertig |
 | 2 | Dienst mit API, Raten und Konfiguration je Einbindung | fertig; die Datei-Konfiguration hat die Datenbank mit Verwaltungs-API und MCP abgelöst |
 | 3 | IP-Listen: Laden, Prüfen, Zählen | fertig |
 | 4 | Widget samt Umstiegsschicht und Browsertests | fertig |
 | 5 | Image und Stack, Branch `deploy` | fertig |
-| 6 | Anbindung im Formular-Server, mit E2E | **ruht:** später, Weg offen |
+| 6 | Anbindung im Formular-Server, mit E2E | über die eigenständige Torwache vorbereitet, nicht gemergt; eingebautes Modul später |
 
 ## 14. Entscheidungen
 
@@ -464,7 +470,10 @@ Bau freigegeben am 07.12.2026, je Stufe eine Abnahme. Die ursprüngliche Aufteil
 **Vorgabe (Lino, 20.12.2026):** Torwache kommt als eingebautes Modul in eigene Systeme (zuerst das Newsletter-System) **und** läuft
 auch ganz eigenständig, mit eigener Datenbank, Branch `deploy`, Management-PWA und API. Das Newsletter-System ist Pilot und erster
 Einsatzfall; Kern, Schnittstelle und Statistiken werden zuerst dafür geschnitten, der Eigenbetrieb darf danach kommen.
-Der Einbau in den Formular-Server (Abschnitt 10) kommt später, der Weg ist offen.
+Das eingebaute Modul im Formular-Server kommt später, der Weg ist offen.
+
+**Ergänzung (Lino, 21.12.2026):** Der eigenständige Betrieb ist vorgezogen, damit auch die Formulare des Formular-Servers die Torwache
+nutzen können, und zwar über den laufenden Dienst, ohne auf das Modul zu warten.
 
 ### Ein Kern, zwei Betriebsarten
 
@@ -486,18 +495,42 @@ README unter „Eingebettet in ein Gastsystem“.
 Die Fehlergründe sind dieselben festen Kennungen wie in Abschnitt 3. Die IP-Listen prüft und nutzt der Kern in beiden Betriebsarten gleich
 (Abschnitt 5); das Laden aus dem Netz macht der Dienst, die Quellen bleiben Sache des Betreibers.
 
+### Einbettung ins Newsletter-System (gebaut, Pilot)
+
+- **Einschalten:** in den Einstellungen je Kunde mit Hauptschalter, darunter ein Schalter je Eingangsweg. Im Newsletter ist der Schutz
+  zunächst **aus**.
+- **Drei Wege:** Anmeldeseite unter der Systemadresse, Anmeldeseite unter der eigenen Domain des Kunden, Formulare auf der Website des
+  Kunden. Jeder Weg eines Kunden ist eine Einbindung des Kerns.
+- **Formulare:** Ist der Weg an, bringt der Einbettcode das Widget selbst mit; bereits eingefügter Code wird einmal neu kopiert.
+- **SDK:** Anmeldungen über die PHP-Bibliothek zählen zu den Formularen auf der Website. Der Browser löst die Aufgabe, der Server der
+  Website reicht die Antwort weiter. Bei dieser Anbindung bleibt Turnstile als Alternative nutzbar.
+- **Technik:** Das Programm bindet das Crate `verification` auf einem festen Git-Stand ein, speichert in seiner eigenen Datenbank und
+  liefert das Widget unter `/protection/` selbst aus. Es läuft kein zweiter Dienst.
+- **Statistik:** je Weg in derselben Einstellungskarte und per MCP (`signup_protection`, `signup_protection_save`).
+
+### Formular-Backend (über die eigenständige Torwache)
+
+- Der Formular-Server prüft das Token bei einer Turnstile-kompatiblen Adresse (Abschnitt 9): je Formular oder für die ganze Installation
+  statt der von Cloudflare. Beides setzt nur der Betreiber (Regel in Abschnitt 10): je Formular direkt in der Datenbank, die
+  Verwaltungsoberfläche hat dafür kein Feld. Wird das Formular dort gespeichert, löscht das den von Hand gesetzten Wert, und das
+  Formular prüft wieder bei der Vorgabe (ohne eine für die ganze Installation: Cloudflare). Das ist vor dem Umstellen zu beheben.
+  Umgestellt werden Adresse und Schlüssel; auf der Seite kommt das Skript dann von Torwache (Abschnitt 12).
+- Ohne eigene Adresse bleibt alles wie bisher. Ist die Torwache nicht erreichbar, wird abgelehnt (503), nie ungeprüft angenommen.
+- **Stand 23.12.2026:** im Formular-Backend gebaut und lokal gegen das Torwache-Image geprüft, noch nicht gemergt und nicht ausgerollt.
+- Das eingebaute Modul (Aktivieren in den Einstellungen, automatisch bei den Formularen) kommt später, der Weg ist offen.
+
 ### Schalter je Eingangsweg
 
 Ein **Eingangsweg** ist eine Stelle, über die Besucher etwas absenden, beim Newsletter-System zum Beispiel die Anmeldung.
 Jeder Eingangsweg ist **eine eigene Einbindung** (eigener `sitekey`, eigene Hosts, Abschnitt 6); dazu kommt je Einbindung der Schalter
-`active` (`on`/`off`, Standard `on`). So ist Torwache je Eingangsweg einzeln ein- und ausschaltbar, und alle Einstellungen aus Abschnitt 6
+`active` (`on`/`off`, Standard des Kerns `on`; ein Gastsystem kann seine Wege zunächst ausgeschaltet anlegen). So ist Torwache je Eingangsweg einzeln ein- und ausschaltbar, und alle Einstellungen aus Abschnitt 6
 (Mindestalter, Rate, IP-Listen, Ausnahmen) gelten je Weg, mit Vererbung von den Standardwerten.
 
 | Eingangsweg | Woran erkannt | Was Torwache dort tut |
 |---|---|---|
 | Formular auf der **Kundendomain** | `Origin` ist eine eingetragene Kundendomain | Widget auf der Kundenseite, volle Prüfung |
 | **Direkte System-URL** (Seite des Gastsystems) | `Origin` ist die Adresse des Gastsystems | Widget auf der eigenen Seite, volle Prüfung |
-| **SDK im Browser** (Skript auf einer Kundenseite) | eigener `sitekey` des SDK | das SDK lädt das Widget, volle Prüfung |
+| **SDK im Browser** (Skript auf einer Kundenseite) | `sitekey` der Einbindung (im Newsletter: die der Formulare) | das SDK lädt das Widget, volle Prüfung |
 | **SDK oder API vom Server** des Kunden | kein Besucher-Browser, Zugang per API-Schlüssel | nicht möglich: eine Rechenaufgabe ohne Browser schützt nichts; Schutz über den API-Schlüssel des Gastsystems |
 
 - `active = off` heißt ehrlich aus: Das Gastsystem verlangt dort kein Token, die Statistik zeigt den Weg als „aus“. Entscheidung 10
@@ -523,10 +556,20 @@ Die Statistik ist Teil von Torwache selbst und in beiden Betriebsarten gleich:
 
 ### Eigenbetrieb: Datenbank, PWA, API
 
+**So läuft die Torwache allein:** ein Container aus dem Image, gestartet mit den Dateien aus dem Branch `deploy` (Compose oder Swarm,
+Abschnitt 11), mit eigener SQLite-Datenbank auf dem Volume. Websites laden das Widget vom Dienst, ihr Server prüft das Token beim Dienst.
+Verwaltet wird auf einer eigenen, nicht öffentlichen Adresse.
+
+**Externe Domains:** Eine Website-Domain kann per CNAME oder A/AAAA auf die Torwache zeigen. Die Verwaltung nennt den nötigen DNS-Eintrag
+und prüft ihn (ADR 22.12. „Externe Domains mit DNS-Prüfung“).
+
+**Regel:** Jede Funktion gibt es für Menschen in der PWA und für Agenten als MCP-Werkzeug, je genau einmal. Ausnahme: Zugänge werden nur
+in der PWA verwaltet (Review 00091AE7).
+
 - **Gebaut:** die eigene SQLite-Datenbank für Einstellungen, Verbrauchsliste und Statistik (Abschnitt 2), Verwaltungs-API und MCP (Abschnitt 6).
   Die Startdatei wird einmal übernommen; `check`, `show`, Neuladen per Signal und Verbrauchsdatei sind entfernt (ADRs 20.12. „SQLite“,
   „Übernahme der Konfigurationsdatei“, „Verwaltung über API und MCP“). Geheimnisse bleiben Docker-Secrets.
-- **Offen: Management-PWA.** Entscheidung 7 ist ersetzt: Statt „nur Datei“ gibt es für Menschen eine PWA auf derselben API. Sie zeigt je
+- **Im Bau, noch nicht gemergt: Management-PWA.** Entscheidung 7 ist ersetzt: Statt „nur Datei“ gibt es für Menschen eine PWA auf derselben API. Sie zeigt je
   Einbindung Wert, Herkunft, Schalter und Statistik mit Vorschau vor dem Speichern; Anmeldung per Passkey. Tastatur, VoiceOver, hell und
   dunkel gelten (Abschnitt 8). Konzept mit Mockups und Linos
   Entscheidungen (angenommen am 20.12., Review 00091AE7): `docs/admin-pwa/concept.pdf`.
@@ -535,11 +578,24 @@ Die Statistik ist Teil von Torwache selbst und in beiden Betriebsarten gleich:
 
 ### Reihenfolge
 
-Stand 21.12.2026:
+Stand 23.12.2026:
 
 1. **Paket 4, fertig:** Widget samt Umstiegsschicht und Browsertests; die Adresse ist einstellbar, damit ein Gastsystem es selbst ausliefern kann.
 2. **Paket 5, fertig:** Image und Stack, Branch `deploy`.
 3. **Paket 6 (neu), fertig:** Einbettung: Schnittstelle des Kerns mit `Store`, Schalter `active`, Statistik mit Verlauf.
-4. **Meilenstein 1, Newsletter-Pilot, läuft:** Einbau ins Newsletter-System (Einstellungen, Schalter je Eingangsweg, Statistik). Eigenes Konzept mit Review an Lino.
-5. **Paket 7 (neu), Meilenstein 2:** Datenbank, API und MCP **fertig**; Management-PWA **offen** (Review an Lino).
-6. **Formular-Server:** später, der Weg ist offen.
+4. **Meilenstein 1, Newsletter-Pilot, gemergt:** Einbau ins Newsletter-System (Einstellungen, Schalter je Eingangsweg, Statistik).
+5. **Paket 7 (neu), Meilenstein 2:** Datenbank, API und MCP **fertig**; Management-PWA **im Bau** (Review an Lino).
+6. **Formular-Server:** über die eigenständige Torwache vorbereitet; eingebautes Modul später, der Weg ist offen.
+
+### Fallbeispiel Wiederholungsangriff (Anforderungen, noch nicht entschieden)
+
+Aus einem echten Vorfall im Formular-Backend: zwei Wellen an einem Tag aus demselben Netz, mit rund 200 bis 300 Anfragen je Minute.
+Daraus folgt für Torwache und den protokollierenden Server:
+
+| Anforderung | Stand |
+|---|---|
+| Ein wiederkehrendes Netz erkennen und eine längere Sperre **anbieten** (eine Sperre über 2 Stunden reichte nicht) | offen; Torwache sperrt bisher nie nach IP, sie erschwert nur (ADR 22.12.) und meldet Wellen nur je Einbindung, ohne Adressen (`surge`) |
+| Eine Meldung je Angriff (Formular und Netz) mit Beginn, Ende und Anzahl, eine Abschlussmeldung, ein neues Netz sofort eigens | offen; gehört zum Server, der protokolliert und benachrichtigt |
+| Die Besucher-IP steht im Ereignis selbst, nicht die des Website-Servers | offen, ebenfalls beim protokollierenden Server |
+| Gleiche Kennzahlen wie der Angriffs-Einblick, keine zweite Zählung | festgelegt (oben unter „Statistik“) |
+| CrowdSec (Bewertung und Sperrlisten) als Signalquelle prüfen, nie als einzige | offen; in Abschnitt 5 nicht bewertet |
