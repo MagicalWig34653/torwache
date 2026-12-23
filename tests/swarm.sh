@@ -175,13 +175,18 @@ id=$(docker ps -q --filter label=com.docker.swarm.service.name=torwache_torwache
 docker exec "$id" wget -qO- http://torwache:8081/admin/v1/auth/info | grep '"password_login":false'
 # the documented way back after a lost passkey, as written in README.md and docs/deployment.md
 docker exec "$id" torwache recovery-link | grep '^https://admin.example.org/'
-# the root script hands the same answers to the Swarm wizard
+# the root script hands the same answers to the Swarm wizard (in an empty folder: it refuses an installed one)
+mkdir /dryrun
+cp -a . /dryrun/
+cd /dryrun
+rm -rf .env secrets backups settings.local.toml
 ./setup.sh --mode swarm --admin-url https://admin.example.org/ --public-host check.example.org \
     --stack other --tag local --host other.example.org --dry-run --yes >/dry.log 2>&1 || { cat /dry.log; exit 1; }
 env_file=$(sed -n 's/^Env-Datei: *\([^ ]*\) .*/\1/p' /dry.log)
 grep -x 'TORWACHE_PUBLIC_HOST=check.example.org' "$env_file"
 grep -x 'TORWACHE_ADMIN_ORIGIN=https://admin.example.org' "$env_file"
 grep -x 'TORWACHE_ADMIN_ADDRESS=0.0.0.0:8081' "$env_file"
+cd /fresh
 deploy/swarm/settings.sh --check
 deploy/swarm/settings.sh --set TORWACHE_PROXIES=10.0.0.5
 deploy/swarm/update.sh --tag next --no-pull --yes

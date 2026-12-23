@@ -1,5 +1,5 @@
 // The management page in a real browser, with a virtual passkey (Chrome DevTools Protocol).
-import { test, expect } from "@playwright/test";
+import { test, expect, chromium } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -185,17 +185,17 @@ test("sign in, create a way in with a preview, keep its key, see the numbers, ch
   await expect(bar).toContainText("Rechenaufwand von „Normal (etwa 1 s)“ auf „Hoch (einige Sekunden)“");
   await shot(page, "06-change-preview");
   await bar.getByRole("button", { name: "Verwerfen" }).click();
-  await expect(effort).toHaveValue("16");
+  await expect(effort).toHaveValue("18");
   await effort.selectOption({ label: "Hoch (einige Sekunden)" });
   // leaving asks first
   let asked = "";
   page.once("dialog", (d) => { asked = d.message(); d.dismiss(); });
   await page.getByRole("link", { name: "Übersicht" }).first().click();
   expect(asked).toContain("nicht gespeichert");
-  await expect(effort).toHaveValue("18");
+  await expect(effort).toHaveValue("20");
   await bar.getByRole("button", { name: "Speichern" }).click();
   await expect(bar).toHaveCount(0);
-  await expect(effort).toHaveValue("18");
+  await expect(effort).toHaveValue("20");
   await expect(page.getByText("Rechenaufwand von „Standardwert“")).toBeVisible();
   await shot(page, "07-way");
   await noHorizontalScroll(page);
@@ -523,4 +523,22 @@ test("a lost passkey: the link from the server gives the same person a new one",
   await page.getByRole("navigation").getByRole("link", { name: "Zugänge" }).click();
   await expect(page.getByText("2 Passkeys")).toBeVisible();
   await shot(page, "20b-recovered");
+});
+
+test("the browser offers to install the page", async () => {
+  // a real profile: a test context counts as a private window, where nothing can be installed
+  const profile = mkdtempSync(join(tmpdir(), "profile-"));
+  const context = await chromium.launchPersistentContext(profile, { channel: "chromium" });
+  try {
+    const page = await context.newPage();
+    await page.goto(host.page);
+    const session = await context.newCDPSession(page);
+    const manifest = await session.send("Page.getAppManifest");
+    expect(manifest.url).toBe(`${host.page}/manifest.webmanifest`);
+    expect(manifest.errors).toEqual([]);
+    expect((await session.send("Page.getInstallabilityErrors")).installabilityErrors).toEqual([]);
+  } finally {
+    await context.close();
+    rmSync(profile, { recursive: true, force: true });
+  }
 });

@@ -483,3 +483,4 @@ Einbau-Anleitung) und setzt dann `TORWACHE_ADMIN_ADDRESS=0.0.0.0:8081`; `./setup
 Reverse Proxy hängt dafür im Stack-Netz.
 Grund: main hat die Swarm-Einrichtung auf die Vorlage umgestellt; ohne die Frage wäre die Verwaltungsseite dort nur per
 Handeintrag einschaltbar gewesen.
+Nachtrag: Die Stufen beim Rechenaufwand folgen dem neuen Standard (Karte 4B399C1C): „Normal“ ist 18 Bit, „Leicht“ 16, „Hoch“ 20, „Sehr hoch“ 22.

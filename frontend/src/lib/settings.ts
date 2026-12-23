@@ -19,10 +19,11 @@ export type Check = {
 
 const seconds = (s: number) => `${s.toLocaleString('de-DE')} ${s === 1 ? 'Sekunde' : 'Sekunden'}`;
 const effort: Record<number, string> = {
-  14: 'Leicht (kaum messbar)',
-  16: 'Normal (etwa 1 s)',
-  18: 'Hoch (einige Sekunden)',
-  20: 'Sehr hoch (deutlich spürbar)',
+  14: 'Sehr leicht (kaum messbar)',
+  16: 'Leicht (unter 1 s)',
+  18: 'Normal (etwa 1 s)',
+  20: 'Hoch (einige Sekunden)',
+  22: 'Sehr hoch (deutlich spürbar)',
 };
 const rates: [string, string, number, number][] = [
   ['strict', 'Streng', 20, 64],
@@ -70,7 +71,7 @@ export const checks: Check[] = [
     settled: (v) => [v.pow.bits],
     current: (v) => String(v.pow.bits.value),
     options: (v) =>
-      [...new Set([14, 16, 18, 20, v.pow.bits.value as number])]
+      [...new Set([14, 16, 18, 20, 22, v.pow.bits.value as number])]
         .sort((a, b) => a - b)
         .map((b) => ({ id: String(b), label: effort[b] ?? `Eigene Stufe ${b}`, patch: { pow: { bits: b } } })),
   },
