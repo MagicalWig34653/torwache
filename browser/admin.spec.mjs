@@ -65,8 +65,11 @@ async function visit(request, { sitekey, secret, wait = true }) {
   const headers = { Origin: "https://www.example.org" };
   // A visitor who is meant to be too fast has to send before the minimum time is over. The work
   // takes a random while, so a task that took too long on a slow machine is dropped, not sent.
+  // A dropped task is still counted by the service, so the number of them goes back to the caller.
   let issued, nonce, started;
+  let dropped = -1;
   do {
+    dropped++;
     started = Date.now();
     issued = await (await request.post(host.api + "/v1/challenge", { headers, data: { sitekey, action: "contact" } })).json();
     nonce = 0;
@@ -83,7 +86,7 @@ async function visit(request, { sitekey, secret, wait = true }) {
   if (wait) await new Promise((done) => setTimeout(done, issued.min_age_ms + 100));
   const solved = await (await request.post(host.api + "/v1/solve", { headers, data: { challenge: issued.challenge, nonce } })).json();
   if (solved.token) await request.post(host.api + "/v1/verify", { data: { secret, token: solved.token, action: "contact" } });
-  return solved;
+  return { ...solved, dropped };
 }
 
 async function passkeys(page) {
@@ -173,7 +176,8 @@ test("sign in, create a way in with a preview, keep its key, see the numbers, ch
   expect(challenge.status()).toBe(200);
   await request.post(host.api + "/v1/verify", { data: { secret, token: "nonsense", action: "contact" } });
   for (let i = 0; i < 3; i++) expect((await visit(request, { sitekey, secret })).token).toBeTruthy();
-  expect((await visit(request, { sitekey, secret, wait: false })).token).toBeFalsy();
+  const fast = await visit(request, { sitekey, secret, wait: false });
+  expect(fast.token).toBeFalsy();
   await page.reload();
   await expect(page.getByRole("definition").first()).toBeVisible();
   // the numbers say the same everywhere: three through, one without token and one too fast turned away
@@ -239,10 +243,10 @@ test("sign in, create a way in with a preview, keep its key, see the numbers, ch
   }
   // first what the service counted, so that a failure says which side is wrong
   const counted = () => page.evaluate(async () => (await (await fetch("/admin/v1/stats?resolution=day")).json()).integrations.kontaktformular.totals);
-  await expect.poll(counted).toMatchObject({ challenge: 75, rate_raised: 44, rate_slowed: 12 });
+  await expect.poll(counted).toMatchObject({ challenge: 75 + fast.dropped, rate_raised: 44, rate_slowed: 12 + fast.dropped });
   await page.getByRole("link", { name: "Übersicht" }).first().click();
   // tries 20 to 75 of this address, the slowed ones included
-  await expect(tile("Erschwert")).toHaveText("56");
+  await expect(tile("Erschwert")).toHaveText(String(56 + fast.dropped));
 
   // a surge needs days of history, so the answer of the real service gets one added
   let hours = 1;
