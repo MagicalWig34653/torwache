@@ -563,6 +563,22 @@ button[aria-label$='entfernen']:active {
   outline-color: var(--on-accent);
 }
 
+/* landscape phones and 200 % zoom: one row, or the bar and the bottom menu cover half the page */
+@media (max-height: 500px) and (min-width: 30rem) {
+  .savebar {
+    flex-wrap: nowrap;
+    padding-block: 0.5rem;
+  }
+
+  .savebar p:not([role="alert"]) {
+    overflow: hidden;
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
 @media (max-width: 22.4em) {
   .figure {
     font-size: 1.75rem;

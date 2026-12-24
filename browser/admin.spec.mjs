@@ -791,5 +791,15 @@ test("hig: keyboard reaches every control, nothing overflows when zoomed or in l
       expect(wide, `${path} at ${width}`).toEqual([]);
     }
   }
+  // on a short screen the save bar is one row, so it and the bottom menu leave most of the page free
+  await page.goto(host.page + "/defaults");
+  await page.getByRole("combobox", { name: /Versuche je Adresse/ }).selectOption({ label: "Streng" });
+  for (const [width, height] of [[640, 450], [844, 390]]) {
+    await page.setViewportSize({ width, height });
+    await settle(page);
+    const bar = page.getByRole("region", { name: "Ungespeicherte Änderungen" });
+    await expect.poll(async () => (await bar.boundingBox()).height, { message: `save bar at ${width}` }).toBeLessThanOrEqual(70);
+    expect(await smallTargets(page), `targets at ${width}`).toEqual([]);
+  }
 });
 
