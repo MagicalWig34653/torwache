@@ -22,6 +22,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde_json::Value;
+use tokio::sync::Semaphore;
 use verification::settings::{self, ConfigFile, Integration, IpList};
 use verification::{Guard, HOUR_MS, SECRET_MIN, Settings, SigningKey};
 
@@ -309,6 +310,8 @@ pub struct Service {
     ceremonies: Mutex<auth::Ceremonies>,
     sealer: secrets::Sealer,
     attempts: Mutex<auth::Attempts>,
+    /// The slots for checking a password without a session.
+    hashing: Semaphore,
     /// The address of the public service, for the instructions on the page.
     public_url: Option<String>,
     /// Set by "update now"; the thread that keeps the IP lists fresh takes it.
@@ -366,6 +369,7 @@ impl Service {
             ceremonies: Mutex::default(),
             sealer,
             attempts: Mutex::default(),
+            hashing: Semaphore::const_new(auth::HASHES_AT_ONCE),
             public_url: None,
             surges_logged: Mutex::default(),
             refresh: AtomicBool::new(false),
