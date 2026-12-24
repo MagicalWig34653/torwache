@@ -10,7 +10,7 @@ test.skip(!shots, "set SHOTS to take the pictures");
 test.skip(({ browserName }) => browserName !== "chromium", "virtual passkeys need Chromium");
 test.describe.configure({ timeout: 600_000 });
 
-const devices = { phone: [390, 844], tablet: [820, 1180], desktop: [1280, 900] };
+const devices = { phone: [390, 844], tablet: [820, 1180], desktop: [1280, 900], landscape: [844, 390], zoom200: [640, 450] };
 const report = {};
 let host;
 test.beforeAll(() => mkdirSync(shots ?? ".", { recursive: true }));
@@ -26,6 +26,8 @@ async function shot(page, name, { loading = false } = {}) {
     if (!loading) await expect(page.getByTestId("loading")).toHaveCount(0);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     report[`${name} ${device}`] = { overflow: Math.max(0, overflow), small: loading ? [] : await smallTargets(page) };
+    // what a screen reader is given, in reading order
+    if (device === "phone") writeFileSync(`${shots}/${name}.aria.txt`, await page.locator("body").ariaSnapshot());
     for (const scheme of ["light", "dark"]) {
       await page.emulateMedia({ colorScheme: scheme });
       // a dialog stays in view; a page is shown in full, with the fixed menu at its end
@@ -252,4 +254,12 @@ test("loading and failing", async ({ page }) => {
   await page.getByRole("button", { name: "Vorschau ansehen" }).click();
   await expect(page.getByRole("dialog").getByRole("alert")).toBeVisible();
   await shot(page, "47-create-wrong-input");
+
+  // the connection is gone
+  await cancel(page);
+  await page.context().setOffline(true);
+  await nav(page, "Domains");
+  await expect(page.getByRole("alert")).toContainText("Keine Verbindung");
+  await shot(page, "48-offline");
+  await page.context().setOffline(false);
 });
