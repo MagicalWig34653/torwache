@@ -253,6 +253,8 @@ test("loading and failing", async ({ page }) => {
   await expect(page.getByRole("alert")).toBeVisible();
   await shot(page, "46-defaults-wrong-input");
   await nav(page, "Übersicht");
+  // the typed entry is still in its field, so leaving asks first
+  await page.getByRole("dialog").getByRole("button", { name: "Verwerfen" }).click();
   await page.getByRole("button", { name: "Eingangsweg anlegen" }).click();
   await page.getByLabel("Name", { exact: true }).fill("Zweites Formular");
   await page.getByLabel("Website, auf der das Formular steht").fill("not a website!");
