@@ -32,6 +32,7 @@
   async function act(what: string, run: () => Promise<unknown>) {
     busy = what;
     failed = '';
+    addFailed = false;
     const stop = flow();
     try {
       await work.run(async () => {
@@ -40,11 +41,13 @@
       });
     } catch (e) {
       failed = (e as Error).message;
-      if (what === 'add') tear(document.querySelector('#domain'));
+      if ((addFailed = what === 'add')) tear(document.querySelector('#domain'));
     }
     stop();
     busy = '';
   }
+
+  let addFailed = $state(false);
 
   const path = (domain: string) => `/admin/v1/domains/${encodeURIComponent(domain)}`;
 
@@ -69,7 +72,7 @@
   aktiven Domains.
 </p>
 
-{#if failed}<p role="alert" class="mb-3 text-destructive">{failed}</p>{/if}
+{#if failed && !addFailed}<p role="alert" class="mb-3 text-destructive">{failed}</p>{/if}
 
 {#if load.error}
   <LoadError message={load.error} retry={() => load.reload()} />
@@ -81,10 +84,11 @@
       <form class="flex flex-wrap items-end gap-2" onsubmit={add}>
         <div class="grid min-w-0 flex-1 gap-1">
           <Label for="domain">Domain</Label>
-          <Input id="domain" required placeholder="pruefung.example.org" bind:value={name} />
+          <Input id="domain" required aria-invalid={addFailed || undefined} aria-describedby={addFailed ? 'domain-error' : undefined} placeholder="pruefung.example.org" bind:value={name} />
         </div>
         <Button type="submit" work={busy === 'add' ? work.state : ''} disabled={busy !== ''}>Eintragen</Button>
       </form>
+      {#if addFailed}<p id="domain-error" role="alert" class="mt-1 text-sm text-destructive">{failed}</p>{/if}
     </Card>
 
     {#each load.data.domains as d (d.name)}

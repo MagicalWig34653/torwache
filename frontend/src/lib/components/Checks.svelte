@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { isNetwork } from '$lib/network';
   import { checks, merge, type Check } from '$lib/settings';
   import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
@@ -32,9 +33,12 @@
   const exemptWrong = $derived(exemptChanged && /Netz/.test(error));
 
   let network = $state('');
+  let refused = $state(false);
   function addNetwork(e: SubmitEvent) {
     e.preventDefault();
     const value = network.trim();
+    refused = value !== '' && !isNetwork(value);
+    if (refused) return;
     if (value && !shown.exempt_ips.value.includes(value)) edit({ exempt_ips: [...shown.exempt_ips.value, value] });
     network = '';
   }
@@ -87,10 +91,11 @@
         {#if !shown.exempt_ips.value.length}<li class="text-sm text-muted-foreground">keine</li>{/if}
       </ul>
       <form class="flex flex-wrap gap-2" onsubmit={addNetwork}>
-        <Input class="w-auto min-w-40 flex-1" aria-label="Adresse oder Netz" aria-invalid={exemptWrong || undefined} aria-describedby={exemptWrong ? 'exempt-error' : undefined} placeholder="198.51.100.0/24" bind:value={network} />
+        <Input class="w-auto min-w-40 flex-1" aria-label="Adresse oder Netz" aria-invalid={refused || exemptWrong || undefined} aria-describedby={refused || exemptWrong ? 'exempt-error' : undefined} oninput={() => (refused = false)} placeholder="198.51.100.0/24" bind:value={network} />
         <Button variant="outline" type="submit">Hinzufügen</Button>
       </form>
-      {#if exemptWrong}<p id="exempt-error" class="mt-1 text-sm text-destructive">{error}</p>{/if}
+      {#if refused}<p id="exempt-error" role="alert" class="mt-1 text-sm text-destructive">Das ist keine gültige Adresse und kein gültiges Netz, z. B. 198.51.100.0/24.</p>
+      {:else if exemptWrong}<p id="exempt-error" class="mt-1 text-sm text-destructive">{error}</p>{/if}
     </div>
     {@render source(shown.exempt_ips.from === mine, exemptChanged, 'Ausnahmen', { exempt_ips: null })}
   </li>

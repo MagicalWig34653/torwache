@@ -1,10 +1,12 @@
 <script lang="ts">
   import { api, whenSignedOut } from '$lib/api';
-  import { link, route } from '$lib/router.svelte';
+  import { isDirty, leaving, link, route } from '$lib/router.svelte';
   import { session } from '$lib/session.svelte';
   import { marker, wave } from '$lib/motion';
   import { Load } from '$lib/load.svelte';
   import LoadError from '$lib/components/LoadError.svelte';
+  import Dialog from '$lib/components/Dialog.svelte';
+  import { Button } from '$lib/components/ui/button';
   import Skeleton from '$lib/components/Skeleton.svelte';
   import Login from './views/Login.svelte';
   import Setup from './views/Setup.svelte';
@@ -27,7 +29,9 @@
   check.reload();
   whenSignedOut(() => {
     session.ended = !!session.me;
-    session.me = null;
+    // with something unsaved the page stays as it is, hidden behind the sign-in
+    if (!isDirty()) session.me = null;
+    else for (const open of document.querySelectorAll('dialog[open]')) (open as HTMLDialogElement).close();
   });
 
   const pages = [
@@ -60,7 +64,8 @@
 {:else if !session.me}
   <Login done={() => check.reload()} />
 {:else}
-  <div class="md:flex">
+  {#if session.ended}<Login done={() => check.reload()} />{/if}
+  <div class="md:flex" hidden={session.ended}>
     <nav aria-label="Bereiche" class="fixed inset-x-0 bottom-0 z-20 border-t-[1.5px] border-border bg-card pb-[env(safe-area-inset-bottom)] md:frame md:sticky md:top-3 md:my-3 md:ml-3 md:flex md:h-[calc(100dvh-1.5rem)] md:w-60 md:shrink-0 md:flex-col md:self-start md:p-[6px]">
       <div class="band hidden md:block"></div>
       <p class="title hidden px-3 pt-4 pb-3 text-2xl md:block">Torwache</p>
@@ -103,4 +108,14 @@
       </div>{/key}
     </main>
   </div>
+{/if}
+
+{#if leaving.go}
+  <Dialog title="Änderungen verwerfen?" close={() => (leaving.go = null)}>
+    <p class="mb-4 text-muted-foreground">Deine Änderungen sind noch nicht gespeichert.</p>
+    <div class="flex flex-wrap justify-end gap-2">
+      <Button variant="outline" onclick={() => (leaving.go = null)}>Hier bleiben</Button>
+      <Button variant="destructive" onclick={() => { const go = leaving.go; leaving.go = null; go?.(); }}>Verwerfen</Button>
+    </div>
+  </Dialog>
 {/if}

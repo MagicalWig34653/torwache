@@ -3,14 +3,14 @@
 import { test, expect } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { passkeys, service, visit } from "./admin-host.mjs";
-import { smallTargets } from "./targets.mjs";
+import { settle, smallTargets } from "./targets.mjs";
 
 const shots = process.env.SHOTS;
 test.skip(!shots, "set SHOTS to take the pictures");
 test.skip(({ browserName }) => browserName !== "chromium", "virtual passkeys need Chromium");
 test.describe.configure({ timeout: 600_000 });
 
-const devices = { phone: [390, 844], tablet: [820, 1180], desktop: [1280, 900] };
+const devices = { phone: [390, 844], tablet: [820, 1180], desktop: [1280, 900], landscape: [844, 390], zoom200: [640, 450] };
 const report = {};
 let host;
 test.beforeAll(() => mkdirSync(shots ?? ".", { recursive: true }));
@@ -26,6 +26,13 @@ async function shot(page, name, { loading = false } = {}) {
     if (!loading) await expect(page.getByTestId("loading")).toHaveCount(0);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     report[`${name} ${device}`] = { overflow: Math.max(0, overflow), small: loading ? [] : await smallTargets(page) };
+    // what a screen reader is given, in reading order
+    if (device === "phone") writeFileSync(`${shots}/${name}.aria.txt`, await page.locator("body").ariaSnapshot());
+    // full pictures stretch the window, so what a short screen really shows needs its own picture
+    if (height <= 500 && await bar(page).count()) {
+      await settle(page);
+      await page.screenshot({ path: `${shots}/${name}__${device}-screen.png`, animations: "disabled" });
+    }
     for (const scheme of ["light", "dark"]) {
       await page.emulateMedia({ colorScheme: scheme });
       // a dialog stays in view; a page is shown in full, with the fixed menu at its end
@@ -33,6 +40,7 @@ async function shot(page, name, { loading = false } = {}) {
         const full = await page.evaluate(() => document.documentElement.scrollHeight);
         await page.setViewportSize({ width, height: Math.max(height, full) });
       }
+      await settle(page);
       await page.screenshot({ path: `${shots}/${name}__${device}-${scheme}.png`, animations: "disabled" });
       await page.setViewportSize({ width, height });
     }
@@ -242,9 +250,8 @@ test("loading and failing", async ({ page }) => {
   await nav(page, "Standardwerte");
   await page.getByLabel("Adresse oder Netz").fill("not a network");
   await page.getByRole("button", { name: "Hinzufügen" }).click();
-  await expect(bar(page).getByRole("alert")).toBeVisible();
+  await expect(page.getByRole("alert")).toBeVisible();
   await shot(page, "46-defaults-wrong-input");
-  await bar(page).getByRole("button", { name: "Verwerfen" }).click();
   await nav(page, "Übersicht");
   await page.getByRole("button", { name: "Eingangsweg anlegen" }).click();
   await page.getByLabel("Name", { exact: true }).fill("Zweites Formular");
@@ -252,4 +259,12 @@ test("loading and failing", async ({ page }) => {
   await page.getByRole("button", { name: "Vorschau ansehen" }).click();
   await expect(page.getByRole("dialog").getByRole("alert")).toBeVisible();
   await shot(page, "47-create-wrong-input");
+
+  // the connection is gone
+  await cancel(page);
+  await page.context().setOffline(true);
+  await nav(page, "Domains");
+  await expect(page.getByRole("alert")).toContainText("Keine Verbindung");
+  await shot(page, "48-offline");
+  await page.context().setOffline(false);
 });

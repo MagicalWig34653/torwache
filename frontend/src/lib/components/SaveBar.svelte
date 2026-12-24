@@ -6,18 +6,19 @@
 </script>
 
 {#if draft.dirty}
-  <div in:roll out:roll={{ duration: 200 }} class="savebar sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 mt-6 flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 md:bottom-3" role="region" aria-label="Ungespeicherte Änderungen">
+  <div in:roll out:roll={{ duration: 200 }} class="savebar sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 mt-6 flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 md:bottom-[max(0.75rem,env(safe-area-inset-bottom))]" role="region" aria-label="Ungespeicherte Änderungen">
     <div class="min-w-0" aria-live="polite">
       {#if draft.error}
         <p role="alert">{draft.error}</p>
-      {:else}
+      {/if}
+      {#if !draft.error || draft.retry}
         <p class="font-semibold break-words">{lines.length === 0 ? 'Nichts anders als vorher' : `${lines.length === 1 ? '1 Änderung' : `${lines.length} Änderungen`}: ${lines.join('; ')}.`}</p>
         <p class="text-sm">{note}</p>
       {/if}
     </div>
     <div class="ml-auto flex gap-2">
       <Button variant="outline" class="text-primary-foreground hover:bg-transparent" onclick={() => draft.discard()}>Verwerfen</Button>
-      <Button class="bg-card text-foreground hover:bg-background disabled:bg-transparent disabled:text-primary-foreground disabled:shadow-[inset_0_0_0_1.5px_currentColor] disabled:[border-style:dashed]" work={draft.work.state} disabled={draft.busy || !!draft.error || !draft.preview} onclick={save}>Speichern</Button>
+      <Button class="bg-card text-foreground hover:bg-background disabled:bg-transparent disabled:text-primary-foreground disabled:shadow-[inset_0_0_0_1.5px_currentColor] disabled:[border-style:dashed]" work={draft.work.state} disabled={draft.busy || (!!draft.error && !draft.retry) || !draft.preview} onclick={save}>Speichern</Button>
     </div>
   </div>
 {/if}

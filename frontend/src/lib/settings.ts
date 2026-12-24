@@ -167,22 +167,22 @@ const fieldNames: Record<string, string> = {
 };
 const words: Record<string, string> = { on: 'Ein', off: 'Aus', count: 'Zählen', raise: 'Erschweren' };
 
-function said(value: unknown, path = ''): string {
+function said(value: unknown, path: string, unset: string): string {
   if (path === 'pow.bits' && typeof value === 'number') return effort[value]?.split(' (')[0] ?? `Stufe ${value}`;
-  if (value === undefined || value === null) return 'Standardwert';
+  if (value === undefined || value === null) return unset;
   if (Array.isArray(value)) return value.length ? value.join(', ') : 'keine';
   if (typeof value === 'number') return value.toLocaleString('de-DE');
   return words[String(value)] ?? String(value);
 }
 
 /** A choice of "attempts per address" is stored as mode and two limits: told as the one choice. */
-function named(fields: any[]): any[] {
+function named(fields: any[], unset: string): any[] {
   const find = (path: string) => fields.find((f) => f.path === path);
   const [mode, raise, slow] = ['rate.mode', 'rate.raise_at', 'rate.slow_at'].map(find);
   if (!raise || !slow) return fields;
   const preset = (side: 'from' | 'to') => {
     if (mode?.[side] === 'off') return 'Aus';
-    if (raise[side] === undefined || raise[side] === null) return 'Standardwert';
+    if (raise[side] === undefined || raise[side] === null) return unset;
     return rates.find(([, , a, b]) => a === raise[side] && b === slow[side])?.[1] ?? 'Eigene Grenzen';
   };
   const one = { path: 'rate.mode', from: preset('from'), to: preset('to') };
@@ -193,9 +193,11 @@ function named(fields: any[]): any[] {
 export function sentence(change: any): string {
   if (change.action === 'create' && change.integration) return 'Angelegt';
   if (change.action === 'remove') return 'Gelöscht';
-  const parts = named(change.fields)
+  // on the shared defaults an unset value is the built-in one
+  const unset = change.integration ? 'Standardwert' : 'Voreinstellung';
+  const parts = named(change.fields, unset)
     .filter((f: any) => fieldNames[f.path])
-    .map((f: any) => `${fieldNames[f.path]} von „${said(f.from, f.path)}“ auf „${said(f.to, f.path)}“`);
+    .map((f: any) => `${fieldNames[f.path]} von „${said(f.from, f.path, unset)}“ auf „${said(f.to, f.path, unset)}“`);
   if (parts.length) return parts.join(', ');
   if (change.action === 'create') return 'Standardwerte angelegt';
   return 'Geheimer Schlüssel erneuert';

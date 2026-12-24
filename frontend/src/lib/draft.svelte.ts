@@ -4,6 +4,9 @@ import { number } from './format';
 import { Work } from './work.svelte';
 import { calm } from './motion';
 
+// signed out is told by the sign-in page; the draft stays and is saved after it
+const said = (e: unknown) => ((e as { status?: number }).status === 401 ? '' : (e as Error).message);
+
 /** Unsaved changes of one section: kept here, checked and resolved by a dry run of the server. */
 export class Draft {
   patch = $state<any>({});
@@ -11,6 +14,8 @@ export class Draft {
   preview = $state<any>(null);
   error = $state('');
   busy = $state(false);
+  /** Saving failed, not the input: the same changes can be sent again. */
+  retry = $state(false);
   work = new Work();
   #path: () => string;
   #latest = 0;
@@ -26,6 +31,7 @@ export class Draft {
   async edit(part: any) {
     this.patch = merge($state.snapshot(this.patch), part);
     this.work.reset();
+    this.retry = false;
     const mine = ++this.#latest;
     try {
       const preview = await api('PATCH', `${this.#path()}?dry_run=true`, this.patch);
@@ -33,7 +39,7 @@ export class Draft {
       this.preview = preview;
       this.error = '';
     } catch (e) {
-      if (mine === this.#latest) this.error = (e as Error).message;
+      if (mine === this.#latest) this.error = said(e);
     }
   }
 
@@ -42,10 +48,13 @@ export class Draft {
     this.patch = {};
     this.preview = null;
     this.error = '';
+    this.retry = false;
   }
 
   async save(after: () => Promise<unknown>) {
     this.busy = true;
+    this.retry = false;
+    this.error = '';
     const sent = this.#latest;
     try {
       await this.work.run(() => api('PATCH', this.#path(), this.patch));
@@ -56,7 +65,8 @@ export class Draft {
       if (sent === this.#latest) this.discard();
       else await this.edit({});
     } catch (e) {
-      this.error = (e as Error).message;
+      this.error = said(e);
+      this.retry = true;
     }
     this.busy = false;
   }
@@ -84,7 +94,7 @@ export function differences(before: any, after: any): string[] {
     if (was !== is) out.push(`${check.label} von „${was}“ auf „${is}“`);
     else {
       const rank = (values: any) => Math.max(...check.settled(values).map((s) => ['built_in', 'defaults', 'integration'].indexOf(s.from)));
-      if (rank(before) !== rank(after)) out.push(`${check.label}: ${rank(after) < rank(before) ? 'wieder Standardwert' : 'eigener Wert'}, unverändert „${is}“`);
+      if (rank(before) !== rank(after)) out.push(`${check.label}: ${rank(after) < rank(before) ? `wieder ${rank(before) === 1 ? 'Voreinstellung' : 'Standardwert'}` : 'eigener Wert'}, unverändert „${is}“`);
     }
   }
   const list = (v: any) => v.join(', ') || 'keine';
