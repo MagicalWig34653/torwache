@@ -300,7 +300,7 @@ Grund: Ohne Rückweg sperrt der verlorene einzige Passkey den Besitzer aus (Abna
 
 ### Damals zurückgestellt
 Personen, Assistenten-Schlüssel, Passwort-Weg, geheime Schlüssel, gelöschte Wege und Werkzeugnamen: mit „Verwaltungsseite“ (unten) erledigt bis auf die
-Anzeige gelöschter Eingangswege in der Übersicht (Zahlen und Verlauf bleiben in der Datenbank).
+Anzeige gelöschter Eingangswege in der Übersicht (Zahlen und Verlauf bleiben in der Datenbank; erledigt, siehe 24.12.).
 
 ## 2026-12-21: Betrieb über Skripte im Branch `deploy` (Karte 9B6E4235)
 Entscheidung: `setup.sh`, `update.sh`, `backup.sh`, `restore.sh`, `healthcheck.sh` nach dem Muster newsletter-rs, ein Satz für Compose und Swarm, POSIX-sh ohne weitere Werkzeuge. `.env` hält Betriebsart und das festgehaltene Image (Digest oder Tag, nie `latest`); Sicherung heißt: Dienst kurz anhalten, Volume samt Schlüsseln packen. `update.sh` holt nur `deploy` mit Tiefe 1, hält bei Konflikten und eigenen Commits vor jeder Änderung an und verkleinert den Git-Ordner nur ohne Eigenes.
@@ -524,3 +524,15 @@ rechts neben der Überschrift, Zugänge in der Reihenfolge Personen, Assistenten
 Was weiter abweicht, hängt an Funktionen oder Daten des Produkts (fünf Menüpunkte in der Seitenleiste, kein
 Hell/Dunkel-Schalter, keine Formularvorschau, keine Zahlen zur Vorwoche oder Wartezeit, Zeilen der Standardwerte).
 Grund: nur das Aussehen ändert sich; die Vorlage zeigt Dinge, die es im Produkt nicht gibt.
+
+## 2026-12-24: Gelöschte Eingangswege 13 Monate sichtbar (Karte 6719739B)
+Entscheidung: Gelöscht ist, wessen letzte Zeile im Änderungsverlauf „remove“ ist und nicht älter als 396 Tage. Keine neue
+Tabelle. `list_integrations` (`GET /admin/v1/integrations`) führt sie getrennt unter `removed` (`name`, `title`,
+`removed_at`, `visible_until`); Zahlen und Änderungen kommen über `get_stats` und `list_changes` wie bisher.
+`get_integration` bleibt für sie „gibt es nicht“: Einstellungen und Schlüssel gehören nicht mehr dazu. Nach 396 Tagen
+liefern Liste, Statistik und Verlauf nichts mehr, auch wenn das Aufräumen noch nicht gelaufen ist. Der Verlauf nennt
+allgemein nichts Älteres. Wird der Name neu angelegt, ist er wieder ein laufender Eingangsweg.
+Die Seite eines gelöschten Eingangswegs zeigt die zwölf Monate bis zur Löschung, nicht die letzten zwölf Monate: sonst
+stünde dort gegen Ende der Frist überall 0.
+Grund: Lino 22.12. (nur Statistik und Änderungen). Eine Liste, eine Quelle; ein Abruf je Name hätte Anlegen und Ändern
+über MCP, die „gibt es schon“ so prüfen, umgestellt.

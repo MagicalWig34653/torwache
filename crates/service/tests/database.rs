@@ -228,7 +228,7 @@ fn a_database_of_the_first_layout_gets_a_history_and_keeps_everything() {
     let db = open(&e, 10, T);
     assert_eq!(take(&db, "a", T + 1, T + 3000), Err(Reason::Used));
     assert!(db.sections().unwrap().contains_key("shop"));
-    assert!(db.changes(None, 10).unwrap().is_empty());
+    assert!(db.changes(None, 10, T).unwrap().is_empty());
 }
 
 #[test]

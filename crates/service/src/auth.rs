@@ -676,7 +676,11 @@ impl Service {
     pub fn access_changes(&self, limit: usize) -> Result<Value, Failure> {
         let rows = self
             .db
-            .changes(Some(crate::db::ACCESS_SECTION), limit)
+            .changes(
+                Some(crate::db::ACCESS_SECTION),
+                limit,
+                crate::http::now_ms(),
+            )
             .map_err(storage)?;
         let shown: Vec<Value> = rows
             .iter()

@@ -11,7 +11,7 @@ use verification::settings::{self, ConfigFile, Integration, IpList, Level, Mode,
 use verification::StatisticsError;
 pub use verification::StatisticsQuery;
 
-use crate::db::{Author, ChangeRow, SecretChange};
+use crate::db::{Author, ChangeRow, HISTORY_KEPT_MS, SecretChange};
 use crate::{Problems, Service, Stored, build, http, secrets};
 
 #[derive(Debug)]
@@ -378,9 +378,28 @@ impl Service {
         }))
     }
 
-    /// The defaults, every integration and the IP lists.
+    /// The integrations deleted within the last 13 months, newest first. Only their statistics
+    /// and changes are left to see, so no setting is part of this.
+    fn removed(&self, now_ms: u64) -> Result<Vec<Value>, Failure> {
+        let rows = self.db.removed(now_ms).map_err(Failure::Storage)?;
+        Ok(rows
+            .into_iter()
+            .map(|(name, removed_at, before)| {
+                json!({
+                    "title": before["title"].as_str().unwrap_or(&name),
+                    "name": name,
+                    "state": "removed",
+                    "removed_at": removed_at,
+                    "visible_until": removed_at + HISTORY_KEPT_MS,
+                })
+            })
+            .collect())
+    }
+
+    /// The defaults, every integration, the deleted ones and the IP lists.
     pub fn overview(&self, now_ms: u64) -> Result<Value, Failure> {
         let mut shown = self.defaults()?;
+        shown["removed"] = self.removed(now_ms)?.into();
         shown["ip_lists"] = self.ip_list_views(now_ms).into();
         Ok(shown)
     }
@@ -608,17 +627,40 @@ impl Service {
         }
         let rows = self
             .db
-            .changes(query.integration.as_deref(), limit)
+            .changes(query.integration.as_deref(), limit, http::now_ms())
             .map_err(Failure::Storage)?;
         Ok(json!({"changes": rows.iter().map(shown_change).collect::<Vec<_>>()}))
     }
 
-    /// Sums and history per integration. No addresses are ever part of it.
+    /// Sums and history per integration. No addresses are ever part of it. A deleted integration
+    /// is part of it for 13 months, also without numbers in the span asked for.
     pub fn statistics(&self, query: &StatisticsQuery, now_ms: u64) -> Result<Value, Failure> {
-        match self.guard.statistics(query, now_ms) {
-            Ok(statistics) => Ok(json!(statistics)),
-            Err(StatisticsError::UnknownIntegration(name)) => Err(missing(&name)),
-            Err(StatisticsError::Storage(message)) => Err(Failure::Storage(message)),
+        // asked for all of them, so that a deleted one without numbers is not unknown
+        let all = StatisticsQuery {
+            integration: None,
+            ..query.clone()
+        };
+        let mut statistics = match self.guard.statistics(&all, now_ms) {
+            Ok(statistics) => statistics,
+            Err(StatisticsError::UnknownIntegration(name)) => return Err(missing(&name)),
+            Err(StatisticsError::Storage(message)) => return Err(Failure::Storage(message)),
+        };
+        let removed = self.removed(now_ms)?;
+        let names: Vec<&str> = removed.iter().filter_map(|r| r["name"].as_str()).collect();
+        let shown = &mut statistics.integrations;
+        shown.retain(|name, i| !i.removed || names.contains(&name.as_str()));
+        for name in names {
+            shown.entry(name.into()).or_default().removed = true;
         }
+        if let Some(wanted) = &query.integration {
+            shown.retain(|name, _| name == wanted);
+            if shown.is_empty() {
+                return Err(missing(wanted));
+            }
+            statistics
+                .names
+                .retain(|code, _| shown.values().any(|i| i.totals.contains_key(*code)));
+        }
+        Ok(json!(statistics))
     }
 }
