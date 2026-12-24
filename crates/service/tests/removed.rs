@@ -171,3 +171,92 @@ fn a_deleted_integration_is_shown_for_13_months_and_then_no_more() {
         json!([])
     );
 }
+
+/// Day rows of the challenges of one integration, as they are stored.
+fn stored_days(e: &Env, integration: &str) -> i64 {
+    let database = rusqlite::Connection::open(e.path("torwache.db")).unwrap();
+    database
+        .busy_timeout(std::time::Duration::from_secs(5))
+        .unwrap();
+    database
+        .query_row(
+            "SELECT count(*) FROM numbers
+             WHERE integration = ?1 AND resolution = 'day' AND name = 'challenge'",
+            [integration],
+            |row| row.get(0),
+        )
+        .unwrap()
+}
+
+#[test]
+fn what_happened_before_the_deletion_stays_as_long_as_the_deleted_integration() {
+    let e = Env::new(CONFIG);
+    e.write("shop_secret", "secret-shop-0123456789abcdef");
+    let p = Program::start(&e, "");
+    let sitekeys = ["shop", "news"].map(|name| {
+        let host = format!("{name}.example.org");
+        let body = json!({"hosts": [host], "secret_file": e.path("shop_secret")});
+        let a = p.admin("PATCH", &format!("/admin/v1/integrations/{name}"), body);
+        assert_eq!(a.status, 200, "{}", a.text);
+        a.json()["integration"]["sitekey"].clone()
+    });
+    let visit = |p: &Program| {
+        for (sitekey, name) in sitekeys.iter().zip(["shop", "news"]) {
+            let origin = format!("https://{name}.example.org");
+            let asked = p.ask(sitekey.as_str().unwrap(), &origin, &[]);
+            assert_eq!(asked.status, 200, "{}", asked.text);
+        }
+        // asking for numbers also stores what was counted
+        get(p, "/admin/v1/stats");
+    };
+    visit(&p);
+    age(&e, 300);
+    visit(&p);
+    let a = p.admin("DELETE", "/admin/v1/integrations/shop", Value::Null);
+    assert_eq!(a.status, 200, "{}", a.text);
+
+    // 200 days on: the first visit and the creation are 500 days old, the deletion only 200
+    age(&e, 200);
+    p.stop();
+    let p = Program::start(&e, "");
+    // the start clears away: a current integration keeps 13 months and no more
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while stored_days(&e, "news") > 1 {
+        assert!(std::time::Instant::now() < deadline, "nothing cleared away");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+
+    let shown = |p: &Program| {
+        let stats = get(p, "/admin/v1/stats?resolution=day&from=0&integration=shop");
+        let changes = get(p, "/admin/v1/changes?integration=shop");
+        let actions: Vec<String> = changes["changes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["action"].as_str().unwrap().into())
+            .collect();
+        (
+            stats["integrations"]["shop"]["totals"]["challenge"].clone(),
+            actions,
+        )
+    };
+    assert_eq!(
+        shown(&p),
+        (json!(2), vec!["remove".into(), "create".into()])
+    );
+    assert_eq!(
+        get(&p, "/admin/v1/changes?integration=news")["changes"],
+        json!([])
+    );
+    let all = get(&p, "/admin/v1/changes?limit=100");
+    assert_eq!(all["changes"].as_array().unwrap().len(), 2, "{all}");
+
+    // 397 days after the deletion all of it is gone
+    age(&e, 197);
+    assert_eq!(
+        get(&p, "/admin/v1/changes?integration=shop")["changes"],
+        json!([])
+    );
+    let a = p.admin("GET", "/admin/v1/stats?integration=shop", Value::Null);
+    assert_eq!(a.status, 404, "{}", a.text);
+}

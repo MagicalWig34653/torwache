@@ -534,5 +534,8 @@ liefern Liste, Statistik und Verlauf nichts mehr, auch wenn das Aufräumen noch 
 allgemein nichts Älteres. Wird der Name neu angelegt, ist er wieder ein laufender Eingangsweg.
 Die Seite eines gelöschten Eingangswegs zeigt die zwölf Monate bis zur Löschung, nicht die letzten zwölf Monate: sonst
 stünde dort gegen Ende der Frist überall 0.
+Tageszahlen und Änderungen eines gelöschten Eingangswegs bleiben so, wie sie am Löschtag waren, bis 396 Tage nach dem
+Löschen; das Aufräumen nach dem Alter des einzelnen Eintrags lässt sie so lange aus (Abnahme f-7fee7a27). Stundenzahlen
+bleiben bei 14 Tagen. Ein neu angelegter Name ist wieder ein laufender Eingangsweg: für ihn gelten wieder 13 Monate.
 Grund: Lino 22.12. (nur Statistik und Änderungen). Eine Liste, eine Quelle; ein Abruf je Name hätte Anlegen und Ändern
 über MCP, die „gibt es schon“ so prüfen, umgestellt.

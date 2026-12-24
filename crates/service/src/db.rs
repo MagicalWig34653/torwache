@@ -138,6 +138,20 @@ pub const ACCESS_SECTION: &str = "@access";
 /// shown that long.
 pub const HISTORY_KEPT_MS: u64 = 396 * 24 * 3_600_000;
 
+/// The table `gone`: integrations deleted after `since` (an SQL parameter). Their numbers by day
+/// and their changes stay as they were on that day, for as long as they are shown: of what is
+/// older than 13 months, everything later than `kept_from` is kept.
+fn gone(since: &str) -> String {
+    format!(
+        "WITH gone AS (
+             SELECT id, name, time_ms, before, time_ms - {HISTORY_KEPT_MS} AS kept_from FROM changes
+             WHERE id IN (SELECT max(id) FROM changes GROUP BY name)
+               AND action = 'remove' AND time_ms > {since}
+               AND name NOT IN ('', '{ACCESS_SECTION}')
+         )"
+    )
+}
+
 /// Who changed something: `actor` is a person or tool, `via` the way it came in.
 #[derive(Debug, Clone)]
 pub struct Author {
@@ -322,12 +336,16 @@ impl Store for Db {
     }
 
     fn forget_counts(&self, resolution: Resolution, before_ms: u64) -> Result<(), String> {
+        // for the numbers by day, `before_ms` is also how far back a deletion still counts
+        let sql = format!(
+            "{} DELETE FROM numbers WHERE resolution = ?1 AND time_ms < ?2
+             AND NOT (resolution = 'day' AND EXISTS (SELECT 1 FROM gone
+                 WHERE gone.name = numbers.integration AND numbers.time_ms > gone.kept_from))",
+            gone("?2")
+        );
         self.lock()
             .connection
-            .execute(
-                "DELETE FROM numbers WHERE resolution = ?1 AND time_ms < ?2",
-                params![resolution.key(), signed(before_ms)],
-            )
+            .execute(&sql, params![resolution.key(), signed(before_ms)])
             .map(drop)
             .map_err(|e| format!("database: {e}"))
     }
@@ -607,16 +625,14 @@ impl Db {
         let state = self.lock();
         let mut statement = state
             .connection
-            .prepare(
-                "SELECT name, time_ms, before FROM changes
-                 WHERE id IN (SELECT max(id) FROM changes GROUP BY name)
-                   AND action = 'remove' AND time_ms > ?1 AND name NOT IN ('', ?2)
-                 ORDER BY time_ms DESC, id DESC",
-            )
+            .prepare(&format!(
+                "{} SELECT name, time_ms, before FROM gone ORDER BY time_ms DESC, id DESC",
+                gone("?1")
+            ))
             .map_err(text)?;
         let since = signed(now_ms.saturating_sub(HISTORY_KEPT_MS));
         let rows = statement
-            .query_map(params![since, ACCESS_SECTION], |row| {
+            .query_map([since], |row| {
                 Ok((
                     row.get::<_, String>(0)?,
                     row.get::<_, i64>(1)?,
@@ -636,7 +652,7 @@ impl Db {
 
     /// The history of the settings, newest first; of one section if `name` is given (empty: the
     /// defaults). Changes of who may sign in are only kept for `ACCESS_SECTION`. Nothing older
-    /// than 13 months is told, cleared away or not.
+    /// than 13 months is told, cleared away or not, except of a deleted integration (`gone`).
     pub fn changes(
         &self,
         name: Option<&str>,
@@ -647,11 +663,14 @@ impl Db {
         let state = self.lock();
         let mut statement = state
             .connection
-            .prepare(
-                "SELECT id, time_ms, actor, via, name, action, before, after FROM changes
-                 WHERE ((?1 IS NULL AND name != ?3) OR name = ?1) AND time_ms > ?4
+            .prepare(&format!(
+                "{} SELECT id, time_ms, actor, via, name, action, before, after FROM changes
+                 WHERE ((?1 IS NULL AND name != ?3) OR name = ?1)
+                   AND (time_ms > ?4 OR EXISTS (SELECT 1 FROM gone
+                        WHERE gone.name = changes.name AND changes.time_ms > gone.kept_from))
                  ORDER BY id DESC LIMIT ?2",
-            )
+                gone("?4")
+            ))
             .map_err(text)?;
         let since = signed(now_ms.saturating_sub(HISTORY_KEPT_MS));
         let rows = statement
@@ -704,10 +723,14 @@ impl Db {
         }
         let state = self.lock();
         let before = signed(now_ms.saturating_sub(HISTORY_KEPT_MS));
-        if let Err(e) = state
-            .connection
-            .execute("DELETE FROM changes WHERE time_ms < ?1", [before])
-        {
+        if let Err(e) = state.connection.execute(
+            &format!(
+                "{} DELETE FROM changes WHERE time_ms < ?1 AND NOT EXISTS (SELECT 1 FROM gone
+                         WHERE gone.name = changes.name AND changes.time_ms > gone.kept_from)",
+                gone("?1")
+            ),
+            [before],
+        ) {
             eprintln!("database: {e}");
         }
     }
