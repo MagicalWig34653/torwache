@@ -2,7 +2,7 @@
   import { api } from '$lib/api';
   import { number } from '$lib/format';
   import { Load } from '$lib/load.svelte';
-  import { listNames } from '$lib/settings';
+  import { listHints, listNames } from '$lib/settings';
   import { Button } from '$lib/components/ui/button';
   import Card from '$lib/components/Card.svelte';
   import LoadError from '$lib/components/LoadError.svelte';
@@ -52,7 +52,7 @@
     <h1>IP-Listen</h1>
     <p class="max-w-2xl text-muted-foreground">Öffentliche Listen von Internet-Adressen, die oft für Missbrauch genutzt werden. Sie weisen nie jemanden ab; je nach Einstellung zählen sie nur oder machen die Aufgabe schwerer.</p>
   </div>
-  {#if load.data?.length}<Button work={work.state} disabled={busy} onclick={refresh}>Jetzt aktualisieren</Button>{/if}
+  {#if load.data?.length}<Button work={work.state} disabled={busy} onclick={refresh}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12a9 9 0 0 1 15.7-6L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.7 6L3 16M3 21v-5h5" /></svg>Jetzt aktualisieren</Button>{/if}
 </div>
 
 {#if note}<p role="status" class="stamped mb-3 text-muted-foreground">{note}</p>{/if}
@@ -68,22 +68,26 @@
     <p class="text-muted-foreground">Auf diesem Server sind alle IP-Listen abgeschaltet. Wer Torwache betreibt, kann sie in der Konfiguration des Servers wieder einschalten.</p>
   </Card>
 {:else}
-  <!-- one framed panel, the lists parted by lines -->
+  {#each load.data.filter((l) => l.state !== 'ok') as list (list.name)}
+    <p class="mb-3 flex items-center gap-3 border-[1.5px] px-4 py-3 {list.state === 'stale' ? 'border-warning text-warning' : 'border-destructive text-destructive'}">
+      <svg class="size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3 2 20h20L12 3ZM12 10v4M12 17v.01" /></svg>
+      <span>
+        {#if list.state === 'stale'}„{listNames[list.name] ?? list.name}“ ist veraltet ({age(list.age_hours)}). Torwache versucht es weiter; bis dahin gilt der alte Stand.
+        {:else}„{listNames[list.name] ?? list.name}“ ist nicht geladen und wirkt deshalb nicht. Torwache versucht es weiter.{/if}
+      </span>
+    </p>
+  {/each}
+  <!-- one framed panel, the lists parted by lines: name on the left, how it stands on the right -->
   <div class="frame divide-y-[1.5px] divide-hairline px-5 py-3 sm:px-7">
     {#each load.data as list (list.name)}
-      <div class="py-3">
-      <Card title={listNames[list.name] ?? list.name}>
-        {#if list.state === 'stale'}
-          <p class="mb-3 border-[1.5px] border-warning px-4 py-3 text-warning">Die Liste ist veraltet ({age(list.age_hours)}). Torwache versucht es weiter; bis dahin gilt der alte Stand.</p>
-        {:else if list.state !== 'ok'}
-          <p class="mb-3 border-[1.5px] border-destructive px-4 py-3 text-destructive">Die Liste ist nicht geladen und wirkt deshalb nicht. Torwache versucht es weiter.</p>
-        {/if}
-        <dl class="grid grid-cols-3 gap-3">
-          <div><dt class="text-sm text-muted-foreground">Stand</dt><dd class="font-semibold">{age(list.age_hours)}</dd></div>
-          <div><dt class="text-sm text-muted-foreground">Einträge</dt><dd class="font-semibold">{number(list.entries)}</dd></div>
-          <div><dt class="text-sm text-muted-foreground">Treffer in 7 Tagen</dt><dd class="font-semibold">{number(list.hits)}</dd></div>
-        </dl>
-      </Card>
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-1 py-3" data-testid="list-{list.name}">
+        <div class="min-w-0 flex-[1_1_170px]">
+          <h2>{listNames[list.name] ?? list.name}</h2>
+          <p class="text-sm text-muted-foreground">{listHints[list.name]}</p>
+        </div>
+        <p class="ml-auto text-right">
+          <span class={list.state === 'ok' ? 'text-success' : list.state === 'stale' ? 'text-warning' : 'text-destructive'}>{list.state === 'ok' ? 'Aktuell' : list.state === 'stale' ? 'Veraltet' : 'Nicht geladen'}</span>{list.age_hours === null ? ', noch nie geholt' : `, Stand ${age(list.age_hours)}`}<br />{number(list.entries)} Einträge, {number(list.hits)} Treffer in 7 Tagen
+        </p>
       </div>
     {/each}
   </div>

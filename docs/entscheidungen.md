@@ -518,6 +518,13 @@ stehen und das Löschen das Siegel 0,5 s reißen, die Daten sind dann schon gesp
 Entscheidung: Jedes Bedienelement ist mindestens 44 × 44 px treffbar (Test in `browser/admin.spec.mjs`, gemessen an dem, was ein Finger trifft). Die Einstellungstabelle steht erst ab 1024 px dreispaltig. Bilder aller Ansichten entstehen nur auf Anforderung bei GitHub (`screenshots.yml`), nicht bei jedem PR.
 Grund: Apple HIG; auf dem Tablet war das Netz-Feld 26 px breit. 270 Bilder je PR wären verschwendet.
 
+## 2026-12-24: Verwaltungsseite näher an der Vorlage (Karte EE547697)
+Entscheidung: Dreiteiliges Zahlenband auf der Eingangsweg-Seite, IP-Listen mit Stand rechts und Warnung oben, Zeitraum
+rechts neben der Überschrift, Zugänge in der Reihenfolge Personen, Assistenten, Passwort, leere Ringe beim Anmelden.
+Was weiter abweicht, hängt an Funktionen oder Daten des Produkts (fünf Menüpunkte in der Seitenleiste, kein
+Hell/Dunkel-Schalter, keine Formularvorschau, keine Zahlen zur Vorwoche oder Wartezeit, Zeilen der Standardwerte).
+Grund: nur das Aussehen ändert sich; die Vorlage zeigt Dinge, die es im Produkt nicht gibt.
+
 ## 2026-12-24: Gelöschte Eingangswege 13 Monate sichtbar (Karte 6719739B)
 Entscheidung: Gelöscht ist, wessen letzte Zeile im Änderungsverlauf „remove“ ist und nicht älter als 396 Tage. Keine neue
 Tabelle. `list_integrations` (`GET /admin/v1/integrations`) führt sie getrennt unter `removed` (`name`, `title`,

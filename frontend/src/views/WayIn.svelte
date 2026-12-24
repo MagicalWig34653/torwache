@@ -110,10 +110,15 @@
   }
 </script>
 
-{#snippet numbers()}
-  <dl class="mb-4 flex gap-8">
-    {#each [['bestanden', sum.passed ?? 0], ['abgewiesen', sum.rejected ?? 0], ['erschwert', raisedOf(sum)]] as [label, value]}
-      <div class="flex flex-col-reverse"><dt class="text-sm text-muted-foreground">{label}</dt><dd class="figure"><Count value={value as number} /></dd></div>
+<!-- three parts, as under the name of a way in in the design -->
+{#snippet figures(span: string)}
+  <dl class="mb-4 grid grid-cols-3 border-y-[1.5px] border-border" data-testid="way-figures">
+    {#each [['Bestanden', sum.passed ?? 0], ['Abgewiesen', sum.rejected ?? 0], ['Erschwert', raisedOf(sum)]] as [label, value], i}
+      <div class="min-w-0 border-hairline py-3.5 {i ? 'border-l-[1.5px] px-3 sm:px-5' : 'pr-3'}">
+        <dt>{label}</dt>
+        <dd class="figure {label === 'Abgewiesen' && value ? 'text-destructive' : ''}"><Count value={value as number} /></dd>
+        <dd class="text-sm text-muted-foreground">{span}</dd>
+      </div>
     {/each}
   </dl>
 {/snippet}
@@ -132,17 +137,19 @@
   <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
     <div class="flex min-w-0 items-center gap-3 sm:gap-4">
       <Seal {name} state="off" size="size-12 sm:size-20" travel={name} />
-      <h1 class="min-w-0 break-words hyphens-auto max-sm:text-[1.625rem]">{gone.title}</h1>
+      <div class="min-w-0">
+        <h1 class="break-words hyphens-auto max-sm:text-[1.625rem]">{gone.title}</h1>
+        <Badge state={gone.state} />
+      </div>
     </div>
-    <Badge state={gone.state} />
   </div>
   <p class="mb-4 border-[1.5px] border-border px-4 py-3">
     <strong>Gelöscht am {date(gone.removed_at)}.</strong>
     Statistik und Änderungen bleiben bis zum {date(gone.visible_until)} sichtbar. Einstellen oder zurückholen lässt sich der Eingangsweg nicht.
   </p>
+  {@render figures('in 12 Monaten')}
   <div class="grid gap-4">
     <Card title="12 Monate bis zur Löschung">
-      {@render numbers()}
       <Chart bars={bars(year, load.data.stats ? [load.data.stats] : [], gone.removed_at)} />
     </Card>
     <Card title="Änderungen">
@@ -156,11 +163,10 @@
       <Seal {name} state={torn ? 'bad' : sealOf(load.data.unreachable ? 'unreachable' : way.state)} size="size-12 sm:size-20" travel={name} />
       <div class="min-w-0">
         <h1 class="break-words hyphens-auto max-sm:text-[1.625rem]">{shown.title}</h1>
-        <p class="break-words text-muted-foreground">{shown.values.hosts.value.join(', ')}</p>
+        <Badge state={load.data.unreachable ? 'unreachable' : way.state} />
       </div>
     </div>
     <div class="flex items-center gap-3">
-      <Badge state={load.data.unreachable ? 'unreachable' : way.state} />
       <span aria-hidden="true">Aktiv</span>
       <Switch label="Schutz aktiv" checked={shown.values.active.value === 'on'} change={(on) => draft.edit({ active: on ? 'on' : 'off' })} />
     </div>
@@ -179,10 +185,11 @@
     </p>
   {/if}
 
+  {@render figures('in 7 Tagen')}
+
   <div class="grid gap-4">
     <div class="grid gap-4 lg:grid-cols-[3fr_2fr]">
-      <Card title="Letzte 7 Tage">
-        {@render numbers()}
+      <Card title="Verlauf">
         <Chart bars={bars(week, load.data.stats ? [load.data.stats] : [])} />
       </Card>
       <Card title="Allgemein">

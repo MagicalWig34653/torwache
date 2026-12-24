@@ -180,18 +180,8 @@
       </ul>
     </Card>
 
-    <Card>
-      <div class="flex items-center justify-between gap-4">
-        <div>
-          <h2 class="title">Anmeldung mit Benutzername und Passwort</h2>
-          <p class="text-sm text-muted-foreground">Zusätzlich zu Passkeys, z. B. für ein Gerät ohne Passkey. Standard: aus.</p>
-        </div>
-        <Switch label="Anmeldung mit Benutzername und Passwort" checked={load.data.password_login} disabled={busy} change={switchPassword} />
-      </div>
-    </Card>
-
     <Card title="KI-Assistenten">
-      {#snippet actions()}<Button variant="outline" onclick={() => open('connect')}>{@render plus()}Assistent verbinden</Button>{/snippet}
+      {#snippet actions()}<Button onclick={() => open('connect')}>{@render plus()}Assistent verbinden</Button>{/snippet}
       {#if load.data.keys.length}
         <ul>
           {#each load.data.keys as key (key.id)}
@@ -208,6 +198,16 @@
         <p class="text-muted-foreground">Kein Assistent verbunden. Verbinde einen, wenn eine KI die Statistik lesen oder Einstellungen ändern soll.</p>
       {/if}
       <p class="mt-3 text-sm text-muted-foreground">Assistenten sehen dieselben Funktionen wie hier, nicht mehr. Zugänge selbst kann nur eine Person vergeben.</p>
+    </Card>
+
+    <Card>
+      <div class="flex items-center justify-between gap-4">
+        <div>
+          <h2 class="title">Anmeldung mit Benutzername und Passwort</h2>
+          <p class="text-sm text-muted-foreground">Zusätzlich zu Passkeys, z. B. für ein Gerät ohne Passkey. Standard: aus.</p>
+        </div>
+        <Switch label="Anmeldung mit Benutzername und Passwort" checked={load.data.password_login} disabled={busy} change={switchPassword} />
+      </div>
     </Card>
 
     <Card title="Änderungen"><Changes changes={history} empty="Noch keine Änderungen an Zugängen." /></Card>
