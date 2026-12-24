@@ -9,6 +9,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard};
 
 use crate::ip_list::{ListError, Loaded};
 use crate::rate::{Rates, Source};
+use crate::rejections::{
+    self, RejectedCount, RejectionQuery, RejectionStep, Rejections, Submission, Tally,
+};
 use crate::settings::{Integration, IpList, Mode, Signal};
 use crate::statistics::{
     self, Count, Resolution, Statistics, StatisticsError, StatisticsQuery, Surge,
@@ -28,6 +31,8 @@ const MAX_EXTRA_BITS: u8 = 6;
 /// No surcharge makes a challenge harder than this: more would let slow devices run into the
 /// widget's time limit of one attempt.
 const MAX_RAISED_BITS: u8 = 22;
+/// Counted for no integration; the statistics leave it out.
+const UNKNOWN: &str = "-";
 /// A shorter secret of an operator's server is refused.
 pub const SECRET_MIN: usize = 16;
 const ACTION_MAX: usize = 64;
@@ -37,6 +42,10 @@ pub struct Request<'a> {
     pub action: &'a str,
     /// `navigator.webdriver`, as reported by the widget.
     pub automation: bool,
+    /// Id of the form on the page, empty if it has none.
+    pub form: &'a str,
+    /// The widget tries again by itself after a failure: not counted as another rejection.
+    pub retry: bool,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -179,6 +188,9 @@ pub struct Guard {
     settings: RwLock<Arc<Settings>>,
     rates: Mutex<Rates>,
     pending: Mutex<Pending>,
+    rejected: Mutex<Tally>,
+    /// One write of rejections at a time, so that the limit per day holds.
+    writing_rejections: Mutex<()>,
     lists: RwLock<Vec<(IpList, Loaded)>>,
 }
 
@@ -196,6 +208,8 @@ impl Guard {
             settings: RwLock::new(Arc::new(settings)),
             rates: Mutex::default(),
             pending: Mutex::default(),
+            rejected: Mutex::default(),
+            writing_rejections: Mutex::default(),
             lists: RwLock::default(),
         }
     }
@@ -293,9 +307,73 @@ impl Guard {
         *lock(&self.pending).entry(key).or_default() += 1;
     }
 
+    /// Counts a rejection with where it happened. A repetition by the widget itself is only
+    /// noted as such.
+    #[allow(clippy::too_many_arguments)]
+    fn refuse(
+        &self,
+        integration: &str,
+        step: RejectionStep,
+        hostname: &str,
+        form: &str,
+        reason: &'static str,
+        repeated: bool,
+        now_ms: u64,
+    ) {
+        if repeated {
+            self.count(integration, "retry", now_ms);
+            return;
+        }
+        self.count(integration, reason, now_ms);
+        self.locate(integration, step, hostname, form, reason, now_ms);
+    }
+
+    fn locate(
+        &self,
+        integration: &str,
+        step: RejectionStep,
+        hostname: &str,
+        form: &str,
+        reason: &'static str,
+        now_ms: u64,
+    ) {
+        lock(&self.rejected).add(RejectedCount {
+            integration: integration.into(),
+            day: Resolution::Day.slot(now_ms),
+            hostname: hostname.into(),
+            form: form.into(),
+            step,
+            reason: reason.into(),
+            count: 1,
+        });
+    }
+
     /// Hands what was counted since the last time to the store. If the store fails, it is kept
     /// for the next attempt.
     pub fn flush(&self) -> Result<(), String> {
+        let counts = self.flush_counts();
+        let rejections = self.flush_rejections();
+        counts.and(rejections)
+    }
+
+    fn flush_rejections(&self) -> Result<(), String> {
+        let _writing = lock(&self.writing_rejections);
+        let pending = std::mem::take(&mut *lock(&self.rejected));
+        let Some((first, last)) = pending.days() else {
+            return Ok(());
+        };
+        self.store
+            .rejections(first, last + 1)
+            .and_then(|stored| self.store.add_rejections(&pending.limited(&stored)))
+            .inspect_err(|_| {
+                let mut now_pending = lock(&self.rejected);
+                for row in pending.rows() {
+                    now_pending.add(row);
+                }
+            })
+    }
+
+    fn flush_counts(&self) -> Result<(), String> {
         let pending = std::mem::take(&mut *lock(&self.pending));
         if pending.is_empty() {
             return Ok(());
@@ -396,7 +474,15 @@ impl Guard {
             .by_sitekey(request.sitekey)
             .ok_or(Rejection::UnknownSitekey)?;
         let Some(host) = origin.and_then(origin_host).filter(|host| allows(i, host)) else {
-            self.count(name, "bad_origin", now_ms);
+            self.refuse(
+                name,
+                RejectionStep::Check,
+                &rejections::clean_origin(origin),
+                rejections::clean_form(request.form),
+                "bad_origin",
+                request.retry,
+                now_ms,
+            );
             return Err(Rejection::BadOrigin);
         };
         if request.action.is_empty() || request.action.len() > ACTION_MAX {
@@ -415,6 +501,7 @@ impl Guard {
             sitekey: &i.sitekey,
             action: request.action,
             host: &host.to_ascii_lowercase(),
+            form: rejections::clean_form(request.form),
             bits: i.pow_bits.value + extra,
             min_age_ms: if checked && i.min_age_on.value {
                 i.min_age_ms.value
@@ -440,15 +527,33 @@ impl Guard {
         ip: IpAddr,
         now_ms: u64,
     ) -> Result<String, Reason> {
+        self.solve_attempt(challenge, nonce, ip, now_ms, false)
+    }
+
+    pub(crate) fn solve_attempt(
+        &self,
+        challenge: &str,
+        nonce: u64,
+        ip: IpAddr,
+        now_ms: u64,
+        retry: bool,
+    ) -> Result<String, Reason> {
         let result = self.key.solve(challenge, nonce, now_ms);
         let settings = self.settings();
-        let integration = self
-            .key
-            .sitekey_of(challenge)
-            .and_then(|s| settings.by_sitekey(&s));
-        let token = result.inspect_err(|reason| {
-            let name = integration.map_or("-", |(name, _)| name.as_str());
-            self.count(name, reason.code(), now_ms);
+        let place = self.key.challenge_place(challenge);
+        let integration = place.as_ref().and_then(|p| settings.by_sitekey(&p.sitekey));
+        let token = result.inspect_err(|reason| match (integration, &place) {
+            (Some((name, _)), Some(p)) => self.refuse(
+                name,
+                RejectionStep::Check,
+                &p.host,
+                &p.form,
+                reason.code(),
+                retry,
+                now_ms,
+            ),
+            // no integration to show it for
+            _ => self.count(UNKNOWN, reason.code(), now_ms),
         })?;
         if let Some((name, i)) = integration {
             self.count(name, "solved", now_ms);
@@ -479,7 +584,8 @@ impl Guard {
             .filter(|(_, (_, s))| self.key.equal(secret.as_bytes(), s))
             .filter_map(|(sitekey, (name, _))| {
                 let i = settings.integrations.get(name)?;
-                Some((name, i, self.key.host_and_action(token, sitekey)))
+                let signed = self.key.token_place(token);
+                Some((name, i, signed.filter(|p| p.sitekey == *sitekey)))
             })
             .collect();
         if asked.iter().any(|(_, _, signed)| signed.is_some()) {
@@ -491,13 +597,18 @@ impl Guard {
         asked.sort_by_key(|(name, ..)| *name);
         let (name, i, signed) = asked.into_iter().next()?;
         self.count(name, "unchecked", now_ms);
-        let (hostname, signed_action) = match signed {
-            Some(signed) => signed,
-            None => (i.hosts.value.first()?.clone(), "default".into()),
+        let (hostname, signed_action, form) = match signed {
+            Some(p) => (p.host, p.action, p.form),
+            None => (
+                i.hosts.value.first()?.clone(),
+                "default".into(),
+                String::new(),
+            ),
         };
         Some(Confirmation {
             hostname,
             action: action.map_or(signed_action, String::from),
+            form,
             issued_ms: now_ms,
             checked: false,
         })
@@ -510,6 +621,19 @@ impl Guard {
         secret: &str,
         token: &str,
         action: impl Into<Option<&'a str>>,
+        now_ms: u64,
+    ) -> Result<Confirmation, Reason> {
+        self.verify_from(secret, token, action, Submission::default(), now_ms)
+    }
+
+    /// Like [`Guard::verify`], with what the host knows about the submission: a rejection of a
+    /// request without a readable token is then still shown with its website and form.
+    pub fn verify_from<'a>(
+        &self,
+        secret: &str,
+        token: &str,
+        action: impl Into<Option<&'a str>>,
+        from: Submission,
         now_ms: u64,
     ) -> Result<Confirmation, Reason> {
         let settings = self.settings();
@@ -540,6 +664,35 @@ impl Guard {
         };
         self.count(name, "verification", now_ms);
         self.count(name, what, now_ms);
+        if let Err(reason) = &result
+            && name != "-"
+        {
+            // what the token says counts, if it is one of this integration
+            let signed = self.key.token_place(token).filter(|p| {
+                settings
+                    .by_sitekey(&p.sitekey)
+                    .is_some_and(|(n, _)| n == name)
+            });
+            let (host, form) = signed.map_or_else(Default::default, |p| (p.host, p.form));
+            let host = if host.is_empty() {
+                rejections::clean_origin(from.origin)
+            } else {
+                host
+            };
+            let form = if form.is_empty() {
+                rejections::clean_form(from.form.unwrap_or_default())
+            } else {
+                &form
+            };
+            self.locate(
+                name,
+                RejectionStep::Submit,
+                &host,
+                form,
+                reason.code(),
+                now_ms,
+            );
+        }
         result
     }
 
@@ -594,7 +747,7 @@ impl Guard {
         now_ms: u64,
     ) -> Result<Statistics, StatisticsError> {
         let (resolution, from, to) = statistics::span(query, now_ms);
-        self.flush().map_err(StatisticsError::Storage)?;
+        self.flush_counts().map_err(StatisticsError::Storage)?;
         let counts = self
             .store
             .counts(resolution, from, to)
@@ -626,11 +779,51 @@ impl Guard {
         })
     }
 
+    /// Rejections per integration, website, form, step, reason and day. What is counted but not
+    /// yet stored is stored first. A host system filters by the integrations of its customer.
+    pub fn rejections(
+        &self,
+        query: &RejectionQuery,
+        now_ms: u64,
+    ) -> Result<Rejections, StatisticsError> {
+        self.flush().map_err(StatisticsError::Storage)?;
+        let month_ago = now_ms.saturating_sub(30 * statistics::DAY_MS);
+        let from = Resolution::Day.slot(query.from.unwrap_or(month_ago));
+        let to = query.to.unwrap_or(now_ms + 1);
+        let mut tally = Tally::default();
+        let mut rows = self
+            .store
+            .rejections(from, to)
+            .map_err(StatisticsError::Storage)?;
+        if let Some(wanted) = &query.integration {
+            rows.retain(|r| &r.integration == wanted);
+            if rows.is_empty() && !self.settings().integrations.contains_key(wanted) {
+                return Err(StatisticsError::UnknownIntegration(wanted.clone()));
+            }
+        }
+        // a store may keep more than one row for the same
+        for row in rows {
+            tally.add_all(row);
+        }
+        let rows = tally.rows();
+        let names = rows
+            .iter()
+            .filter_map(|r| crate::describe(&r.reason))
+            .map(|name| (name.code, name))
+            .collect();
+        Ok(Rejections {
+            from,
+            to,
+            rows,
+            names,
+        })
+    }
+
     /// Integrations with unusually many challenges within this or the last hour, or over the last
     /// 24 hours, all addresses together. It only tells; nothing is made harder or refused because
     /// of it.
     pub fn surges(&self, now_ms: u64) -> Result<BTreeMap<String, Surge>, String> {
-        self.flush()?;
+        self.flush_counts()?;
         let from = Resolution::Hour.slot(now_ms.saturating_sub(statistics::SURGE_LOOKBACK_MS));
         let counts = self.store.counts(Resolution::Hour, from, now_ms + 1)?;
         Ok(statistics::surges(&counts, now_ms))
@@ -643,6 +836,8 @@ impl Guard {
             let before = now_ms.saturating_sub(resolution.kept_ms());
             self.store.forget_counts(resolution, before)?;
         }
+        self.store
+            .forget_rejections(now_ms.saturating_sub(Resolution::Day.kept_ms()))?;
         Ok(())
     }
 }

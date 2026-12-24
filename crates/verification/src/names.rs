@@ -41,6 +41,7 @@ pub const NAMES: &[Name] = &[
     name("challenge", Step, "Aufgaben ausgegeben"),
     name("solved", Step, "Aufgaben gelöst"),
     name("verification", Step, "Von der Website nachgeprüft"),
+    name("retry", Step, "Automatisch wiederholt, einmal gezählt"),
     name("ok", Passed, "Prüfung bestanden"),
     name(
         "unchecked",

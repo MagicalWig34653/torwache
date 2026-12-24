@@ -3,6 +3,7 @@
 Für Betreiber: neue Einträge oben, eine Zeile je Änderung. `./update.sh` zeigt vor der Rückfrage die Zeilen,
 die das laufende Image noch nicht kennt.
 
+- 24.12.2026: Abweisungen lassen sich je Website, Formular und Schritt abfragen (API `/admin/v1/rejections`, MCP `get_rejections`). Formulare bekommen dafür optional `data-form`; ohne Angabe ändert sich nichts. Automatische Wiederholungen des Widgets zählen nur noch einmal als abgewiesen.
 - 24.12.2026: Sicherheit: ein Sonderzeichen in `X-Forwarded-For` versteckt die Besucheradresse nicht mehr (betraf nur Proxys, die den Wert anhängen statt ersetzen). Nichts umzustellen.
 - 24.12.2026: Passwort-Anmeldung: gleichzeitige Versuche werden gebremst (auch dann höchstens 5 Fehlversuche je Name in 5 Minuten, höchstens 2 Prüfungen auf einmal), damit niemand schneller raten oder dem Dienst den Speicher füllen kann. Nichts umzustellen.
 - 24.12.2026: Verwaltungsseite: Änderungen aus einem früheren Jahr zeigen das Jahr mit an.

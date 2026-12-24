@@ -36,6 +36,8 @@ fn visitor_next_to_a_bulk_sender(place: &str, toml: &str) {
             sitekey: &i.sitekey,
             action: "contact",
             automation: false,
+            form: "",
+            retry: false,
         };
         let challenge = |now| s.challenge(&request, Some(&origin), ip(VISITOR), now);
         for n in 0..2000 {
@@ -111,6 +113,8 @@ fn visitors_behind_one_ip(place: &str, toml: &str, restarts: bool) {
                 sitekey: &i.sitekey,
                 action: "contact",
                 automation: false,
+                form: "",
+                retry: false,
             };
             let c = s
                 .challenge(&request, Some(&origin), ip(VISITOR), now)

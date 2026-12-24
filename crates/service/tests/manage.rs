@@ -241,6 +241,7 @@ fn an_agent_does_the_same_over_mcp() {
             "remove_domain",
             "get_embed_code",
             "get_stats",
+            "get_rejections",
             "list_changes",
             "get_ip_lists",
             "refresh_ip_lists",

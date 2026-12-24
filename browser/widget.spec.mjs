@@ -677,3 +677,39 @@ test("the seal follows a theme switch of the page", async ({page}) => {
   await page.evaluate(() => document.documentElement.classList.add("contrast"));
   await expect.poll(red).toBeGreaterThan(200);
 });
+
+test("a form with an id sends it, and automatic repetitions say so", async ({page}) => {
+  test.setTimeout(60000);
+  await page.goto(host.url + "/explicit");
+  // Lose the first two attempts inside the page: intercepting the network behaves differently per browser.
+  await page.evaluate(sitekey => {
+    const send = window.fetch;
+    window.tasks = [];
+    window.solutions = [];
+    let lost = 2;
+    window.fetch = (url, options) => {
+      const path = new URL(url, location.href).pathname;
+      if (path === "/v1/solve") window.solutions.push(JSON.parse(options.body));
+      if (path !== "/v1/challenge") return send(url, options);
+      window.tasks.push(JSON.parse(options.body));
+      return lost-- > 0 ? Promise.reject(new TypeError("offline")) : send(url, options);
+    };
+    document.querySelector(".cf-turnstile").setAttribute("data-form", "footer");
+    window.widget = turnstile.render(".cf-turnstile", {sitekey});
+  }, host.sitekey);
+  // two automatic repetitions wait 2 and 5 seconds first
+  await expect(page.locator(field)).toHaveValue(/.+/, {timeout: 30000});
+  const tasks = () => page.evaluate(() => window.tasks.map(t => [t.form, t.retry ?? false]));
+  expect(await tasks()).toEqual([["footer", false], ["footer", true], ["footer", true]]);
+  expect(await page.evaluate(() => window.solutions.map(s => s.retry))).toEqual([true]);
+  // a new round after a success or a reset counts again
+  await page.evaluate(() => turnstile.reset(window.widget));
+  await expect.poll(async () => (await tasks()).length).toBe(4);
+  expect((await tasks())[3]).toEqual(["footer", false]);
+});
+
+test("a form without an id asks exactly as before", async ({page}) => {
+  const task = page.waitForRequest(r => r.url().endsWith("/v1/challenge") && r.method() === "POST");
+  await page.goto(host.url);
+  expect(Object.keys((await task).postDataJSON()).sort()).toEqual(["action", "automation", "sitekey"]);
+});

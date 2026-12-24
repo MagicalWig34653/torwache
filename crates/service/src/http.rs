@@ -271,13 +271,19 @@ async fn verify(State(app): State<AppState>, body: Bytes) -> Response {
         Err(response) => return response,
     };
     match redeem(app, b.secret, b.token, Some(b.action)).await {
-        Ok(b) => Json(json!({
-            "success": true,
-            "hostname": b.hostname,
-            "action": b.action,
-            "issued_at": b.issued_ms,
-        }))
-        .into_response(),
+        Ok(b) => {
+            let mut body = json!({
+                "success": true,
+                "hostname": b.hostname,
+                "action": b.action,
+                "issued_at": b.issued_ms,
+            });
+            // only there for a form with an id: otherwise the answer stays as it always was
+            if !b.form.is_empty() {
+                body["form"] = b.form.into();
+            }
+            Json(body).into_response()
+        }
         Err(r) => {
             let status = if r == Reason::Unavailable {
                 StatusCode::SERVICE_UNAVAILABLE

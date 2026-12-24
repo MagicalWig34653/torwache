@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde_json::Value;
-use verification::{Count, Reason, Resolution, Store};
+use verification::{Count, Reason, RejectedCount, RejectionStep, Resolution, Store};
 
 use crate::domains::DomainRow;
 
@@ -277,6 +277,47 @@ impl State {
         }
         transaction.commit()
     }
+
+    fn add_rejections(&mut self, rows: &[RejectedCount]) -> rusqlite::Result<()> {
+        let transaction = self.connection.transaction()?;
+        for r in rows {
+            transaction.execute(
+                "INSERT INTO rejections VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+                 ON CONFLICT DO UPDATE SET count = count + excluded.count",
+                params![
+                    signed(r.day),
+                    r.integration,
+                    r.hostname,
+                    r.form,
+                    r.step.key(),
+                    r.reason,
+                    signed(r.count)
+                ],
+            )?;
+        }
+        transaction.commit()
+    }
+
+    fn rejections(&self, from_ms: u64, to_ms: u64) -> rusqlite::Result<Vec<RejectedCount>> {
+        let mut statement = self.connection.prepare(
+            "SELECT day_ms, integration, hostname, form, step, reason, count FROM rejections
+             WHERE day_ms >= ?1 AND day_ms < ?2",
+        )?;
+        let number = |n: i64| u64::try_from(n).unwrap_or_default();
+        let rows = statement.query_map(params![signed(from_ms), signed(to_ms)], |row| {
+            Ok(RejectedCount {
+                day: number(row.get(0)?),
+                integration: row.get(1)?,
+                hostname: row.get(2)?,
+                form: row.get(3)?,
+                step: RejectionStep::from_key(&row.get::<_, String>(4)?)
+                    .unwrap_or(RejectionStep::Check),
+                reason: row.get(5)?,
+                count: number(row.get(6)?),
+            })
+        })?;
+        rows.collect()
+    }
 }
 
 impl Store for Db {
@@ -346,6 +387,32 @@ impl Store for Db {
         self.lock()
             .connection
             .execute(&sql, params![resolution.key(), signed(before_ms)])
+            .map(drop)
+            .map_err(|e| format!("database: {e}"))
+    }
+
+    fn add_rejections(&self, rows: &[RejectedCount]) -> Result<(), String> {
+        self.lock()
+            .add_rejections(rows)
+            .map_err(|e| format!("database: {e}"))
+    }
+
+    fn rejections(&self, from_ms: u64, to_ms: u64) -> Result<Vec<RejectedCount>, String> {
+        self.lock()
+            .rejections(from_ms, to_ms)
+            .map_err(|e| format!("database: {e}"))
+    }
+
+    fn forget_rejections(&self, before_ms: u64) -> Result<(), String> {
+        // like the numbers by day: a deleted integration keeps them as long as it is shown
+        let sql = format!(
+            "{} DELETE FROM rejections WHERE day_ms < ?1 AND NOT EXISTS (SELECT 1 FROM gone
+                 WHERE gone.name = rejections.integration AND rejections.day_ms > gone.kept_from)",
+            gone("?1")
+        );
+        self.lock()
+            .connection
+            .execute(&sql, [signed(before_ms)])
             .map(drop)
             .map_err(|e| format!("database: {e}"))
     }
@@ -450,6 +517,17 @@ impl Db {
                     checked_ms INTEGER,
                     result TEXT NOT NULL
                 );
+                -- rejections by website and form; added later too
+                CREATE TABLE IF NOT EXISTS rejections (
+                    day_ms INTEGER NOT NULL,
+                    integration TEXT NOT NULL,
+                    hostname TEXT NOT NULL,
+                    form TEXT NOT NULL,
+                    step TEXT NOT NULL,
+                    reason TEXT NOT NULL,
+                    count INTEGER NOT NULL,
+                    PRIMARY KEY (day_ms, integration, hostname, form, step, reason)
+                ) WITHOUT ROWID;
                 -- the rate never refuses, so its upper threshold got a new name; the history
                 -- keeps what was written at the time
                 UPDATE sections SET body = json_remove(

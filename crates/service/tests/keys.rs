@@ -155,6 +155,7 @@ fn the_tools_have_the_names_of_the_concept() {
             "remove_domain",
             "get_embed_code",
             "get_stats",
+            "get_rejections",
             "list_changes",
             "get_ip_lists",
             "refresh_ip_lists",

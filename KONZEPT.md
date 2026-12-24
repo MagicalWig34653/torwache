@@ -554,6 +554,8 @@ Die Statistik ist Teil von Torwache selbst und in beiden Betriebsarten gleich:
 - **Gleiche Kennzahlen wie der Angriffs-Einblick im Formular-Backend (Karte 74ECA104):** „angenommen“ und „abgewiesen“ mit
   Grund. Nutzt das Formular-Backend Torwache, liest der Angriffs-Einblick die abgewiesenen Prüfungen aus dieser Statistik und
   zählt sie nicht selbst; es gibt keine zweite Zählung und keine doppelte Funktion.
+- **Aufschlüsselung der Abweisungen (Karte 644B1EBA):** je Website-Hostname, Formular-Kennung und Schritt als Tageszahl,
+  ohne IP und Seitenadresse ([docs/rejections.md](docs/rejections.md)).
 - **Umgesetzt (Paket 6):** `Guard::statistics` und `Store` im Kern; das Newsletter-System
   zeigt sie je Eingangsweg (Kurz-Konzept „Schutz vor automatischen Anmeldungen“ im Newsletter-Repository).
 

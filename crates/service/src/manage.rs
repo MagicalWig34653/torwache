@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 use verification::settings::{self, ConfigFile, Integration, IpList, Level, Mode, Setting, Signal};
 
 use verification::StatisticsError;
-pub use verification::StatisticsQuery;
+pub use verification::{RejectionQuery, StatisticsQuery};
 
 use crate::db::{Author, ChangeRow, HISTORY_KEPT_MS, SecretChange};
 use crate::{Problems, Service, Stored, build, http, secrets};
@@ -630,6 +630,36 @@ impl Service {
             .changes(query.integration.as_deref(), limit, http::now_ms())
             .map_err(Failure::Storage)?;
         Ok(json!({"changes": rows.iter().map(shown_change).collect::<Vec<_>>()}))
+    }
+
+    /// Rejections per integration, website, form, step, reason and day; see docs/rejections.md.
+    /// The deleted integrations are the same as in the statistics.
+    pub fn rejections(&self, query: &RejectionQuery, now_ms: u64) -> Result<Value, Failure> {
+        let all = RejectionQuery {
+            integration: None,
+            ..query.clone()
+        };
+        let mut found = match self.guard.rejections(&all, now_ms) {
+            Ok(found) => found,
+            Err(StatisticsError::UnknownIntegration(name)) => return Err(missing(&name)),
+            Err(StatisticsError::Storage(message)) => return Err(Failure::Storage(message)),
+        };
+        let removed = self.removed(now_ms)?;
+        let settings = self.settings();
+        let shown = |name: &str| {
+            settings.integrations().contains_key(name) || removed.iter().any(|r| r["name"] == name)
+        };
+        found.rows.retain(|r| shown(&r.integration));
+        if let Some(wanted) = &query.integration {
+            if !shown(wanted) {
+                return Err(missing(wanted));
+            }
+            found.rows.retain(|r| &r.integration == wanted);
+            found
+                .names
+                .retain(|code, _| found.rows.iter().any(|r| r.reason == *code));
+        }
+        Ok(json!(found))
     }
 
     /// Sums and history per integration. No addresses are ever part of it. A deleted integration

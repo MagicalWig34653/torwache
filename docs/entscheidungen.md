@@ -553,3 +553,15 @@ gleichzeitig geprüft (je 19 MiB), jede weitere bekommt sofort 429, ohne einen V
 Grund: Gleichzeitige Versuche sahen die Grenze nicht (60 von 60 geprüft, Speicher von 11 auf 1163 MB). Ohne feste Zahl
 reichen auch viele verschiedene Namen, um den Dienst samt öffentlicher Prüfung zu beenden.
 Preis: Wer beide Plätze dauernd belegt, hält Passwort-Anmeldungen auf; die Anmeldung per Passkey ist davon nicht betroffen.
+
+## 2026-12-24: Abweisungen nach Website, Formular und Schritt (Karte 644B1EBA)
+Entscheidung: Der Kern zählt jede Abweisung zusätzlich je Einbindung, Tag, Hostname, Formular-Kennung, Schritt (`check`,
+`submit`) und Grund; Schnittstelle und Grenzen stehen in `docs/rejections.md`. Eigene Zeilen statt Namen in den vorhandenen
+Zahlen, drei neue `Store`-Methoden mit leerem Standard, im Dienst eine Tabelle ohne neuen `user_version` (Rückweg bleibt).
+Die Kennung kommt aus `data-form`, nicht aus `action` (die wird geprüft) und nicht aus `id` des Formulars (Einbindungen
+ohne Angabe bleiben unverändert). Automatische Wiederholungen meldet das Widget mit `retry`; sie zählen unter `retry` statt
+als weitere Abweisung. „Letztes Mal“ nur als Tag. IP-Adressen als Hostname zählen unter `*`.
+Grund: Karte: nur Hostname, Formular, Grund und Tageszahl; fremde Angaben begrenzt; alte Einbindungen und Gastsysteme
+laufen ohne Änderung. Eine Oberfläche gibt es bewusst nicht.
+Nachtrag 2026-12-25: Lino hat das Review zum Entwurf angenommen (24.12.), PR #78 wird nach `main` gemergt. Damit baut
+`publish.yml` wie bei jedem Push auf `main` das Image neu; kein Deploy, Server holen den Stand erst mit `update.sh`.
