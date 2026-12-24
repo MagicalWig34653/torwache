@@ -35,13 +35,14 @@
   const year = ranges[3];
   const path = () => `/admin/v1/integrations/${encodeURIComponent(name)}`;
   let missing = $state(false);
-  const statsOf = async (range: typeof week) => (await api('GET', statsPath(range, name))).integrations[name];
+  const statsOf = async (range: typeof week, end?: number) => (await api('GET', statsPath(range, name, end))).integrations[name];
   const historyOf = async () => (await api('GET', `/admin/v1/changes?integration=${encodeURIComponent(name)}&limit=50`)).changes as any[];
   // of a deleted way in only its numbers and changes are left to see
   async function deleted() {
     const gone = ((await api('GET', '/admin/v1/integrations')).removed as any[]).find((w) => w.name === name);
     if (!gone) return null;
-    const [stats, history] = await Promise.all([statsOf(year), historyOf()]);
+    // up to the deletion: a year later the last twelve months would hold nothing
+    const [stats, history] = await Promise.all([statsOf(year, gone.removed_at), historyOf()]);
     return { gone, way: undefined, stats, history, blocked: false, unreachable: false, ownHost: null };
   }
   const load = new Load(async () => {
@@ -140,9 +141,9 @@
     Statistik und Änderungen bleiben bis zum {date(gone.visible_until)} sichtbar. Einstellen oder zurückholen lässt sich der Eingangsweg nicht.
   </p>
   <div class="grid gap-4">
-    <Card title="Letzte 12 Monate">
+    <Card title="12 Monate bis zur Löschung">
       {@render numbers()}
-      <Chart bars={bars(year, load.data.stats ? [load.data.stats] : [])} />
+      <Chart bars={bars(year, load.data.stats ? [load.data.stats] : [], gone.removed_at)} />
     </Card>
     <Card title="Änderungen">
       <Changes changes={history} empty="Keine Änderungen gespeichert." />
