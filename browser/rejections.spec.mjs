@@ -131,14 +131,13 @@ test("a server asks for the refusals per website, form and step", async ({ page,
     expect(short).toEqual([
       ["127.0.0.1", "popup", "submit", "used", 1],
       ["localhost", "footer", "check", "bad_origin", 1],
-      ["localhost", "footer", "check", "retry", 3],
     ]);
     for (const row of rows) expect(Object.keys(row).sort()).toEqual(["count", "day", "form", "hostname", "integration", "reason", "step"]);
 
     // The picture for the record: the answer as a table. It is evidence, not a page of the product.
     if (process.env.SHOTS && test.info().project.name === "chromium") {
       const words = { check: "Prüfung gestartet", submit: "Anmeldung abgeschickt", bad_origin: "fremde Website",
-        retry: "automatisch wiederholt (einmal gezählt)", used: "schon verwendet" };
+        used: "schon verwendet" };
       const day = ms => new Date(ms).toLocaleDateString("de-DE", { timeZone: "UTC" });
       const body = rows.map(r => [day(r.day), r.hostname, r.form, words[r.step], words[r.reason] ?? r.reason, r.count]);
       await page.setViewportSize({ width: 900, height: 340 });
@@ -147,7 +146,7 @@ body{font:15px system-ui,sans-serif;margin:24px;background:#fff;color:#111}
 table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid #ccc}
 .note{color:#555}</style>
 <h2>Antwort an den Newsletter-Server: Abweisungen je Tag</h2>
-<p><b>Hier prüfen:</b> Website, Formular und Schritt sind getrennt; drei Wiederholungen stehen für sich und zählen nicht als Abweisung.</p>
+<p><b>Hier prüfen:</b> Website, Formular und Schritt sind getrennt; die fremde Seite wurde viermal abgewiesen (drei automatische Wiederholungen) und zählt einmal.</p>
 <table><tr>${["Tag", "Website", "Formular", "Schritt", "Grund", "Anzahl"].map(h => `<th>${h}</th>`).join("")}</tr>
 ${body.map(cells => `<tr>${cells.map(c => `<td>${escape(c)}</td>`).join("")}</tr>`).join("")}</table>
 <p class="note">Beleg aus einem Testlauf mit erfundenen Daten. Keine Oberfläche des Produkts.</p>`);
