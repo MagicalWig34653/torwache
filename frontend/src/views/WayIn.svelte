@@ -116,7 +116,7 @@
     const here = route.path;
     if (!calm()) await new Promise((done) => setTimeout(done, 540));
     if (route.path !== here) return; // already somewhere else
-    go('/');
+    go('/', true); // nothing typed on a deleted page is worth a question
   }
 </script>
 
@@ -205,7 +205,7 @@
       <Card title="Allgemein">
         <div class="mb-4 grid gap-2">
           <Label for="title">Name</Label>
-          <Input id="title" maxlength={80} value={shown.title} onchange={(e: Event) => draft.edit({ title: (e.currentTarget as HTMLInputElement).value.trim() || null })} />
+          <Input id="title" aria-invalid={/Namen/.test(draft.error) || undefined} maxlength={80} value={shown.title} onchange={(e: Event) => draft.edit({ title: (e.currentTarget as HTMLInputElement).value.trim() || null })} />
         </div>
         <p class="mb-1 text-sm font-medium">Websites, auf denen das Formular steht</p>
         <ul class="mb-4 flex flex-wrap items-center gap-2">

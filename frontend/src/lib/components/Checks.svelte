@@ -1,5 +1,6 @@
 <script lang="ts">
   import { isNetwork } from '$lib/network';
+  import { guardLeaving } from '$lib/router.svelte';
   import { checks, merge, type Check } from '$lib/settings';
   import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
@@ -34,6 +35,8 @@
 
   let network = $state('');
   let refused = $state(false);
+  // typed but not added is lost on leaving, too
+  $effect(() => guardLeaving(() => network.trim() !== ''));
   function addNetwork(e: SubmitEvent) {
     e.preventDefault();
     const value = network.trim();

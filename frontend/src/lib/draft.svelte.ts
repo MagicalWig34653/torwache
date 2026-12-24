@@ -16,6 +16,8 @@ export class Draft {
   busy = $state(false);
   /** Saving failed, not the input: the same changes can be sent again. */
   retry = $state(false);
+  /** The check before saving got no answer about the input, so it can simply be asked again. */
+  unchecked = $state(false);
   work = new Work();
   #path: () => string;
   #latest = 0;
@@ -38,8 +40,13 @@ export class Draft {
       if (mine !== this.#latest) return;
       this.preview = preview;
       this.error = '';
+      this.unchecked = false;
     } catch (e) {
-      if (mine === this.#latest) this.error = said(e);
+      if (mine !== this.#latest) return;
+      this.error = said(e);
+      const status = (e as { status?: number }).status ?? 0;
+      // after a new sign-in (401) the check has to be asked again as well
+      this.unchecked = status < 400 || status === 401 || status >= 500;
     }
   }
 
@@ -49,6 +56,7 @@ export class Draft {
     this.preview = null;
     this.error = '';
     this.retry = false;
+    this.unchecked = false;
   }
 
   async save(after: () => Promise<unknown>) {

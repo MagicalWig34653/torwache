@@ -18,7 +18,8 @@
     </div>
     <div class="ml-auto flex gap-2">
       <Button variant="outline" class="text-primary-foreground hover:bg-transparent" onclick={() => draft.discard()}>Verwerfen</Button>
-      <Button class="bg-card text-foreground hover:bg-background disabled:bg-transparent disabled:text-primary-foreground disabled:shadow-[inset_0_0_0_1.5px_currentColor] disabled:[border-style:dashed]" work={draft.work.state} disabled={draft.busy || (!!draft.error && !draft.retry) || !draft.preview} onclick={save}>Speichern</Button>
+      <!-- one button for both, so that the keyboard stays on it -->
+      <Button class="bg-card text-foreground hover:bg-background disabled:bg-transparent disabled:text-primary-foreground disabled:shadow-[inset_0_0_0_1.5px_currentColor] disabled:[border-style:dashed]" work={draft.work.state} disabled={!draft.unchecked && (draft.busy || (!!draft.error && !draft.retry) || !draft.preview)} onclick={() => (draft.unchecked ? draft.edit({}) : save())}>{draft.unchecked ? 'Erneut versuchen' : 'Speichern'}</Button>
     </div>
   </div>
 {/if}

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { api, whenSignedOut } from '$lib/api';
-  import { isDirty, leaving, link, route } from '$lib/router.svelte';
+  import { focusHeading, isDirty, leaving, link, route } from '$lib/router.svelte';
   import { session } from '$lib/session.svelte';
   import { marker, wave } from '$lib/motion';
   import { Load } from '$lib/load.svelte';
@@ -46,8 +46,10 @@
   const title = $derived(pages.find((p) => p.href === here)?.label);
   let shownPath = route.path;
   $effect(() => {
-    if (route.path !== shownPath) wave();
+    if (route.path === shownPath) return;
     shownPath = route.path;
+    wave();
+    return focusHeading();
   });
   $effect(() => {
     route.path; // a way in names the tab itself; leaving it must name it again

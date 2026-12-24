@@ -253,6 +253,8 @@ test("loading and failing", async ({ page }) => {
   await expect(page.getByRole("alert")).toBeVisible();
   await shot(page, "46-defaults-wrong-input");
   await nav(page, "Übersicht");
+  // the typed entry is still in its field, so leaving asks first
+  await page.getByRole("dialog").getByRole("button", { name: "Verwerfen" }).click();
   await page.getByRole("button", { name: "Eingangsweg anlegen" }).click();
   await page.getByLabel("Name", { exact: true }).fill("Zweites Formular");
   await page.getByLabel("Website, auf der das Formular steht").fill("not a website!");
@@ -267,4 +269,20 @@ test("loading and failing", async ({ page }) => {
   await expect(page.getByRole("alert")).toContainText("Keine Verbindung");
   await shot(page, "48-offline");
   await page.context().setOffline(false);
+
+  // the check before saving gets no answer
+  await page.goto(host.page + "/defaults");
+  await page.route("**/*dry_run*", (route) => route.abort());
+  await page.getByRole("combobox", { name: /Versuche je Adresse/ }).selectOption({ label: "Streng" });
+  await expect(page.getByRole("button", { name: "Erneut versuchen" })).toBeVisible();
+  await shot(page, "49-check-failed");
+  await bar(page).getByRole("button", { name: "Verwerfen" }).click();
+  await page.unroute("**/*dry_run*");
+
+  // the chart, read with the arrow keys
+  await nav(page, "Übersicht");
+  await page.getByRole("slider", { name: /Verlauf/ }).focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.getByTestId("readout")).toContainText("bestanden");
+  await shot(page, "50-chart-keyboard");
 });
