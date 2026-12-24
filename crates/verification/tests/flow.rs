@@ -37,6 +37,7 @@ fn challenge_matches_the_vector() {
         sitekey: text(s, "sitekey"),
         action: text(s, "action"),
         host: text(s, "host"),
+        form: "",
         bits: number(s, "bits") as u8,
         min_age_ms: number(s, "min_age_ms"),
     };

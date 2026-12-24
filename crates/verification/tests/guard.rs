@@ -121,6 +121,8 @@ fn request(sitekey: &str) -> Request<'_> {
         sitekey,
         action: "signup",
         automation: false,
+        form: "",
+        retry: false,
     }
 }
 
@@ -490,6 +492,8 @@ fn a_solution_turned_away_counts_as_rejected() {
         sitekey: "sk_signup",
         action: "signup",
         automation: false,
+        form: "",
+        retry: false,
     };
     let issued = guard
         .challenge(&request, Some("https://www.example.org"), ip, T)
@@ -516,6 +520,8 @@ fn bits_after(config: &str, requests: u32) -> u8 {
     let guard = Guard::new(key, settings, &[], Box::new(HostStore::default()));
     let request = Request {
         automation: true,
+        form: "",
+        retry: false,
         ..request("sk_signup")
     };
     let origin = Some("https://www.example.org");
