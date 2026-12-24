@@ -562,4 +562,6 @@ Die Kennung kommt aus `data-form`, nicht aus `action` (die wird geprüft) und ni
 ohne Angabe bleiben unverändert). Automatische Wiederholungen meldet das Widget mit `retry`; sie zählen unter `retry` statt
 als weitere Abweisung. „Letztes Mal“ nur als Tag. IP-Adressen als Hostname zählen unter `*`.
 Grund: Karte: nur Hostname, Formular, Grund und Tageszahl; fremde Angaben begrenzt; alte Einbindungen und Gastsysteme
-laufen ohne Änderung. Noch nicht gemergt: Linos Ja zum Entwurf fehlt; eine Oberfläche gibt es bewusst nicht.
+laufen ohne Änderung. Eine Oberfläche gibt es bewusst nicht.
+Nachtrag 2026-12-25: Lino hat das Review zum Entwurf angenommen (24.12.), PR #78 wird nach `main` gemergt. Damit baut
+`publish.yml` wie bei jedem Push auf `main` das Image neu; kein Deploy, Server holen den Stand erst mit `update.sh`.
