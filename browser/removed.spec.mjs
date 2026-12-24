@@ -24,7 +24,7 @@ async function shot(page, name) {
       await expect(page.getByTestId("loading")).toHaveCount(0);
       expect(await smallTargets(page)).toEqual([]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
-      const full = await page.evaluate(() => document.documentElement.scrollHeight);
+      const full = (await page.locator("dialog[open]").count()) ? height : await page.evaluate(() => document.documentElement.scrollHeight);
       await page.setViewportSize({ width, height: Math.max(height, full) });
       await page.screenshot({ path: `${shots}/${name}__${device}-${scheme}.png`, animations: "disabled" });
       await page.setViewportSize({ width, height });
@@ -97,7 +97,13 @@ test("a deleted way in stays visible as deleted with its numbers and changes, fo
   await page.reload();
   await expect(page.getByText("Gelöscht am")).toBeVisible();
 
-  age(397);
+  // over a year later the numbers from before the deletion are still shown
+  age(380);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "12 Monate bis zur Löschung" })).toBeVisible();
+  await expect(page.getByRole("definition").first()).toHaveText("3");
+
+  age(17);
   await page.reload();
   await expect(page.getByRole("heading", { name: "Diesen Eingangsweg gibt es nicht" })).toBeVisible();
   await page.getByRole("link", { name: "Zur Übersicht" }).click();
