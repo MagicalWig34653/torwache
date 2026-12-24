@@ -725,8 +725,7 @@ test("hig: unsaved changes survive an ended session, code is never cut off, wron
   expect(cut).toBe(0);
   await page.getByRole("button", { name: "Ich habe den Schlüssel gespeichert" }).click();
 
-  // a wrong website stays in its dialog
-  await page.getByRole("link", { name: "Kontaktformular" }).click();
+  // a wrong website stays in its dialog (saving the key has opened the new way in)
   await page.getByRole("button", { name: "Website hinzufügen" }).click();
   await website.fill("not a website!");
   await page.getByRole("button", { name: "Übernehmen" }).click();
