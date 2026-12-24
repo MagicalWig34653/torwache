@@ -215,17 +215,6 @@ fn what_happened_before_the_deletion_stays_as_long_as_the_deleted_integration() 
     let a = p.admin("DELETE", "/admin/v1/integrations/shop", Value::Null);
     assert_eq!(a.status, 200, "{}", a.text);
 
-    // 200 days on: the first visit and the creation are 500 days old, the deletion only 200
-    age(&e, 200);
-    p.stop();
-    let p = Program::start(&e, "");
-    // the start clears away: a current integration keeps 13 months and no more
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    while stored_days(&e, "news") > 1 {
-        assert!(std::time::Instant::now() < deadline, "nothing cleared away");
-        std::thread::sleep(std::time::Duration::from_millis(50));
-    }
-
     let shown = |p: &Program| {
         let stats = get(p, "/admin/v1/stats?resolution=day&from=0&integration=shop");
         let changes = get(p, "/admin/v1/changes?integration=shop");
@@ -240,6 +229,23 @@ fn what_happened_before_the_deletion_stays_as_long_as_the_deleted_integration() 
             actions,
         )
     };
+    // on the day of the deletion, and below 200 days later: the same
+    assert_eq!(
+        shown(&p),
+        (json!(2), vec!["remove".into(), "create".into()])
+    );
+
+    // 200 days on: the first visit and the creation are 500 days old, the deletion only 200
+    age(&e, 200);
+    p.stop();
+    let p = Program::start(&e, "");
+    // the start clears away: a current integration keeps 13 months and no more
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while stored_days(&e, "news") > 1 {
+        assert!(std::time::Instant::now() < deadline, "nothing cleared away");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+
     assert_eq!(
         shown(&p),
         (json!(2), vec!["remove".into(), "create".into()])
