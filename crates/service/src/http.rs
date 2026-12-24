@@ -449,6 +449,18 @@ mod tests {
     }
 
     #[test]
+    fn an_unreadable_byte_left_of_the_proxy_entry_does_not_hide_the_visitor() {
+        let ip = |text: &str| text.parse::<std::net::IpAddr>().unwrap();
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            "x-forwarded-for",
+            HeaderValue::from_bytes(b"\x80, 198.51.100.7").unwrap(),
+        );
+        let seen = visitor(&nets(&["172.18.0.0/16"]), ip("172.18.0.5"), &headers);
+        assert_eq!(seen, ip("198.51.100.7"));
+    }
+
+    #[test]
     fn the_warning_names_only_local_addresses() {
         let said = |ip: &str| proxy_warning(ip.parse().unwrap());
         assert!(said("172.18.0.5").contains("172.18.0.5"));
