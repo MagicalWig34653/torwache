@@ -30,6 +30,8 @@ const PASSWORD_MIN: usize = 12;
 /// Failed password logins per name within the window before it has to wait.
 const ATTEMPTS_MAX: u32 = 5;
 const ATTEMPTS_WINDOW_MS: u64 = 5 * 60_000;
+/// Password logins that are hashed at the same time, each with 19 MiB; more have to come back.
+pub(crate) const HASHES_AT_ONCE: usize = 2;
 /// Prefix of the key of an assistant, so that it is recognised.
 const AGENT_PREFIX: &str = "twa_";
 
@@ -67,14 +69,27 @@ impl Ceremonies {
 pub(crate) struct Attempts(HashMap<String, (u32, u64)>);
 
 impl Attempts {
-    fn blocked(&mut self, name: &str, now_ms: u64) -> bool {
+    /// Counts an attempt before its password is checked, so that attempts that arrive at once
+    /// see each other; `false`: the name has to wait.
+    fn begin(&mut self, name: &str, now_ms: u64) -> bool {
         self.0
             .retain(|_, (_, since)| now_ms < *since + ATTEMPTS_WINDOW_MS);
-        self.0.len() >= CEREMONY_MAX || self.0.get(name).is_some_and(|(n, _)| *n >= ATTEMPTS_MAX)
+        if self.0.len() >= CEREMONY_MAX || self.0.get(name).is_some_and(|(n, _)| *n >= ATTEMPTS_MAX)
+        {
+            return false;
+        }
+        self.0.entry(name.into()).or_insert((0, now_ms)).0 += 1;
+        true
     }
 
-    fn failed(&mut self, name: String, now_ms: u64) {
-        self.0.entry(name).or_insert((0, now_ms)).0 += 1;
+    /// Takes back the attempt that turned out to be right.
+    fn succeeded(&mut self, name: &str) {
+        if let Some((n, _)) = self.0.get_mut(name) {
+            *n -= 1;
+            if *n == 0 {
+                self.0.remove(name);
+            }
+        }
     }
 }
 
@@ -466,10 +481,11 @@ impl Service {
             return Err(denied());
         }
         let key = name.trim().to_lowercase();
-        if self.attempts().blocked(&key, now_ms) {
-            return Err(Failure::TooMany(
-                "too many attempts, wait a few minutes".into(),
-            ));
+        let wait = || Failure::TooMany("too many attempts, wait a few minutes".into());
+        // the slot first: who is turned away here has not used up an attempt
+        let _slot = self.hashing.try_acquire().map_err(|_| wait())?;
+        if !self.attempts().begin(&key, now_ms) {
+            return Err(wait());
         }
         let person = self.db.person_named(name.trim()).map_err(storage)?;
         let stored = person.as_ref().and_then(|p| p.password.clone());
@@ -482,9 +498,9 @@ impl Service {
             }
         };
         let (Some(person), true) = (person, matches) else {
-            self.attempts().failed(key, now_ms);
             return Err(denied());
         };
+        self.attempts().succeeded(&key);
         let token = hex(&random::<32>());
         self.db
             .password_session(&person.id, &digest(&token), now_ms)
