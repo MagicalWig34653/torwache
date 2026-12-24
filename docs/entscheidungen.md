@@ -545,3 +545,13 @@ Löschen; das Aufräumen nach dem Alter des einzelnen Eintrags lässt sie so lan
 bleiben bei 14 Tagen. Ein neu angelegter Name ist wieder ein laufender Eingangsweg: für ihn gelten wieder 13 Monate.
 Grund: Lino 22.12. (nur Statistik und Änderungen). Eine Liste, eine Quelle; ein Abruf je Name hätte Anlegen und Ändern
 über MCP, die „gibt es schon“ so prüfen, umgestellt.
+
+## 2026-12-24: Abweisungen nach Website, Formular und Schritt (Karte 644B1EBA)
+Entscheidung: Der Kern zählt jede Abweisung zusätzlich je Einbindung, Tag, Hostname, Formular-Kennung, Schritt (`check`,
+`submit`) und Grund; Schnittstelle und Grenzen stehen in `docs/rejections.md`. Eigene Zeilen statt Namen in den vorhandenen
+Zahlen, drei neue `Store`-Methoden mit leerem Standard, im Dienst eine Tabelle ohne neuen `user_version` (Rückweg bleibt).
+Die Kennung kommt aus `data-form`, nicht aus `action` (die wird geprüft) und nicht aus `id` des Formulars (Einbindungen
+ohne Angabe bleiben unverändert). Automatische Wiederholungen meldet das Widget mit `retry`; sie zählen unter `retry` statt
+als weitere Abweisung. „Letztes Mal“ nur als Tag. IP-Adressen als Hostname zählen unter `*`.
+Grund: Karte: nur Hostname, Formular, Grund und Tageszahl; fremde Angaben begrenzt; alte Einbindungen und Gastsysteme
+laufen ohne Änderung. Noch nicht gemergt: Linos Ja zum Entwurf fehlt; eine Oberfläche gibt es bewusst nicht.

@@ -677,3 +677,33 @@ test("the seal follows a theme switch of the page", async ({page}) => {
   await page.evaluate(() => document.documentElement.classList.add("contrast"));
   await expect.poll(red).toBeGreaterThan(200);
 });
+
+test("a form with an id sends it, and automatic repetitions say so", async ({page}) => {
+  const tasks = [];
+  const solutions = [];
+  let lost = 2;
+  await page.route("**/v1/challenge", route => {
+    tasks.push(route.request().postDataJSON());
+    return lost-- > 0 ? route.abort() : route.continue();
+  });
+  page.on("request", r => { if (r.url().endsWith("/v1/solve") && r.method() === "POST") solutions.push(r.postDataJSON()); });
+  await page.goto(host.url + "/explicit");
+  await page.evaluate(sitekey => {
+    document.querySelector(".cf-turnstile").setAttribute("data-form", "footer");
+    window.widget = turnstile.render(".cf-turnstile", {sitekey});
+  }, host.sitekey);
+  const token = page.locator(field);
+  await expect(token).toHaveValue(/.+/);
+  expect(tasks.map(t => [t.form, t.retry])).toEqual([["footer", undefined], ["footer", true], ["footer", true]]);
+  expect(solutions.map(s => s.retry)).toEqual([true]);
+  // a new round after a success or a reset counts again
+  await page.evaluate(() => turnstile.reset(window.widget));
+  await expect.poll(() => tasks.length).toBe(4);
+  expect(tasks[3].retry).toBeUndefined();
+});
+
+test("a form without an id asks exactly as before", async ({page}) => {
+  const task = page.waitForRequest(r => r.url().endsWith("/v1/challenge") && r.method() === "POST");
+  await page.goto(host.url);
+  expect(Object.keys((await task).postDataJSON()).sort()).toEqual(["action", "automation", "sitekey"]);
+});

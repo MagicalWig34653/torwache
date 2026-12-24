@@ -3,6 +3,7 @@
 Für Betreiber: neue Einträge oben, eine Zeile je Änderung. `./update.sh` zeigt vor der Rückfrage die Zeilen,
 die das laufende Image noch nicht kennt.
 
+- 24.12.2026: Abweisungen lassen sich je Website, Formular und Schritt abfragen (API `/admin/v1/rejections`, MCP `get_rejections`). Formulare bekommen dafür optional `data-form`; ohne Angabe ändert sich nichts. Automatische Wiederholungen des Widgets zählen nur noch einmal als abgewiesen.
 - 24.12.2026: Verwaltungsseite: Änderungen aus einem früheren Jahr zeigen das Jahr mit an.
 - 24.12.2026: Verwaltungsseite: beim Seitenwechsel springt der Fokus auf die Überschrift, der Verlauf lässt sich mit den Pfeiltasten lesen, eine misslungene Vorprüfung hat „Erneut versuchen“, getippte Ausnahmen gehen nicht ohne Rückfrage verloren.
 - 23.12.2026: Verwaltungsseite: Einbau-Code bricht um statt abgeschnitten zu sein, falsche Eingaben stehen am Feld, ungespeicherte Änderungen überstehen eine Abmeldung, eigene Rückfrage beim Verlassen, schmale Speichern-Leiste auf niedrigen Bildschirmen, fehlgeschlagenes Speichern lässt sich wiederholen, „Zurück“ verwirft keinen einmal gezeigten Schlüssel.

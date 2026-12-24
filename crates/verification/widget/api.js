@@ -187,11 +187,15 @@
     }
   }
 
-  async function solve(sitekey, action, signal) {
+  // `form` names the form in the statistics of the operator. `retry` marks an attempt that the widget
+  // makes by itself after a failure, so that one visit is not counted as several.
+  async function solve(sitekey, action, form, retry, signal) {
     // A start flag hides `webdriver`, but headless Chromium still names itself; no browser that
     // people use does. A hint only: whoever writes their own program sends what they like.
     const automation = !!navigator.webdriver || navigator.userAgent.includes("HeadlessChrome");
-    const task = await post("challenge", { sitekey, action, automation }, signal);
+    const again = retry ? { retry: true } : {};
+    const data = { sitekey, action, automation, ...(form && { form }), ...again };
+    const task = await post("challenge", data, signal);
     const [nonce] = await Promise.all([
       compute(task, signal),
       // Allow for timer rounding at the boundary of the server's minimum age.
@@ -199,7 +203,7 @@
     ]);
     const doneMessage = task.done_message !== false;
     const issued = Date.now();
-    const { token } = await post("solve", { challenge: task.challenge, nonce }, signal);
+    const { token } = await post("solve", { challenge: task.challenge, nonce, ...again }, signal);
     if (!token || Date.now() - issued >= refreshAfter) throw Error("Missing or stale token");
     return { token, issued, doneMessage };
   }
@@ -484,6 +488,7 @@
     const sitekey = option("sitekey");
     const action = option("action") || "default";
     const manual = option("execution") === "execute";
+    const formId = option("form");
     const form = element.closest("form");
     const id = "turnstile-" + created++;
     const field = document.createElement("input");
@@ -543,6 +548,8 @@
     let timer;
     let expires = 0;
     let failures = 0;
+    // A failed attempt since the last success or reset: further ones are repetitions.
+    let repeated = false;
     let retryAt = 0;
 
     async function attempt() {
@@ -561,10 +568,11 @@
         // A synchronous reset or removal can cancel this attempt before it hits the network.
         await Promise.resolve();
         if (controller.signal.aborted) return;
-        result = await solve(sitekey, action, controller.signal);
+        result = await solve(sitekey, action, formId, repeated, controller.signal);
       } catch {
         // A reset invalidates this entire attempt, including a late failure.
         if (active !== controller) return;
+        repeated = true;
         const delay = delays[failures++];
         announce(delay ? "retry" : "unavailable");
         seal?.set(delay ? "idle" : "unavailable");
@@ -581,6 +589,7 @@
       }
       if (controller.signal.aborted) return;
       failures = 0;
+      repeated = false;
       presentation = own ?? (result.doneMessage ? null : "hide-complete");
       field.value = result.token;
       expires = result.issued + refreshAfter;
@@ -619,6 +628,7 @@
       announce("idle");
       seal?.set("idle");
       failures = 0;
+      repeated = false;
       blocked = false;
       started = !manual;
       if (started) attempt();

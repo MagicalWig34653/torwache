@@ -101,6 +101,7 @@ gleich; die Verwaltungsseite nutzt dieselbe API. Zugänge gibt es nicht per MCP 
 | `GET /admin/v1/ip-lists` | `get_ip_lists` | geladene IP-Listen: Zustand, Alter in Stunden, Einträge |
 | `POST /admin/v1/ip-lists/refresh` | `refresh_ip_lists` | jede geladene Liste sofort holen (Sekunden später sichtbar); die Quellen legt der Betrieb fest |
 | `GET /admin/v1/stats` | `get_stats` | Zahlen je Einbindung; `integration`, `from`, `to` (Millisekunden), `resolution=hour\|day`; `names` gibt zu jedem Namen Art und deutschen Text |
+| `GET /admin/v1/rejections` | `get_rejections` | Abweisungen je Tag, Website, Formular, Schritt und Grund; `integration`, `from`, `to`; siehe [docs/rejections.md](docs/rejections.md) |
 | `GET /admin/v1/changes` | `list_changes` | Änderungsverlauf, neueste zuerst: wer, wann, auf welchem Weg (`api`, `mcp`, `import`), je Feld von → nach; `integration`, `limit` (1 bis 500) |
 
 Zugänge (nur API mit Sitzung einer angemeldeten Person; **kein MCP-Werkzeug**, und das Admin-Token bekommt hier 403,
