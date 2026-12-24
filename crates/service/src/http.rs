@@ -213,17 +213,18 @@ fn parse<T: DeserializeOwned>(body: &[u8]) -> Result<T, Response> {
 fn visitor(proxies: &[Network], peer: IpAddr, headers: &HeaderMap) -> IpAddr {
     let trusted = |ip: IpAddr| proxies.iter().any(|net| net.contains(ip));
     let mut ip = peer.to_canonical();
-    let chain: Vec<&str> = headers
+    // split as bytes: one unreadable entry must not hide the ones the proxies appended to its right
+    let chain: Vec<&[u8]> = headers
         .get_all("x-forwarded-for")
         .iter()
-        .filter_map(|value| value.to_str().ok())
-        .flat_map(|value| value.split(','))
+        .flat_map(|value| value.as_bytes().split(|b| *b == b','))
         .collect();
     for entry in chain.iter().rev() {
         if !trusted(ip) {
             break;
         }
-        let Ok(previous) = entry.trim().parse::<IpAddr>() else {
+        let text = std::str::from_utf8(entry).unwrap_or_default();
+        let Ok(previous) = text.trim().parse::<IpAddr>() else {
             break;
         };
         ip = previous.to_canonical();
