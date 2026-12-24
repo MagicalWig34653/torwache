@@ -304,7 +304,12 @@ test("defaults, IP lists, domains, access, sign out and in again", async ({ page
     { name: "datacenter", state: "ok", age_hours: 5, entries: 5820, hits: 41 },
   ] } }));
   await page.reload();
-  await expect(page.getByText("Die Liste ist veraltet (vor 3 Tagen)")).toBeVisible();
+  // as in the design: one notice above the lists, the figures of each list on its right
+  await expect(page.getByText("„Spamhaus-Sperrliste“ ist veraltet (vor 3 Tagen)")).toBeVisible();
+  await expect(page.getByTestId("list-tor")).toContainText("Aktuell, Stand vor 3 Std.");
+  await expect(page.getByTestId("list-tor")).toContainText("1.240 Einträge, 18 Treffer in 7 Tagen");
+  await expect(page.getByTestId("list-tor").locator("p").last()).toHaveCSS("text-align", "right");
+  await expect(page.getByRole("button", { name: "Jetzt aktualisieren" }).locator("svg")).not.toHaveCount(0);
   await shot(page, "11b-ip-lists-filled");
   await page.unroute("**/admin/v1/ip-lists");
 
@@ -358,6 +363,8 @@ test("defaults, IP lists, domains, access, sign out and in again", async ({ page
   await page.getByRole("button", { name: "Verbinden", exact: true }).click();
   await expect(page.getByTestId("copy-value").nth(1)).toContainText("twa_");
   await page.getByRole("button", { name: "Ich habe den Schlüssel gespeichert" }).click();
+  await expect(page.getByRole("main").getByRole("heading", { level: 2 }))
+    .toContainText(["Personen", "KI-Assistenten", "Anmeldung mit Benutzername und Passwort"]);
   await page.getByRole("switch", { name: "Anmeldung mit Benutzername und Passwort" }).click();
   await page.getByRole("button", { name: "Passwort festlegen" }).click();
   await page.getByLabel("Neues Passwort (mindestens 12 Zeichen)").fill("a long example password");
@@ -372,6 +379,8 @@ test("defaults, IP lists, domains, access, sign out and in again", async ({ page
 
   await page.getByRole("button", { name: "Abmelden" }).click();
   await expect(page.getByRole("button", { name: "Mit Passkey anmelden" })).toBeVisible();
+  // nobody is signed in, so the seal does not say "passed"
+  await expect(page.locator("canvas.seal")).toHaveAttribute("data-state", "off");
   await shot(page, "15-login");
   await page.getByRole("button", { name: "Mit Passkey anmelden" }).click();
   await expect(page.getByRole("heading", { name: "Zugänge" })).toBeVisible();
@@ -637,6 +646,13 @@ test("motion and fit: empty seal before set-up, drawer dialog, equal choices, ma
   await page.getByRole("link", { name: "Kontaktformular" }).click();
   await expect.poll(async () => (await arrived()).at(-1)).toBe("80");
 
+  // as in the design: the figures of the way in stand in three parts under its name
+  const figures = page.getByTestId("way-figures");
+  await expect(figures.locator("> div")).toHaveCount(3);
+  await expect(figures).toContainText("Bestanden");
+  await expect(figures).toContainText("in 7 Tagen");
+  await expect(figures).not.toHaveCSS("border-top-width", "0px");
+
   // the figures of the chart can be read without a mouse
   await page.getByRole("link", { name: "Übersicht" }).first().click();
   await page.locator("figure svg rect").last().dispatchEvent("click");
@@ -644,6 +660,11 @@ test("motion and fit: empty seal before set-up, drawer dialog, equal choices, ma
 
   // the mark under the chosen time range and menu entry has a place to travel to
   const mark = (label) => page.getByRole(label[0], { name: label[1] }).evaluate((e) => parseFloat(e.style.getPropertyValue("--x") || "-1"));
+  // the range choice sits to the right of the headline, as in the design
+  const headline = await page.getByRole("heading", { level: 1 }).boundingBox();
+  const choice = await page.getByRole("group", { name: "Zeitraum" }).boundingBox();
+  expect(choice.x).toBeGreaterThan(headline.x + 300);
+  expect(choice.y).toBeLessThan(headline.y + headline.height + 40);
   const before = await mark(["group", "Zeitraum"]);
   await page.getByRole("button", { name: "30 Tage" }).click();
   await expect.poll(() => mark(["group", "Zeitraum"])).toBeGreaterThan(before);

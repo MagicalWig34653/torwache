@@ -120,7 +120,7 @@
 </script>
 
 <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
-  <div>
+  <div class="min-w-0 flex-1 basis-80">
     <h1>Übersicht</h1>
     <p class="max-w-2xl text-muted-foreground">Alle Eingangswege, {range.since}. Ein Eingangsweg ist eine Stelle, an der Besucher etwas abschicken.</p>
   </div>
