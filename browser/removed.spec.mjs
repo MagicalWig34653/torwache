@@ -102,6 +102,8 @@ test("a deleted way in stays visible as deleted with its numbers and changes, fo
   await page.reload();
   await expect(page.getByRole("heading", { name: "12 Monate bis zur Löschung" })).toBeVisible();
   await expect(page.getByRole("definition").first()).toHaveText("3");
+  // the changes are now from another year, so their dates say which
+  await expect(page.getByRole("list").last()).toContainText(/\d\d\.\d\d\.\d\d, \d\d:\d\d/);
 
   age(17);
   await page.reload();
