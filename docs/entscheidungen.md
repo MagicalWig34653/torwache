@@ -532,5 +532,7 @@ Tabelle. `list_integrations` (`GET /admin/v1/integrations`) führt sie getrennt 
 `get_integration` bleibt für sie „gibt es nicht“: Einstellungen und Schlüssel gehören nicht mehr dazu. Nach 396 Tagen
 liefern Liste, Statistik und Verlauf nichts mehr, auch wenn das Aufräumen noch nicht gelaufen ist. Der Verlauf nennt
 allgemein nichts Älteres. Wird der Name neu angelegt, ist er wieder ein laufender Eingangsweg.
+Die Seite eines gelöschten Eingangswegs zeigt die zwölf Monate bis zur Löschung, nicht die letzten zwölf Monate: sonst
+stünde dort gegen Ende der Frist überall 0.
 Grund: Lino 22.12. (nur Statistik und Änderungen). Eine Liste, eine Quelle; ein Abruf je Name hätte Anlegen und Ändern
 über MCP, die „gibt es schon“ so prüfen, umgestellt.
