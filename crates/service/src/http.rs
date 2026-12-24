@@ -213,17 +213,18 @@ fn parse<T: DeserializeOwned>(body: &[u8]) -> Result<T, Response> {
 fn visitor(proxies: &[Network], peer: IpAddr, headers: &HeaderMap) -> IpAddr {
     let trusted = |ip: IpAddr| proxies.iter().any(|net| net.contains(ip));
     let mut ip = peer.to_canonical();
-    let chain: Vec<&str> = headers
+    // split as bytes: one unreadable entry must not hide the ones the proxies appended to its right
+    let chain: Vec<&[u8]> = headers
         .get_all("x-forwarded-for")
         .iter()
-        .filter_map(|value| value.to_str().ok())
-        .flat_map(|value| value.split(','))
+        .flat_map(|value| value.as_bytes().split(|b| *b == b','))
         .collect();
     for entry in chain.iter().rev() {
         if !trusted(ip) {
             break;
         }
-        let Ok(previous) = entry.trim().parse::<IpAddr>() else {
+        let text = std::str::from_utf8(entry).unwrap_or_default();
+        let Ok(previous) = text.trim().parse::<IpAddr>() else {
             break;
         };
         ip = previous.to_canonical();
@@ -446,6 +447,18 @@ mod tests {
             &forwarded("2001:db8:aa::5"),
         );
         assert_eq!(seen, ip("2001:db8:bb::9"));
+    }
+
+    #[test]
+    fn an_unreadable_byte_left_of_the_proxy_entry_does_not_hide_the_visitor() {
+        let ip = |text: &str| text.parse::<std::net::IpAddr>().unwrap();
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            "x-forwarded-for",
+            HeaderValue::from_bytes(b"\x80, 198.51.100.7").unwrap(),
+        );
+        let seen = visitor(&nets(&["172.18.0.0/16"]), ip("172.18.0.5"), &headers);
+        assert_eq!(seen, ip("198.51.100.7"));
     }
 
     #[test]

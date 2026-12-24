@@ -181,6 +181,29 @@ fn rate_per_visitor_ip_only_from_configured_proxies() {
 }
 
 #[test]
+fn a_special_character_in_x_forwarded_for_does_not_hide_the_visitor() {
+    let e = Env::new(&config().replace(
+        "pow = { bits = 10 }",
+        "pow = { bits = 10 }\nrate = { raise_at = 2, slow_at = 3 }",
+    ));
+    let p = Program::start(&e, "127.0.0.1");
+    // what a proxy that appends passes on: the visitor's own bytes, then the real address
+    let bits = |visitor: &str| {
+        let chain = format!("\u{e9}, {visitor}");
+        p.challenge(Some(&chain)).json()["bits"].as_u64().unwrap()
+    };
+    // three visitors, each with their own rate; counted as the proxy it would be 10, 12, 14
+    assert_eq!(
+        [
+            bits("203.0.113.1"),
+            bits("203.0.113.2"),
+            bits("203.0.113.3")
+        ],
+        [10, 10, 10]
+    );
+}
+
+#[test]
 fn an_unlisted_proxy_is_warned_about_once_without_the_visitor_address() {
     let e = Env::new(&config());
     let warnings = |log: &[String]| {
