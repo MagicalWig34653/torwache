@@ -607,3 +607,8 @@ button[aria-label$='entfernen']:active {
     transition: none !important;
   }
 }
+
+/* focused only to be read out after a change of page; there is nothing to operate */
+h1[tabindex="-1"]:focus {
+  outline: none;
+}

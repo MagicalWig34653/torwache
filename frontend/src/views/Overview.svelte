@@ -80,6 +80,7 @@
   let made = $state<{ secret: string; sitekey: string; name: string } | null>(null);
   const name = $derived(slug(title, rows.map((r) => r.name)));
   const hostWrong = $derived(/Website/.test(failed));
+  const titleWrong = $derived(!hostWrong && /Namen/.test(failed));
   const body = () => ({ title: title.trim(), hosts: [hostOf(host)] });
 
   function open() {
@@ -222,7 +223,7 @@
         <p class="text-muted-foreground">Für jede Stelle, an der Besucher etwas abschicken, einen eigenen.</p>
         <div class="grid gap-2">
           <Label for="title">Name</Label>
-          <Input id="title" required maxlength={80} placeholder="z. B. Kontaktformular" bind:value={title} />
+          <Input id="title" aria-invalid={titleWrong || undefined} aria-describedby={titleWrong ? 'create-error' : undefined} required maxlength={80} placeholder="z. B. Kontaktformular" bind:value={title} />
           <p class="text-sm text-muted-foreground">Nur für dich, z. B. in der Statistik.</p>
         </div>
         <div class="grid gap-2">

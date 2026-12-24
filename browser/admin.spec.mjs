@@ -835,3 +835,50 @@ test("hig: a failed save can be sent again, and going back never takes a key tha
   await save.click();
   await expect(bar).toHaveCount(0);
 });
+
+test("hig: a new page is announced, the figures of the chart work by keyboard, nothing typed is lost", async ({ page }) => {
+  await setUp(page);
+  await page.evaluate(() => fetch("/admin/v1/integrations/kontaktformular", {
+    method: "PATCH", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title: "Kontaktformular", hosts: ["www.example.org"] }),
+  }));
+  const nav = (name) => page.getByRole("navigation").getByRole("link", { name }).click();
+
+  await nav("Standardwerte");
+  await expect(page.getByRole("heading", { level: 1, name: "Standardwerte" })).toBeFocused();
+  await nav("Übersicht");
+  await expect(page.getByRole("heading", { level: 1, name: "Übersicht" })).toBeFocused();
+
+  const chart = page.getByRole("slider", { name: /Verlauf/ });
+  await chart.focus();
+  const today = await page.getByTestId("readout").textContent();
+  expect(today).toContain("bestanden");
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.getByTestId("readout")).not.toHaveText(today);
+  await expect(chart).toHaveAttribute("aria-valuetext", /bestanden/);
+  await expect(page.getByRole("table", { name: "Verlauf je Abschnitt" }).getByRole("row")).toHaveCount(8);
+
+  // the check before saving gets no answer: it can be asked again without changing anything
+  await nav("Standardwerte");
+  const lose = (route) => route.abort();
+  await page.route("**/*dry_run*", lose);
+  await page.getByRole("combobox", { name: /Versuche je Adresse/ }).selectOption({ label: "Streng" });
+  const again = page.getByRole("button", { name: "Erneut versuchen" });
+  await expect(again).toBeVisible();
+  await page.unroute("**/*dry_run*", lose);
+  await again.click();
+  await expect(page.getByRole("button", { name: "Speichern" })).toBeEnabled();
+  await page.getByRole("button", { name: "Verwerfen" }).click();
+
+  // typed but not added
+  await page.getByLabel("Adresse oder Netz").fill("198.51.100.0/24");
+  await nav("Übersicht");
+  await expect(page.getByRole("dialog")).toContainText("Änderungen verwerfen?");
+  await page.getByRole("button", { name: "Verwerfen" }).click();
+
+  await nav("Zugänge");
+  await page.getByRole("button", { name: "Person einladen" }).click();
+  await page.getByLabel("Name der Person").fill("Alex Beispiel");
+  await page.getByRole("button", { name: "Link erstellen" }).click();
+  await expect(page.getByLabel("Name der Person")).toHaveAttribute("aria-invalid", "true");
+});

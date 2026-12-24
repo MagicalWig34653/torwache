@@ -34,6 +34,16 @@
     picked = null;
   });
 
+  function onArrow(e: KeyboardEvent) {
+    const last = bars.length - 1;
+    const from = picked ?? last;
+    const to = { ArrowLeft: from - 1, ArrowDown: from - 1, ArrowRight: from + 1, ArrowUp: from + 1, Home: 0, End: last }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    picked = Math.max(0, Math.min(last, to));
+  }
+  const figures = (b: (typeof bars)[number]) => `${b.full}: ${number(b.passed)} bestanden, ${number(b.rejected)} abgewiesen`;
+
   const lines = $derived(
     bars.length
       ? Array.from({ length: 34 }, (_, k) => {
@@ -68,7 +78,20 @@
 </script>
 
 <figure class="m-0">
-  <p class="min-h-6 text-sm tabular-nums" data-testid="readout">{read ? `${read.full}: ${number(read.passed)} bestanden, ${number(read.rejected)} abgewiesen` : ''}</p>
+  <p class="min-h-6 text-sm tabular-nums" data-testid="readout">{read ? figures(read) : ''}</p>
+  <!-- the arrow keys do what pointing does -->
+  <div
+    role="slider"
+    tabindex="0"
+    aria-label="Verlauf, Werte je Abschnitt"
+    aria-valuemin={1}
+    aria-valuemax={Math.max(1, bars.length)}
+    aria-valuenow={(picked ?? bars.length - 1) + 1}
+    aria-valuetext={bars.length ? figures(bars[picked ?? bars.length - 1] ?? bars[bars.length - 1]) : ''}
+    onkeydown={onArrow}
+    onfocus={() => (picked ??= bars.length - 1)}
+    onblur={() => (picked = null)}
+  >
   <svg viewBox="0 0 {W} {H}" preserveAspectRatio="none" class="block h-44 w-full overflow-visible sm:h-56" role="img" aria-label="Verlauf: {number(bars.reduce((a, b) => a + b.passed, 0))} bestanden, {number(bars.reduce((a, b) => a + b.rejected, 0))} abgewiesen">
     <path d="M0 {mid}H{W}" class="stroke-hairline" vector-effect="non-scaling-stroke" />
     <g fill="none" stroke-width="0.8" opacity="0.8">
@@ -79,11 +102,20 @@
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
       <g onpointerenter={() => (picked = i)} onpointerleave={(e) => e.pointerType === 'mouse' && (picked = null)} onclick={() => (picked = i)}>
         <title>{b.full}: {number(b.passed)} bestanden, {number(b.rejected)} abgewiesen</title>
-        <rect x={column * i} y="0" width={column} height={H} class="fill-transparent hover:fill-wash" />
+        <rect x={column * i} y="0" width={column} height={H} class="{picked === i ? 'fill-wash' : 'fill-transparent'} hover:fill-wash" />
         {#if tears[i]}<path d={tears[i]} fill="none" stroke-width="1.1" class="tears stroke-rejected" vector-effect="non-scaling-stroke" />{/if}
       </g>
     {/each}
   </svg>
+  </div>
+  <!-- the same figures as a table, to be read line by line -->
+  <div class="sr-only">
+    <table>
+      <caption>Verlauf je Abschnitt</caption>
+      <thead><tr><th>Zeit</th><th>Bestanden</th><th>Abgewiesen</th></tr></thead>
+      <tbody>{#each bars as b}<tr><th>{b.full}</th><td>{number(b.passed)}</td><td>{number(b.rejected)}</td></tr>{/each}</tbody>
+    </table>
+  </div>
   <div class="mt-1 flex text-xs text-muted-foreground" aria-hidden="true">
     {#each bars as b, i}<span class="min-w-0 flex-1 overflow-visible text-center whitespace-nowrap">{i % step === 0 ? b.label : ''}</span>{/each}
   </div>

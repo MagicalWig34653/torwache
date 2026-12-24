@@ -16,6 +16,8 @@ export class Draft {
   busy = $state(false);
   /** Saving failed, not the input: the same changes can be sent again. */
   retry = $state(false);
+  /** The check before saving got no answer about the input, so it can simply be asked again. */
+  unchecked = $state(false);
   work = new Work();
   #path: () => string;
   #latest = 0;
@@ -32,6 +34,7 @@ export class Draft {
     this.patch = merge($state.snapshot(this.patch), part);
     this.work.reset();
     this.retry = false;
+    this.unchecked = false;
     const mine = ++this.#latest;
     try {
       const preview = await api('PATCH', `${this.#path()}?dry_run=true`, this.patch);
@@ -39,7 +42,10 @@ export class Draft {
       this.preview = preview;
       this.error = '';
     } catch (e) {
-      if (mine === this.#latest) this.error = said(e);
+      if (mine !== this.#latest) return;
+      this.error = said(e);
+      const status = (e as { status?: number }).status ?? 0;
+      this.unchecked = status < 400 || status >= 500;
     }
   }
 
@@ -49,6 +55,7 @@ export class Draft {
     this.preview = null;
     this.error = '';
     this.retry = false;
+    this.unchecked = false;
   }
 
   async save(after: () => Promise<unknown>) {

@@ -2,20 +2,20 @@ import { rememberSeals } from './motion';
 
 export const route = $state({ path: location.pathname, query: location.search });
 
-let unsaved: (() => boolean) | null = null;
+const unsaved = new Set<() => boolean>();
 /** Set while the page asks whether the unsaved changes may go; `go` leaves. */
 export const leaving = $state<{ go: (() => void) | null }>({ go: null });
-export const isDirty = () => !!unsaved?.();
+export const isDirty = () => [...unsaved].some((dirty) => dirty());
 
 /** Asks before the page is left while there is something unsaved. Returns how to stop asking. */
 export function guardLeaving(dirty: () => boolean) {
   const ask = () => dirty();
-  unsaved = ask;
+  unsaved.add(ask);
   const unload = (e: BeforeUnloadEvent) => ask() && e.preventDefault();
   addEventListener('beforeunload', unload);
   return () => {
     removeEventListener('beforeunload', unload);
-    if (unsaved === ask) unsaved = null;
+    unsaved.delete(ask);
   };
 }
 
@@ -59,6 +59,25 @@ addEventListener('popstate', () => {
   route.path = location.pathname;
   route.query = location.search;
 });
+
+/**
+ * After a change of page the focus goes to its heading, so a screen reader says where one is.
+ * The heading may still be loading. Returns how to stop waiting.
+ */
+export function focusHeading() {
+  const main = document.querySelector('main')!;
+  const found = () => {
+    const heading = main.querySelector('h1');
+    if (!heading) return false;
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+    return true;
+  };
+  if (found()) return;
+  const waiting = new MutationObserver(() => found() && waiting.disconnect());
+  waiting.observe(main, { childList: true, subtree: true });
+  return () => waiting.disconnect();
+}
 
 /** A link that stays on the page. */
 export function link(node: HTMLAnchorElement) {
