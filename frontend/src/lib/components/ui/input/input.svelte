@@ -30,12 +30,15 @@
   function refused(e: Event) {
     const field = e.currentTarget as HTMLInputElement;
     field.setAttribute('aria-invalid', 'true');
+    field.dataset.refused = '';
     delete field.dataset.ok;
     tear(field);
   }
   function corrected(e: Event) {
     const field = e.currentTarget as HTMLInputElement;
-    if (!field.getAttribute('aria-invalid') || !field.validity.valid) return;
+    // only for what the browser refused: a mark set from outside (the server's answer) stays
+    if (!('refused' in field.dataset) || !field.validity.valid) return;
+    delete field.dataset.refused;
     field.removeAttribute('aria-invalid');
     field.dataset.ok = '';
   }

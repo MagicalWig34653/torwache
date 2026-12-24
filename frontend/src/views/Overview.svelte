@@ -1,6 +1,6 @@
 <script lang="ts">
   import { api } from '$lib/api';
-  import { number, slug, hostOf } from '$lib/format';
+  import { date, number, slug, hostOf } from '$lib/format';
   import { Load } from '$lib/load.svelte';
   import { go, link } from '$lib/router.svelte';
   import { session } from '$lib/session.svelte';
@@ -30,7 +30,7 @@
     const [ways, stats, lists, domains] = await Promise.all(
       ['/admin/v1/integrations', statsPath(range), '/admin/v1/ip-lists', '/admin/v1/domains'].map((path) => api('GET', path)),
     );
-    return { ways: ways.integrations as any[], stats, range, ...domainBlock(domains), listsBehind: (lists.ip_lists as any[]).some((l) => l.state !== 'ok') };
+    return { ways: ways.integrations as any[], removed: ways.removed as any[], stats, range, ...domainBlock(domains), listsBehind: (lists.ip_lists as any[]).some((l) => l.state !== 'ok') };
   });
   $effect(() => {
     range;
@@ -43,9 +43,8 @@
   const rows = $derived.by(() => {
     if (!load.data) return [];
     const known = load.data.ways.map((w) => ({ ...w, removed: false }));
-    const gone = Object.entries<any>(load.data.stats.integrations)
-      .filter(([, i]) => i.removed)
-      .map(([name]) => ({ name, title: name, removed: true, state: 'removed', values: null }));
+    // deleted ones stay listed for 13 months, also without a single visitor in the chosen time
+    const gone = load.data.removed.map((w) => ({ ...w, removed: true, values: null }));
     return [...known, ...gone].map((w) => ({
       ...w,
       state: load.data!.unreachable && !w.removed ? 'unreachable' : w.state,
@@ -119,7 +118,7 @@
 </script>
 
 <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
-  <div>
+  <div class="min-w-0 flex-1 basis-80">
     <h1>Übersicht</h1>
     <p class="max-w-2xl text-muted-foreground">Alle Eingangswege, {range.since}. Ein Eingangsweg ist eine Stelle, an der Besucher etwas abschicken.</p>
   </div>
@@ -196,22 +195,18 @@
     <Card title="Eingangswege">
       {#snippet actions()}<Button onclick={open}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>Eingangsweg anlegen</Button>{/snippet}
       <ul>
-        <li class="hidden grid-cols-[3.25rem_2fr_2fr_1.5fr_1fr_1fr_1rem] gap-3 border-b-[1.5px] border-border pb-2 text-sm text-muted-foreground xl:grid" aria-hidden="true">
+        <li class="hidden grid-cols-[3.25rem_minmax(0,2.8fr)_minmax(0,2fr)_minmax(0,1.3fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_1rem] gap-3 border-b-[1.5px] border-border pb-2 text-sm text-muted-foreground xl:grid" aria-hidden="true">
           <span></span><span>Name</span><span>Website</span><span>Zustand</span><span class="text-right">Bestanden</span><span class="text-right">Abgewiesen</span><span></span>
         </li>
         {#each rows as w (w.name)}
-          <li animate:flip={move} in:drawIn out:close class="row relative grid grid-cols-[3.25rem_1fr_auto] items-center gap-x-3 gap-y-0.5 border-b-[1.5px] border-hairline py-2.5 xl:grid-cols-[3.25rem_2fr_2fr_1.5fr_1fr_1fr_1rem] {w.removed ? '' : 'pr-5 hover:bg-card xl:pr-0'}">
+          <li animate:flip={move} in:drawIn out:close class="row relative grid grid-cols-[3.25rem_1fr_auto] items-center gap-x-3 gap-y-0.5 border-b-[1.5px] border-hairline py-2.5 pr-5 hover:bg-card xl:grid-cols-[3.25rem_minmax(0,2.8fr)_minmax(0,2fr)_minmax(0,1.3fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_1rem] xl:pr-0">
             <span class="row-span-3 self-center xl:row-span-1"><Seal name={w.name} state={sealOf(w.state)} travel={w.name} /></span>
-            {#if w.removed}
-              <span class="title col-span-2 break-words text-muted-foreground xl:col-span-1">{w.title}</span>
-            {:else}
-              <a href="/integrations/{w.name}" use:link class="title col-span-2 break-words after:absolute after:inset-0 xl:col-span-1">{w.title}</a>
-            {/if}
-            <span class="order-3 col-span-2 text-sm break-all text-muted-foreground xl:order-none xl:col-span-1 xl:text-base">{w.values?.hosts.value.join(', ') ?? ''}</span>
-            <span class="order-2 col-span-2 xl:order-none xl:col-span-1"><Badge state={w.state} /></span>
+            <a href="/integrations/{w.name}" use:link class="title col-span-2 break-words hyphens-auto after:absolute after:inset-0 xl:col-span-1 {w.removed ? 'text-muted-foreground' : ''}">{w.title}</a>
+            <span class="order-3 col-span-2 min-w-0 text-sm break-words text-muted-foreground xl:order-none xl:col-span-1 xl:text-base">{w.values?.hosts.value.join(', ') ?? ''}</span>
+            <span class="order-2 col-span-2 xl:order-none xl:col-span-1"><Badge state={w.state} />{#if w.removed}<span class="text-muted-foreground">{' '}am {date(w.removed_at)}</span>{/if}</span>
             <span class="order-4 col-start-2 text-sm tabular-nums xl:order-none xl:col-start-auto xl:text-right xl:text-base">{number(w.passed)}<span class="ml-1 xl:sr-only">bestanden</span></span>
             <span class="order-5 text-right text-sm tabular-nums xl:order-none xl:text-base">{number(w.rejected)}<span class="ml-1 xl:sr-only">abgewiesen</span></span>
-            {#if !w.removed}<span class="arrow absolute top-1/2 right-0 -translate-y-1/2 text-xl xl:static xl:translate-y-0 xl:justify-self-end" aria-hidden="true">›</span>{/if}
+            <span class="arrow absolute top-1/2 right-0 -translate-y-1/2 text-xl xl:static xl:translate-y-0 xl:justify-self-end" aria-hidden="true">›</span>
           </li>
         {/each}
       </ul>

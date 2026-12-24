@@ -11,12 +11,15 @@
     draft,
     edit,
     origin,
+    error = '',
   }: {
     shown: any;
     draft: any;
     edit: (patch: any) => void;
     /** 'way': own or default value; 'defaults': own or built-in. */
     origin: 'way' | 'defaults';
+    /** What the server said about the draft. */
+    error?: string;
   } = $props();
 
   const mine = $derived(origin === 'way' ? 'integration' : 'defaults');
@@ -26,6 +29,7 @@
     return touches(check.reset, draft);
   };
   const exemptChanged = $derived('exempt_ips' in draft);
+  const exemptWrong = $derived(exemptChanged && /Netz/.test(error));
 
   let network = $state('');
   function addNetwork(e: SubmitEvent) {
@@ -82,10 +86,11 @@
         {/each}
         {#if !shown.exempt_ips.value.length}<li class="text-sm text-muted-foreground">keine</li>{/if}
       </ul>
-      <form class="flex gap-2" onsubmit={addNetwork}>
-        <Input aria-label="Adresse oder Netz" placeholder="198.51.100.0/24" bind:value={network} />
+      <form class="flex flex-wrap gap-2" onsubmit={addNetwork}>
+        <Input class="w-auto min-w-40 flex-1" aria-label="Adresse oder Netz" aria-invalid={exemptWrong || undefined} aria-describedby={exemptWrong ? 'exempt-error' : undefined} placeholder="198.51.100.0/24" bind:value={network} />
         <Button variant="outline" type="submit">Hinzufügen</Button>
       </form>
+      {#if exemptWrong}<p id="exempt-error" class="mt-1 text-sm text-destructive">{error}</p>{/if}
     </div>
     {@render source(shown.exempt_ips.from === mine, exemptChanged, 'Ausnahmen', { exempt_ips: null })}
   </li>

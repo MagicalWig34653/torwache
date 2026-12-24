@@ -134,8 +134,9 @@ const ACCESS_MADE_BY: &str = "ALTER TABLE setup_codes ADD COLUMN made_by TEXT NO
 /// have it, and the history of the settings never shows it.
 pub const ACCESS_SECTION: &str = "@access";
 
-/// How long changes are kept: as long as the numbers by day.
-const HISTORY_KEPT_MS: u64 = 396 * 24 * 3_600_000;
+/// How long changes are kept: as long as the numbers by day, 13 months. A deleted integration is
+/// shown that long.
+pub const HISTORY_KEPT_MS: u64 = 396 * 24 * 3_600_000;
 
 /// Who changed something: `actor` is a person or tool, `via` the way it came in.
 #[derive(Debug, Clone)]
@@ -599,20 +600,62 @@ impl Db {
         rows.collect::<Result<_, _>>().map_err(text)
     }
 
+    /// The integrations whose last change was their removal, not longer ago than the history is
+    /// kept: name, when, and the settings it had. Newest first.
+    pub fn removed(&self, now_ms: u64) -> Result<Vec<(String, u64, Value)>, String> {
+        let text = |e: rusqlite::Error| format!("database: {e}");
+        let state = self.lock();
+        let mut statement = state
+            .connection
+            .prepare(
+                "SELECT name, time_ms, before FROM changes
+                 WHERE id IN (SELECT max(id) FROM changes GROUP BY name)
+                   AND action = 'remove' AND time_ms > ?1 AND name NOT IN ('', ?2)
+                 ORDER BY time_ms DESC, id DESC",
+            )
+            .map_err(text)?;
+        let since = signed(now_ms.saturating_sub(HISTORY_KEPT_MS));
+        let rows = statement
+            .query_map(params![since, ACCESS_SECTION], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, i64>(1)?,
+                    row.get::<_, Option<String>>(2)?,
+                ))
+            })
+            .map_err(text)?;
+        rows.map(|row| {
+            let (name, time_ms, before) = row.map_err(text)?;
+            let before = before
+                .and_then(|b| serde_json::from_str(&b).ok())
+                .unwrap_or(Value::Null);
+            Ok((name, u64::try_from(time_ms).unwrap_or_default(), before))
+        })
+        .collect()
+    }
+
     /// The history of the settings, newest first; of one section if `name` is given (empty: the
-    /// defaults). Changes of who may sign in are only kept for `ACCESS_SECTION`.
-    pub fn changes(&self, name: Option<&str>, limit: usize) -> Result<Vec<ChangeRow>, String> {
+    /// defaults). Changes of who may sign in are only kept for `ACCESS_SECTION`. Nothing older
+    /// than 13 months is told, cleared away or not.
+    pub fn changes(
+        &self,
+        name: Option<&str>,
+        limit: usize,
+        now_ms: u64,
+    ) -> Result<Vec<ChangeRow>, String> {
         let text = |e: rusqlite::Error| format!("database: {e}");
         let state = self.lock();
         let mut statement = state
             .connection
             .prepare(
                 "SELECT id, time_ms, actor, via, name, action, before, after FROM changes
-                 WHERE (?1 IS NULL AND name != ?3) OR name = ?1 ORDER BY id DESC LIMIT ?2",
+                 WHERE ((?1 IS NULL AND name != ?3) OR name = ?1) AND time_ms > ?4
+                 ORDER BY id DESC LIMIT ?2",
             )
             .map_err(text)?;
+        let since = signed(now_ms.saturating_sub(HISTORY_KEPT_MS));
         let rows = statement
-            .query_map(params![name, limit as i64, ACCESS_SECTION], |row| {
+            .query_map(params![name, limit as i64, ACCESS_SECTION, since], |row| {
                 Ok((
                     row.get::<_, i64>(0)?,
                     row.get::<_, i64>(1)?,

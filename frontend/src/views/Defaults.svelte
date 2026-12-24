@@ -64,7 +64,7 @@
 {:else}
   <div class="grid gap-4">
     <Card title="Einstellungen">
-      <Checks {shown} draft={draft.patch} edit={(p) => draft.edit(p)} origin="defaults" />
+      <Checks {shown} draft={draft.patch} edit={(p) => draft.edit(p)} origin="defaults" error={draft.error} />
     </Card>
     <Card title="Änderungen"><Changes changes={history} empty="Noch keine Änderungen an den Standardwerten." /></Card>
   </div>

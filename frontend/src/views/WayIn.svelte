@@ -1,6 +1,6 @@
 <script lang="ts">
   import { api, ApiError } from '$lib/api';
-  import { hostOf, number } from '$lib/format';
+  import { date, hostOf, number } from '$lib/format';
   import { Load } from '$lib/load.svelte';
   import { go, link, guardLeaving, route } from '$lib/router.svelte';
   import { session } from '$lib/session.svelte';
@@ -32,19 +32,29 @@
 
   let { name }: { name: string } = $props();
   const week = ranges[1];
+  const year = ranges[3];
   const path = () => `/admin/v1/integrations/${encodeURIComponent(name)}`;
   let missing = $state(false);
+  const statsOf = async (range: typeof week, end?: number) => (await api('GET', statsPath(range, name, end))).integrations[name];
+  const historyOf = async () => (await api('GET', `/admin/v1/changes?integration=${encodeURIComponent(name)}&limit=50`)).changes as any[];
+  // of a deleted way in only its numbers and changes are left to see
+  async function deleted() {
+    const gone = ((await api('GET', '/admin/v1/integrations')).removed as any[]).find((w) => w.name === name);
+    if (!gone) return null;
+    // up to the deletion: a year later the last twelve months would hold nothing
+    const [stats, history] = await Promise.all([statsOf(year, gone.removed_at), historyOf()]);
+    return { gone, way: undefined, stats, history, blocked: false, unreachable: false, ownHost: null };
+  }
   const load = new Load(async () => {
     try {
       const way = await api('GET', path());
-      const [stats, history, domains] = await Promise.all([
-        api('GET', statsPath(week, name)),
-        api('GET', `/admin/v1/changes?integration=${encodeURIComponent(name)}&limit=50`),
-        api('GET', '/admin/v1/domains'),
-      ]);
-      return { way, stats: stats.integrations[name], history: history.changes as any[], ...domainBlock(domains) };
+      const [stats, history, domains] = await Promise.all([statsOf(week), historyOf(), api('GET', '/admin/v1/domains')]);
+      return { gone: undefined, way, stats, history, ...domainBlock(domains) };
     } catch (e) {
-      missing = e instanceof ApiError && e.status === 404;
+      if (!(e instanceof ApiError && e.status === 404)) throw e;
+      const rest = await deleted();
+      if (rest) return rest;
+      missing = true;
       throw e;
     }
   });
@@ -52,6 +62,9 @@
 
   const draft = new Draft(path);
   $effect(() => guardLeaving(() => draft.dirty));
+  $effect(() => {
+    if (load.data) document.title = `${(load.data.gone ?? load.data.way).title} · Torwache`;
+  });
   const way = $derived(load.data?.way);
   const shown = $derived(draft.preview?.integration ?? way);
   const sum = $derived(load.data?.stats ? totals([load.data.stats]) : {});
@@ -97,15 +110,52 @@
   }
 </script>
 
-<p class="mb-2 text-sm text-muted-foreground"><a href="/" use:link class="lk inline-block py-1">Übersicht</a> › {way?.title ?? name}</p>
+<!-- three parts, as under the name of a way in in the design -->
+{#snippet figures(span: string)}
+  <dl class="mb-4 grid grid-cols-3 border-y-[1.5px] border-border" data-testid="way-figures">
+    {#each [['Bestanden', sum.passed ?? 0], ['Abgewiesen', sum.rejected ?? 0], ['Erschwert', raisedOf(sum)]] as [label, value], i}
+      <div class="min-w-0 border-hairline py-3.5 {i ? 'border-l-[1.5px] px-3 sm:px-5' : 'pr-3'}">
+        <dt>{label}</dt>
+        <dd class="figure {label === 'Abgewiesen' && value ? 'text-destructive' : ''}"><Count value={value as number} /></dd>
+        <dd class="text-sm text-muted-foreground">{span}</dd>
+      </div>
+    {/each}
+  </dl>
+{/snippet}
+
+<p class="mb-2 text-sm text-muted-foreground"><a href="/" use:link class="lk inline-block py-1">Übersicht</a> › {(load.data?.gone ?? way)?.title ?? 'Eingangsweg'}</p>
 
 {#if missing}
   <h1 class="my-2">Diesen Eingangsweg gibt es nicht</h1>
-  <p class="text-muted-foreground">Vielleicht wurde er gelöscht. <a href="/" use:link class="lk text-link">Zur Übersicht</a></p>
+  <p class="text-muted-foreground">Vielleicht wurde er vor mehr als 13 Monaten gelöscht. <a href="/" use:link class="lk text-link">Zur Übersicht</a></p>
 {:else if load.error}
   <div class="mt-3"><LoadError message={load.error} retry={() => load.reload()} /></div>
 {:else if !load.data}
   <div class="mt-3"><Skeleton /></div>
+{:else if load.data.gone}
+  {@const gone = load.data.gone}
+  <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
+    <div class="flex min-w-0 items-center gap-3 sm:gap-4">
+      <Seal {name} state="off" size="size-12 sm:size-20" travel={name} />
+      <div class="min-w-0">
+        <h1 class="break-words hyphens-auto max-sm:text-[1.625rem]">{gone.title}</h1>
+        <Badge state={gone.state} />
+      </div>
+    </div>
+  </div>
+  <p class="mb-4 border-[1.5px] border-border px-4 py-3">
+    <strong>Gelöscht am {date(gone.removed_at)}.</strong>
+    Statistik und Änderungen bleiben bis zum {date(gone.visible_until)} sichtbar. Einstellen oder zurückholen lässt sich der Eingangsweg nicht.
+  </p>
+  {@render figures('in 12 Monaten')}
+  <div class="grid gap-4">
+    <Card title="12 Monate bis zur Löschung">
+      <Chart bars={bars(year, load.data.stats ? [load.data.stats] : [], gone.removed_at)} />
+    </Card>
+    <Card title="Änderungen">
+      <Changes changes={history} empty="Keine Änderungen gespeichert." />
+    </Card>
+  </div>
 {:else}
   <div class="contents" inert={torn}>
   <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
@@ -113,11 +163,10 @@
       <Seal {name} state={torn ? 'bad' : sealOf(load.data.unreachable ? 'unreachable' : way.state)} size="size-12 sm:size-20" travel={name} />
       <div class="min-w-0">
         <h1 class="break-words hyphens-auto max-sm:text-[1.625rem]">{shown.title}</h1>
-        <p class="break-all text-muted-foreground">{shown.values.hosts.value.join(', ')}</p>
+        <Badge state={load.data.unreachable ? 'unreachable' : way.state} />
       </div>
     </div>
     <div class="flex items-center gap-3">
-      <Badge state={load.data.unreachable ? 'unreachable' : way.state} />
       <span aria-hidden="true">Aktiv</span>
       <Switch label="Schutz aktiv" checked={shown.values.active.value === 'on'} change={(on) => draft.edit({ active: on ? 'on' : 'off' })} />
     </div>
@@ -136,14 +185,11 @@
     </p>
   {/if}
 
+  {@render figures('in 7 Tagen')}
+
   <div class="grid gap-4">
     <div class="grid gap-4 lg:grid-cols-[3fr_2fr]">
-      <Card title="Letzte 7 Tage">
-        <dl class="mb-4 flex gap-8">
-          {#each [['bestanden', sum.passed ?? 0], ['abgewiesen', sum.rejected ?? 0], ['erschwert', raisedOf(sum)]] as [label, value]}
-            <div class="flex flex-col-reverse"><dt class="text-sm text-muted-foreground">{label}</dt><dd class="figure"><Count value={value as number} /></dd></div>
-          {/each}
-        </dl>
+      <Card title="Verlauf">
         <Chart bars={bars(week, load.data.stats ? [load.data.stats] : [])} />
       </Card>
       <Card title="Allgemein">
@@ -171,7 +217,7 @@
 
     <Card title="Einstellungen">
       <p class="mb-1 text-sm text-muted-foreground">Ohne eigenen Wert gilt der Standardwert.</p>
-      <Checks shown={shown.values} draft={draft.patch} edit={(p) => draft.edit(p)} origin="way" />
+      <Checks shown={shown.values} draft={draft.patch} edit={(p) => draft.edit(p)} origin="way" error={draft.error} />
     </Card>
 
     <Card title="Änderungen">
@@ -189,7 +235,7 @@
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p class="title">Eingangsweg löschen</p>
-          <p class="text-sm text-muted-foreground">Das Formular ist danach nicht mehr geschützt. Die Statistik bleibt 13 Monate.</p>
+          <p class="text-sm text-muted-foreground">Das Formular ist danach nicht mehr geschützt. Statistik und Änderungen bleiben 13 Monate sichtbar.</p>
         </div>
         <Button variant="destructive" onclick={() => (dialog = 'delete')}>Löschen …</Button>
       </div>
@@ -226,7 +272,7 @@
 {:else if dialog === 'delete'}
   <Confirm
     title="„{way.title}“ löschen?"
-    text="Das Formular ist danach nicht mehr geschützt, und Einsendungen lassen sich nicht mehr prüfen. Die Statistik bleibt 13 Monate. Zurückholen lässt sich der Eingangsweg nicht."
+    text="Das Formular ist danach nicht mehr geschützt, und Einsendungen lassen sich nicht mehr prüfen. Statistik und Änderungen bleiben 13 Monate unter „Gelöscht“ in der Übersicht. Zurückholen lässt sich der Eingangsweg nicht."
     action="Eingangsweg löschen"
     run={remove}
     close={() => (dialog = null)}

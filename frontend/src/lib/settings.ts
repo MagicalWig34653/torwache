@@ -118,6 +118,12 @@ export const listNames: Record<string, string> = {
   datacenter: 'Rechenzentren',
 };
 
+export const listHints: Record<string, string> = {
+  tor: 'Anonymisierungsnetz',
+  spamhaus_drop: 'Netze, die für Missbrauch bekannt sind',
+  datacenter: 'Server statt Haushalte',
+};
+
 export const stateNames: Record<string, [string, string]> = {
   ok: ['Geschützt', 'good'],
   weakened: ['Schutz abgeschwächt', 'warn'],
@@ -169,11 +175,25 @@ function said(value: unknown, path = ''): string {
   return words[String(value)] ?? String(value);
 }
 
+/** A choice of "attempts per address" is stored as mode and two limits: told as the one choice. */
+function named(fields: any[]): any[] {
+  const find = (path: string) => fields.find((f) => f.path === path);
+  const [mode, raise, slow] = ['rate.mode', 'rate.raise_at', 'rate.slow_at'].map(find);
+  if (!raise || !slow) return fields;
+  const preset = (side: 'from' | 'to') => {
+    if (mode?.[side] === 'off') return 'Aus';
+    if (raise[side] === undefined || raise[side] === null) return 'Standardwert';
+    return rates.find(([, , a, b]) => a === raise[side] && b === slow[side])?.[1] ?? 'Eigene Grenzen';
+  };
+  const one = { path: 'rate.mode', from: preset('from'), to: preset('to') };
+  return [one, ...fields.filter((f) => ![mode, raise, slow].includes(f))];
+}
+
 /** One line of the history of the settings. */
 export function sentence(change: any): string {
   if (change.action === 'create' && change.integration) return 'Angelegt';
   if (change.action === 'remove') return 'Gelöscht';
-  const parts = change.fields
+  const parts = named(change.fields)
     .filter((f: any) => fieldNames[f.path])
     .map((f: any) => `${fieldNames[f.path]} von „${said(f.from, f.path)}“ auf „${said(f.to, f.path)}“`);
   if (parts.length) return parts.join(', ');

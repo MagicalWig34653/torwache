@@ -44,7 +44,7 @@
 <div class="frame grid gap-5 p-6 sm:p-8">
   <!-- empty rings: nothing is set up or checked yet -->
   <div class="flex justify-center"><Seal name="Torwache" state="off" size="size-24" /></div>
-  <h1>
+  <h1 class="text-center">
     {step?.kind === 'passkey' ? 'Weiteren Passkey anlegen' : step?.kind === 'recovery' ? 'Neuen Passkey einrichten' : 'Zugang einrichten'}
   </h1>
   {#if step}

@@ -91,10 +91,10 @@ gleich; die Verwaltungsseite nutzt dieselbe API. Zugänge gibt es nicht per MCP 
 
 | API | MCP-Werkzeug (`POST /mcp`) | Wirkung |
 |---|---|---|
-| `GET /admin/v1/integrations` | `list_integrations` | alle Einbindungen mit jedem geltenden Wert und seiner Herkunft, Vorgaben, IP-Listen |
+| `GET /admin/v1/integrations` | `list_integrations` | alle Einbindungen mit jedem geltenden Wert und seiner Herkunft, Vorgaben, IP-Listen; unter `removed` die in den letzten 13 Monaten gelöschten |
 | `GET /admin/v1/integrations/{name}` | `get_integration` | eine Einbindung |
 | `PATCH /admin/v1/integrations/{name}` | `create_integration`, `update_integration` | anlegen oder ändern, wirkt sofort für neue Besucher |
-| `DELETE /admin/v1/integrations/{name}` | `delete_integration` | löschen |
+| `DELETE /admin/v1/integrations/{name}` | `delete_integration` | löschen; Zahlen und Verlauf bleiben 13 Monate sichtbar |
 | `POST /admin/v1/integrations/{name}/secret` | `rotate_integration_secret` | neuen geheimen Schlüssel, nur in dieser Antwort |
 | `GET /admin/v1/defaults` | `get_defaults` | Werte für alle, die selbst nichts sagen, und jede Einbindung mit dem Wert, der für sie gilt |
 | `PATCH /admin/v1/defaults` | `update_defaults` | diese Werte ändern; `?dry_run=true` zeigt vorher, wen es betrifft |
@@ -305,6 +305,9 @@ HTTP 503 mit `internal-error` bedeutet, dass die Prüfung nicht verfügbar ist.
 auf freien Ports, alle Listenquellen sind aus. Die Tests senden das Kontaktformular und das
 Newsletter-Beispiel und prüfen die Antwort serverseitig. Mit `SHOTS=/tmp/widget npm test` schreibt
 Chromium Bilder der Zustände.
+Alle Ansichten der Verwaltungsseite auf Handy, Tablet und Rechner, hell und dunkel, leer, voll, ladend und
+mit Fehler, erzeugt der Lauf „Management page screenshots“ bei GitHub (von Hand oder per Push auf
+einen Zweig `shots/…`; Ergebnis als Artefakt).
 
 **Lokaler Vergleich der Schutzregeln.** Nach der Installation im Verzeichnis `browser/` auf macOS
 oder Linux `npm run check:local` ausführen und `local-results/report.html` öffnen. Das baut den
