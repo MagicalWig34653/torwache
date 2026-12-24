@@ -175,6 +175,46 @@ fn a_password_works_only_while_switched_on() {
 }
 
 #[test]
+fn guesses_that_arrive_at_once_are_slowed_down_too() {
+    let e = Env::new(CONFIG);
+    let mut p = start(&e);
+    let mut phone = authenticator(7);
+    let alex = enroll_first(&mut p, &mut phone, "Alex");
+    let on = json!({"on": true});
+    as_person(&p, &alex, "PUT", "/admin/v1/settings/password-login", on);
+    let set = json!({"password": "correct horse battery staple"});
+    let a = as_person(&p, &alex, "PUT", "/admin/v1/password", set);
+    assert_eq!(a.status, 200, "{}", a.text);
+
+    let address = p.management.unwrap();
+    let login = |password: &str| {
+        let body = json!({"name": "Alex", "password": password}).to_string();
+        send(address, "POST", "/admin/v1/auth/password-login", &[], &body).status
+    };
+    // logins that work do not use up the attempts
+    for _ in 0..8 {
+        assert_eq!(login("correct horse battery staple"), 200);
+    }
+
+    let gate = std::sync::Barrier::new(60);
+    let statuses: Vec<u16> = std::thread::scope(|s| {
+        let guesses: Vec<_> = (0..60)
+            .map(|_| {
+                s.spawn(|| {
+                    gate.wait();
+                    login("wrong password here")
+                })
+            })
+            .collect();
+        guesses.into_iter().map(|g| g.join().unwrap()).collect()
+    });
+    let checked = statuses.iter().filter(|&&s| s == 401).count();
+    let slowed = statuses.iter().filter(|&&s| s == 429).count();
+    assert!(checked <= 5, "{checked} guesses were checked: {statuses:?}");
+    assert_eq!(checked + slowed, 60, "{statuses:?}");
+}
+
+#[test]
 fn an_assistant_key_reads_or_also_changes_and_can_be_taken_away() {
     let e = Env::new(CONFIG);
     let mut p = start(&e);

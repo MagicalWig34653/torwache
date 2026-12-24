@@ -546,6 +546,14 @@ bleiben bei 14 Tagen. Ein neu angelegter Name ist wieder ein laufender Eingangsw
 Grund: Lino 22.12. (nur Statistik und Änderungen). Eine Liste, eine Quelle; ein Abruf je Name hätte Anlegen und Ändern
 über MCP, die „gibt es schon“ so prüfen, umgestellt.
 
+## 2026-12-24: Passwort-Anmeldung zählt vor dem Prüfen, höchstens zwei Prüfungen zugleich (Karte BA66FDC9)
+Entscheidung: Ein Versuch wird unter derselben Sperre gezählt, in der die Grenze (5 je Name in 5 Minuten) geprüft wird,
+also vor dem Hashen; eine gelungene Anmeldung nimmt ihren Versuch zurück. Höchstens zwei Passwort-Anmeldungen werden
+gleichzeitig geprüft (je 19 MiB), jede weitere bekommt sofort 429, ohne einen Versuch zu verbrauchen.
+Grund: Gleichzeitige Versuche sahen die Grenze nicht (60 von 60 geprüft, Speicher von 11 auf 1163 MB). Ohne feste Zahl
+reichen auch viele verschiedene Namen, um den Dienst samt öffentlicher Prüfung zu beenden.
+Preis: Wer beide Plätze dauernd belegt, hält Passwort-Anmeldungen auf; die Anmeldung per Passkey ist davon nicht betroffen.
+
 ## 2026-12-24: Abweisungen nach Website, Formular und Schritt (Karte 644B1EBA)
 Entscheidung: Der Kern zählt jede Abweisung zusätzlich je Einbindung, Tag, Hostname, Formular-Kennung, Schritt (`check`,
 `submit`) und Grund; Schnittstelle und Grenzen stehen in `docs/rejections.md`. Eigene Zeilen statt Namen in den vorhandenen
