@@ -649,11 +649,8 @@ impl Service {
         let names: Vec<&str> = removed.iter().filter_map(|r| r["name"].as_str()).collect();
         let shown = &mut statistics.integrations;
         shown.retain(|name, i| !i.removed || names.contains(&name.as_str()));
-        let configured = self.settings();
         for name in names {
-            if !configured.integrations().contains_key(name) {
-                shown.entry(name.into()).or_default().removed = true;
-            }
+            shown.entry(name.into()).or_default().removed = true;
         }
         if let Some(wanted) = &query.integration {
             shown.retain(|name, _| name == wanted);
