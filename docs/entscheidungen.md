@@ -514,6 +514,12 @@ Nicht in der Verwaltung: Prüfung bestanden, abgewiesen, wandernde Lücke und Si
 die Verwaltung prüft nichts. „Abschicken“ wartet nie auf eine Zeichnung; nur das Speichern lässt den Haken 0,4 s
 stehen und das Löschen das Siegel 0,5 s reißen, die Daten sind dann schon gespeichert.
 
+## 2026-12-23: Baukarten zur Einbettung, zuerst der Kern im Newsletter-Pilot (Karte 29214EA5)
+Entscheidung: Fünf Baukarten in KONZEPT.md Abschnitt 15; zuerst hebt das Newsletter-System seinen festen Stand von
+`verification` an. Das Siegel im Absendeknopf bleibt dort dabei abgeschaltet und ist eine eigene Karte.
+Grund: Der Pilot wies vielgenutzte Adressen noch ab (Fehlalarm-Budget null). Das Siegel ist sichtbar neu und braucht
+erst Linos Ja.
+
 ## 2026-12-23: HIG-Maß der Verwaltungsseite und Bilder dafür
 Entscheidung: Jedes Bedienelement ist mindestens 44 × 44 px treffbar (Test in `browser/admin.spec.mjs`, gemessen an dem, was ein Finger trifft). Die Einstellungstabelle steht erst ab 1024 px dreispaltig. Bilder aller Ansichten entstehen nur auf Anforderung bei GitHub (`screenshots.yml`), nicht bei jedem PR.
 Grund: Apple HIG; auf dem Tablet war das Netz-Feld 26 px breit. 270 Bilder je PR wären verschwendet.

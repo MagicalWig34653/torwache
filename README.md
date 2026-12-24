@@ -5,7 +5,7 @@ einem Widget ohne Framework.
 
 **Stand: im Bau.** Fertig sind die Prüfbibliothek `crates/verification`, der Dienst `crates/service` mit eigener Datenbank,
 Verwaltungs-API, MCP und Statistik, die [Verwaltungsseite](#verwaltungsseite), das Widget sowie [Image und Stack für Compose und Swarm](docs/deployment.md).
-Offen: der erste Einbau in ein Gastsystem (Newsletter) läuft. Testen: `cargo test --workspace`.
+Der erste Einbau in ein Gastsystem (Newsletter) ist gemergt. Testen: `cargo test --workspace`.
 
 ## Dienst
 
