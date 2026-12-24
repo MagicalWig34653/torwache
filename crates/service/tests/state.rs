@@ -156,6 +156,7 @@ fn an_unknown_mcp_tool_is_an_error_and_every_listed_tool_is_known() {
             "remove_domain",
             "get_embed_code",
             "get_stats",
+            "get_rejections",
             "list_changes",
             "get_ip_lists",
             "refresh_ip_lists",

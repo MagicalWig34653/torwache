@@ -190,10 +190,7 @@ impl Tally {
 
     /// First and last day that have rows.
     pub(crate) fn days(&self) -> Option<(u64, u64)> {
-        Some((
-            self.0.keys().next()?.day,
-            self.0.keys().next_back()?.day,
-        ))
+        Some((self.0.keys().next()?.day, self.0.keys().next_back()?.day))
     }
 
     pub(crate) fn rows(&self) -> Vec<RejectedCount> {
@@ -229,9 +226,7 @@ impl Tally {
             if !kept(name) {
                 return name.to_string();
             }
-            let names = known
-                .entry((row.integration.clone(), row.day))
-                .or_default();
+            let names = known.entry((row.integration.clone(), row.day)).or_default();
             if names.contains(name) || names.len() < max {
                 names.insert(name.into());
                 name.into()

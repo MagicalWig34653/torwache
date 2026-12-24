@@ -19,7 +19,7 @@ use sha2::{Digest, Sha256};
 use crate::auth::Opened;
 use crate::db::Author;
 use crate::db::access::{CodeFor, SESSION_MAX_MS};
-use crate::manage::{ChangesQuery, Failure, StatisticsQuery};
+use crate::manage::{ChangesQuery, Failure, RejectionQuery, StatisticsQuery};
 use crate::{Service, http, mcp, system_error, web};
 
 const TOKEN_MIN: usize = 32;
@@ -84,6 +84,7 @@ pub fn router(service: Arc<Service>, token: Option<TokenDigest>) -> Router {
         )
         .route("/admin/v1/domains/{name}/check", post(check_domain))
         .route("/admin/v1/stats", get(statistics))
+        .route("/admin/v1/rejections", get(rejections))
         .route("/admin/v1/changes", get(changes))
         .route("/admin/v1/setup-links", post(setup_link))
         .route("/admin/v1/access/changes", get(access_changes))
@@ -417,6 +418,13 @@ async fn statistics(
     Query(query): Query<StatisticsQuery>,
 ) -> Response {
     respond(run(service, move |s| s.statistics(&query, http::now_ms())).await)
+}
+
+async fn rejections(
+    State(service): State<Arc<Service>>,
+    Query(query): Query<RejectionQuery>,
+) -> Response {
+    respond(run(service, move |s| s.rejections(&query, http::now_ms())).await)
 }
 
 async fn changes(

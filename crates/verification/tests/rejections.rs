@@ -71,8 +71,21 @@ impl Store for Host {
         let mut kept = self.rows.lock().unwrap();
         for r in rows {
             let same = |k: &&mut RejectedCount| {
-                (&k.integration, k.day, &k.hostname, &k.form, k.step, &k.reason)
-                    == (&r.integration, r.day, &r.hostname, &r.form, r.step, &r.reason)
+                (
+                    &k.integration,
+                    k.day,
+                    &k.hostname,
+                    &k.form,
+                    k.step,
+                    &k.reason,
+                ) == (
+                    &r.integration,
+                    r.day,
+                    &r.hostname,
+                    &r.form,
+                    r.step,
+                    &r.reason,
+                )
             };
             match kept.iter_mut().find(same) {
                 Some(k) => k.count += r.count,
@@ -159,7 +172,12 @@ fn seen(g: &Guard, now: u64) -> Seen {
     out
 }
 
-fn key(host: &str, form: &str, step: &'static str, reason: &str) -> (String, String, &'static str, String) {
+fn key(
+    host: &str,
+    form: &str,
+    step: &'static str,
+    reason: &str,
+) -> (String, String, &'static str, String) {
     (host.into(), form.into(), step, reason.into())
 }
 
@@ -206,7 +224,15 @@ fn a_host_system_gets_the_daily_numbers_per_website_form_and_step() {
     let fields: Vec<&String> = shown.as_object().unwrap().keys().collect();
     assert_eq!(
         fields,
-        ["count", "day", "form", "hostname", "integration", "reason", "step"]
+        [
+            "count",
+            "day",
+            "form",
+            "hostname",
+            "integration",
+            "reason",
+            "step"
+        ]
     );
 }
 
@@ -221,10 +247,16 @@ fn a_submission_without_a_token_takes_what_the_host_saw() {
     assert!(g.verify_from(SECRET, "made-up", "signup", from, T).is_err());
     // a genuine token says it itself
     let t = token(&g, "popup");
-    assert!(g.verify_from(SECRET, &t, "other-action", from, T + 3000).is_err());
+    assert!(
+        g.verify_from(SECRET, &t, "other-action", from, T + 3000)
+            .is_err()
+    );
     let expected: Seen = [
         (key("", "", "submit", "bad_signature"), 1),
-        (key("copy.example.net", "footer", "submit", "bad_signature"), 1),
+        (
+            key("copy.example.net", "footer", "submit", "bad_signature"),
+            1,
+        ),
         (key("www.example.org", "popup", "submit", "wrong_action"), 1),
     ]
     .into();
@@ -239,7 +271,10 @@ fn automatic_repetitions_count_once() {
     challenge(&g, foreign, json!({}), T);
     for after in [2_000, 7_000, 22_000] {
         let (status, _) = challenge(&g, foreign, json!({"retry": true}), T + after);
-        assert_eq!(status, 403, "a repetition is refused like the first attempt");
+        assert_eq!(
+            status, 403,
+            "a repetition is refused like the first attempt"
+        );
     }
     let (_, task) = challenge(&g, Some(OWN), json!({}), T);
     assert_eq!(solve(&g, &task, json!({}), T + 1).0, 400);
@@ -252,7 +287,10 @@ fn automatic_repetitions_count_once() {
     .into();
     assert_eq!(seen(&g, T + 30_000), expected);
     assert_eq!(rejected_total(&g, T + 30_000), 2);
-    let repeated: u64 = host.counts.lock().unwrap()
+    let repeated: u64 = host
+        .counts
+        .lock()
+        .unwrap()
         .iter()
         .filter(|c| c.name == "retry" && c.resolution == Resolution::Day)
         .map(|c| c.count)
@@ -294,7 +332,10 @@ fn what_comes_from_outside_is_text_with_limits() {
         assert_eq!(g.verify(SECRET, &t, "signup", T + 3000).unwrap().form, "");
     }
     let t = token(&g, &"F_-9".repeat(10));
-    assert_eq!(g.verify(SECRET, &t, "signup", T + 3000).unwrap().form.len(), 40);
+    assert_eq!(
+        g.verify(SECRET, &t, "signup", T + 3000).unwrap().form.len(),
+        40
+    );
     // a value of the wrong type does not break an embed
     assert_eq!(challenge(&g, Some(OWN), json!({"form": null}), T).0, 200);
 }
@@ -329,11 +370,19 @@ fn websites_and_forms_per_day_are_limited_the_rest_is_other() {
     let g = guard_with(&Host::default());
     for n in 0..25 {
         let form = format!("form-{n:02}");
-        challenge(&g, Some("https://copy.example.net"), json!({"form": form}), T);
+        challenge(
+            &g,
+            Some("https://copy.example.net"),
+            json!({"form": form}),
+            T,
+        );
     }
     let rows = seen(&g, T);
     assert_eq!(rows.keys().filter(|k| k.1 != "*").count(), 20);
-    assert_eq!(rows[&key("copy.example.net", "*", "check", "bad_origin")], 5);
+    assert_eq!(
+        rows[&key("copy.example.net", "*", "check", "bad_origin")],
+        5
+    );
 }
 
 #[test]
@@ -362,7 +411,11 @@ fn a_store_that_is_away_loses_nothing() {
         seen(&g, T),
         [(key("copy.example.net", "", "check", "bad_origin"), 2)].into()
     );
-    assert_eq!(rejected_total(&g, T), 2, "the other numbers are not added twice");
+    assert_eq!(
+        rejected_total(&g, T),
+        2,
+        "the other numbers are not added twice"
+    );
 }
 
 #[test]

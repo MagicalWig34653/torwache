@@ -26,9 +26,7 @@ mod statistics;
 pub use browser::BrowserAnswer;
 pub use guard::{Guard, Issued, ListStatus, Rejection, Request, SECRET_MIN, Settings};
 pub use names::{Kind, NAMES, Name, describe};
-pub use rejections::{
-    OTHER, RejectedCount, RejectionQuery, RejectionStep, Rejections, Submission,
-};
+pub use rejections::{OTHER, RejectedCount, RejectionQuery, RejectionStep, Rejections, Submission};
 pub use statistics::{
     Count, DAY_MS, HOUR_MS, IntegrationStatistics, Resolution, Slot, Statistics, StatisticsError,
     StatisticsQuery,

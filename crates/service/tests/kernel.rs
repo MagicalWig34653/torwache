@@ -32,6 +32,8 @@ fn sitekey_origin_and_action_are_checked() {
             sitekey,
             action,
             automation: false,
+            form: "",
+            retry: false,
         };
         s.challenge(&request, origin, ip("198.51.100.1"), T)
             .map(|_| ())
@@ -174,6 +176,8 @@ fn the_exemption_list_exempts_from_rate_and_signals() {
             sitekey: "sk_partner_0002",
             action: "contact",
             automation: true,
+            form: "",
+            retry: false,
         };
         let c = s.challenge(&request, Some(ORIGIN_PARTNER), ip("192.0.2.77"), T);
         assert_eq!(c.map(|c| c.bits), Ok(10));
@@ -193,6 +197,8 @@ fn automation_surcharge_per_mode_and_at_most_6_bits_together() {
         sitekey: "sk_partner_0002",
         action: "contact",
         automation: true,
+        form: "",
+        retry: false,
     };
     // the default is count only
     let c = s.challenge(&request, Some(ORIGIN_PARTNER), ip("198.51.100.1"), T);
