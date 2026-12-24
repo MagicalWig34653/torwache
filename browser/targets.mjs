@@ -11,6 +11,8 @@ export const smallTargets = (page) => page.evaluate(() => {
   const controls = new Set([...scope.querySelectorAll("a[href], button, input, select, textarea")]
     .map((e) => (e.matches("[type=radio], [type=checkbox]") && e.closest("label")) || e));
   const small = [];
+  // bringing a control into view also scrolls dialogs and lists: all of them go back afterwards
+  const scrolled = [...document.querySelectorAll("*")].map((e) => [e, e.scrollLeft, e.scrollTop]);
   const reach = 21;
   for (const control of controls) {
     if (!control.getClientRects().length || control.disabled) continue;
@@ -27,7 +29,7 @@ export const smallTargets = (page) => page.evaluate(() => {
       small.push(`${control.tagName.toLowerCase()} "${name.slice(0, 40)}" ${Math.round(box.width)}x${Math.round(box.height)}`);
     }
   }
-  scrollTo(0, 0);
+  for (const [element, left, top] of scrolled) element.scrollTo({ left, top, behavior: "instant" });
   return small;
 });
 

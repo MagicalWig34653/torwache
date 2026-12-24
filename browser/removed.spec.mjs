@@ -2,8 +2,6 @@
 // changes. SHOTS=<folder> keeps pictures: phone and desktop, light and dark.
 import { test, expect } from "@playwright/test";
 import { mkdirSync } from "node:fs";
-import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { passkeys, service, visit } from "./admin-host.mjs";
 import { smallTargets } from "./targets.mjs";
 
@@ -32,13 +30,6 @@ async function shot(page, name) {
   }
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.emulateMedia({ colorScheme: "light" });
-}
-
-/** Lets `days` pass: everything written so far moves that far into the past. */
-function age(days) {
-  const database = new DatabaseSync(join(host.dir, "torwache.db"), { timeout: 5000 });
-  for (const table of ["changes", "numbers"]) database.exec(`UPDATE ${table} SET time_ms = time_ms - ${days * 86_400_000}`);
-  database.close();
 }
 
 test("a deleted way in stays visible as deleted with its numbers and changes, for 13 months", async ({ page, request }) => {
@@ -98,12 +89,14 @@ test("a deleted way in stays visible as deleted with its numbers and changes, fo
   await expect(page.getByText("Gelöscht am")).toBeVisible();
 
   // over a year later the numbers from before the deletion are still shown
-  age(380);
+  host.age(380);
   await page.reload();
   await expect(page.getByRole("heading", { name: "12 Monate bis zur Löschung" })).toBeVisible();
   await expect(page.getByRole("definition").first()).toHaveText("3");
+  // the changes are now from another year, so their dates say which
+  await expect(page.getByRole("list").last()).toContainText(/\d\d\.\d\d\.\d\d, \d\d:\d\d/);
 
-  age(17);
+  host.age(17);
   await page.reload();
   await expect(page.getByRole("heading", { name: "Diesen Eingangsweg gibt es nicht" })).toBeVisible();
   await page.getByRole("link", { name: "Zur Übersicht" }).click();

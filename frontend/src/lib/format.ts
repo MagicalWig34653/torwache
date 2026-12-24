@@ -5,8 +5,12 @@ export const date = (ms: number) =>
   new Date(ms).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
 /** "19.12., 08:30" */
-export const when = (ms: number) =>
-  new Date(ms).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+export const when = (ms: number) => {
+  const at = new Date(ms);
+  // the year only where it is not the current one: changes are kept for 13 months
+  const year = at.getFullYear() === new Date().getFullYear() ? undefined : '2-digit';
+  return at.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year, hour: '2-digit', minute: '2-digit' });
+};
 
 export function ago(ms: number | null | undefined, now = Date.now()): string {
   if (!ms) return 'noch nie';

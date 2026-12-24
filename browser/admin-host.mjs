@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
@@ -45,6 +46,12 @@ export async function service() {
   return {
     page, setup, dir, api: `http://${api}`,
     recoveryLink: () => execFileSync(program, ["recovery-link"], { env, encoding: "utf8" }).match(/http:\S+/)[0],
+    // lets `days` pass: everything written so far moves that far into the past
+    age(days) {
+      const database = new DatabaseSync(join(dir, "torwache.db"), { timeout: 5000 });
+      for (const table of ["changes", "numbers"]) database.exec(`UPDATE ${table} SET time_ms = time_ms - ${days * 86_400_000}`);
+      database.close();
+    },
     async close() {
       if (child.kill()) await once(child, "exit");
       rmSync(dir, { recursive: true });
