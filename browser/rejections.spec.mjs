@@ -76,7 +76,7 @@ min_age = { seconds = 0.5 }
     } else if (path === "/signup" && req.method === "POST") {
       const response = new URLSearchParams(body).get("cf-turnstile-response") ?? "";
       const check = await fetch(api + "/v1/verify", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ secret, response }) });
+        body: JSON.stringify({ secret, token: response, action: "signup" }) });
       const verdict = await check.json();
       res.writeHead(verdict.success ? 200 : 412, { "Content-Type": "text/html; charset=utf-8" })
         .end(`<p id="result">${verdict.success ? "angemeldet" : "abgewiesen"} ${verdict.form ?? ""}</p>`);

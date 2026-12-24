@@ -693,7 +693,8 @@ test("a form with an id sends it, and automatic repetitions say so", async ({pag
     window.widget = turnstile.render(".cf-turnstile", {sitekey});
   }, host.sitekey);
   const token = page.locator(field);
-  await expect(token).toHaveValue(/.+/);
+  // two automatic repetitions wait 2 and 5 seconds first
+  await expect(token).toHaveValue(/.+/, {timeout: 30000});
   expect(tasks.map(t => [t.form, t.retry])).toEqual([["footer", undefined], ["footer", true], ["footer", true]]);
   expect(solutions.map(s => s.retry)).toEqual([true]);
   // a new round after a success or a reset counts again
