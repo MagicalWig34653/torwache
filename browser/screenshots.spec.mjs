@@ -60,9 +60,11 @@ async function setUp(page, takeShot = false) {
 }
 
 const nav = (page, name) => page.getByRole("navigation").getByRole("link", { name }).click();
-const api = (page, method, path, body) => page.evaluate(async ([method, path, body]) =>
-  (await fetch(path, { method, headers: { "Content-Type": "application/json" }, body })).json(),
-  [method, path, body && JSON.stringify(body)]);
+const api = (page, method, path, body) => page.evaluate(async ([method, path, body]) => {
+  const answer = await fetch(path, { method, headers: { "Content-Type": "application/json" }, body });
+  if (!answer.ok) throw Error(`${method} ${path}: ${answer.status}`);
+  return answer.status === 204 ? null : answer.json();
+}, [method, path, body && JSON.stringify(body)]);
 const cancel = (page) => page.getByRole("dialog").getByRole("button", { name: /Abbrechen|Schließen|Fertig/ }).click();
 const bar = (page) => page.getByRole("region", { name: "Ungespeicherte Änderungen" });
 
@@ -285,4 +287,56 @@ test("loading and failing", async ({ page }) => {
   await page.keyboard.press("ArrowLeft");
   await expect(page.getByTestId("readout")).toContainText("bestanden");
   await shot(page, "50-chart-keyboard");
+});
+
+test("deleted ways", async ({ page, request }) => {
+  await setUp(page);
+  const create = async (name, title, hosts) => {
+    const made = await api(page, "PATCH", `/admin/v1/integrations/${name}`, { title, hosts });
+    return { api: host.api, secret: made.secret, sitekey: made.integration.sitekey };
+  };
+  const long = "Anmeldung zum Sommerfest mit Gewinnspiel und Rückrufbitte für Stammgäste";
+  await create("contact", "Kontaktformular", ["www.example.org"]);
+  const party = await create("party", long, ["www.example.org"]);
+  await create("unused", "Testformular", ["www.example.org"]);
+  for (let i = 0; i < 3; i++) await visit(request, party);
+  await request.post(host.api + "/v1/verify", { data: { secret: party.secret, token: "nonsense", action: "contact" } });
+  // a full history: every kind of value a person may have changed before the deletion
+  for (const change of [
+    { title: long, hosts: ["www.example.org", "shop.example.org", "veranstaltungen.example.org"] },
+    { active: "off" }, { active: "on" }, { done_message: "off" },
+  ]) await api(page, "PATCH", "/admin/v1/integrations/party", change);
+  await api(page, "DELETE", "/admin/v1/integrations/party");
+  await api(page, "DELETE", "/admin/v1/integrations/unused");
+
+  await page.goto(host.page);
+  await expect(page.getByRole("listitem").filter({ hasText: "Testformular" })).toContainText("Gelöscht");
+  await shot(page, "60-overview-deleted");
+  await page.getByRole("link", { name: long }).click();
+  await expect(page.getByText("Gelöscht am")).toBeVisible();
+  await shot(page, "61-deleted-way");
+  await page.goto(host.page + "/integrations/unused");
+  await expect(page.getByText("Gelöscht am")).toBeVisible();
+  await shot(page, "62-deleted-way-no-visitors");
+
+  const list = "**/admin/v1/integrations";
+  let release;
+  const held = new Promise((done) => (release = done));
+  await page.route(list, async (route) => { await held; await route.continue(); });
+  await page.goto(host.page + "/integrations/party");
+  await expect(page.locator(".skeleton").first()).toBeVisible();
+  await shot(page, "63-deleted-way-loading", { loading: true });
+  release();
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.route("**/admin/v1/changes*", (route) => route.fulfill({ status: 500, json: { error: "disk I/O error" } }));
+  await page.goto(host.page + "/integrations/party");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await shot(page, "64-deleted-way-error");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+
+  // the only thing left is what was deleted
+  await api(page, "DELETE", "/admin/v1/integrations/contact");
+  await page.goto(host.page);
+  await expect(page.getByRole("listitem").filter({ hasText: "Kontaktformular" })).toContainText("Gelöscht");
+  await shot(page, "65-overview-only-deleted");
 });
