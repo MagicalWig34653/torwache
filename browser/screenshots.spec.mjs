@@ -334,6 +334,12 @@ test("deleted ways", async ({ page, request }) => {
   await shot(page, "64-deleted-way-error");
   await page.unrouteAll({ behavior: "ignoreErrors" });
 
+  // over a year later: the dates of the changes now name their year
+  host.age(380);
+  await page.goto(host.page + "/integrations/party");
+  await expect(page.getByText("Gelöscht am")).toBeVisible();
+  await shot(page, "66-deleted-way-a-year-later");
+
   // the only thing left is what was deleted
   await api(page, "DELETE", "/admin/v1/integrations/contact");
   await page.goto(host.page);
