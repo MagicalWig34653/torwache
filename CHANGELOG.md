@@ -4,6 +4,7 @@ Für Betreiber: neue Einträge oben, eine Zeile je Änderung. `./update.sh` zeig
 die das laufende Image noch nicht kennt.
 
 - 24.12.2026: Sicherheit: ein Sonderzeichen in `X-Forwarded-For` versteckt die Besucheradresse nicht mehr (betraf nur Proxys, die den Wert anhängen statt ersetzen). Nichts umzustellen.
+- 24.12.2026: Passwort-Anmeldung: gleichzeitige Versuche werden gebremst (auch dann höchstens 5 Fehlversuche je Name in 5 Minuten, höchstens 2 Prüfungen auf einmal), damit niemand schneller raten oder dem Dienst den Speicher füllen kann. Nichts umzustellen.
 - 24.12.2026: Verwaltungsseite: Änderungen aus einem früheren Jahr zeigen das Jahr mit an.
 - 24.12.2026: Verwaltungsseite: beim Seitenwechsel springt der Fokus auf die Überschrift, der Verlauf lässt sich mit den Pfeiltasten lesen, eine misslungene Vorprüfung hat „Erneut versuchen“, getippte Ausnahmen gehen nicht ohne Rückfrage verloren.
 - 23.12.2026: Verwaltungsseite: Einbau-Code bricht um statt abgeschnitten zu sein, falsche Eingaben stehen am Feld, ungespeicherte Änderungen überstehen eine Abmeldung, eigene Rückfrage beim Verlassen, schmale Speichern-Leiste auf niedrigen Bildschirmen, fehlgeschlagenes Speichern lässt sich wiederholen, „Zurück“ verwirft keinen einmal gezeigten Schlüssel.
