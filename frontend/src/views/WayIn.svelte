@@ -116,7 +116,7 @@
     const here = route.path;
     if (!calm()) await new Promise((done) => setTimeout(done, 540));
     if (route.path !== here) return; // already somewhere else
-    go('/');
+    go('/', true); // nothing typed on a deleted page is worth a question
   }
 </script>
 

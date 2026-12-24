@@ -65,17 +65,21 @@ addEventListener('popstate', () => {
  * The heading may still be loading. Returns how to stop waiting.
  */
 export function focusHeading() {
-  const main = document.querySelector('main')!;
+  const before = document.activeElement;
   const found = () => {
-    const heading = main.querySelector('h1');
+    // whoever has moved on meanwhile is left where they are
+    const now = document.activeElement;
+    if (now !== before && now !== document.body && !now?.closest('dialog')) return true;
+    const heading = document.querySelector<HTMLElement>('main h1');
     if (!heading) return false;
     heading.tabIndex = -1;
     heading.focus({ preventScroll: true });
-    return true;
+    // a dialog that is still leaving keeps the focus to itself
+    return document.activeElement === heading;
   };
   if (found()) return;
   const waiting = new MutationObserver(() => found() && waiting.disconnect());
-  waiting.observe(main, { childList: true, subtree: true });
+  waiting.observe(document.body, { childList: true, subtree: true });
   return () => waiting.disconnect();
 }
 

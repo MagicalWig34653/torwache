@@ -34,18 +34,19 @@ export class Draft {
     this.patch = merge($state.snapshot(this.patch), part);
     this.work.reset();
     this.retry = false;
-    this.unchecked = false;
     const mine = ++this.#latest;
     try {
       const preview = await api('PATCH', `${this.#path()}?dry_run=true`, this.patch);
       if (mine !== this.#latest) return;
       this.preview = preview;
       this.error = '';
+      this.unchecked = false;
     } catch (e) {
       if (mine !== this.#latest) return;
       this.error = said(e);
       const status = (e as { status?: number }).status ?? 0;
-      this.unchecked = status < 400 || status >= 500;
+      // after a new sign-in (401) the check has to be asked again as well
+      this.unchecked = status < 400 || status === 401 || status >= 500;
     }
   }
 

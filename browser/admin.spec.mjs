@@ -875,6 +875,7 @@ test("hig: a new page is announced, the figures of the chart work by keyboard, n
   await nav("Übersicht");
   await expect(page.getByRole("dialog")).toContainText("Änderungen verwerfen?");
   await page.getByRole("button", { name: "Verwerfen" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Übersicht" })).toBeFocused();
 
   await nav("Zugänge");
   await page.getByRole("button", { name: "Person einladen" }).click();
