@@ -798,8 +798,40 @@ test("hig: keyboard reaches every control, nothing overflows when zoomed or in l
     await page.setViewportSize({ width, height });
     await settle(page);
     const bar = page.getByRole("region", { name: "Ungespeicherte Änderungen" });
-    await expect.poll(async () => (await bar.boundingBox()).height, { message: `save bar at ${width}` }).toBeLessThanOrEqual(70);
+    await expect.poll(async () => (await bar.boundingBox()).height, { message: `save bar at ${width}` }).toBeLessThanOrEqual(110);
+    expect(await bar.locator("p").evaluateAll((all) => all.filter((p) => p.scrollWidth > p.clientWidth).length), "text cut off").toBe(0);
     expect(await smallTargets(page), `targets at ${width}`).toEqual([]);
   }
 });
 
+
+test("hig: a failed save can be sent again, and going back never takes a key that is shown once", async ({ page }) => {
+  await setUp(page);
+  // a page to go back to
+  await page.getByRole("navigation").getByRole("link", { name: "Standardwerte" }).click();
+  await page.getByRole("navigation").getByRole("link", { name: "Übersicht" }).click();
+  await page.getByRole("button", { name: "Eingangsweg anlegen" }).click();
+  await page.getByLabel("Name", { exact: true }).fill("Kontaktformular");
+  await page.getByLabel("Website, auf der das Formular steht").fill("www.example.org");
+  await page.getByRole("button", { name: "Vorschau ansehen" }).click();
+  await page.getByRole("button", { name: "Anlegen", exact: true }).click();
+  await expect(page.getByRole("dialog")).toContainText("nur jetzt");
+  await page.goBack();
+  await expect(page.getByRole("dialog")).toContainText("nur jetzt");
+  await page.getByRole("button", { name: "Ich habe den Schlüssel gespeichert" }).click();
+
+  await page.getByRole("navigation").getByRole("link", { name: "Standardwerte" }).click();
+  await page.getByRole("combobox", { name: /Versuche je Adresse/ }).selectOption({ label: "Streng" });
+  const save = page.getByRole("button", { name: "Speichern" });
+  await expect(save).toBeEnabled();
+  const lose = (route) => route.request().url().includes("dry_run") ? route.continue() : route.abort();
+  await page.route("**/admin/v1/**", lose);
+  await save.click();
+  const bar = page.getByRole("region", { name: "Ungespeicherte Änderungen" });
+  await expect(bar.getByRole("alert")).toBeVisible();
+  await expect(bar).toContainText("Versuche je Adresse");
+  await expect(save).toBeEnabled();
+  await page.unroute("**/admin/v1/**", lose);
+  await save.click();
+  await expect(bar).toHaveCount(0);
+});

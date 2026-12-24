@@ -14,6 +14,8 @@ export class Draft {
   preview = $state<any>(null);
   error = $state('');
   busy = $state(false);
+  /** Saving failed, not the input: the same changes can be sent again. */
+  retry = $state(false);
   work = new Work();
   #path: () => string;
   #latest = 0;
@@ -29,6 +31,7 @@ export class Draft {
   async edit(part: any) {
     this.patch = merge($state.snapshot(this.patch), part);
     this.work.reset();
+    this.retry = false;
     const mine = ++this.#latest;
     try {
       const preview = await api('PATCH', `${this.#path()}?dry_run=true`, this.patch);
@@ -45,10 +48,13 @@ export class Draft {
     this.patch = {};
     this.preview = null;
     this.error = '';
+    this.retry = false;
   }
 
   async save(after: () => Promise<unknown>) {
     this.busy = true;
+    this.retry = false;
+    this.error = '';
     const sent = this.#latest;
     try {
       await this.work.run(() => api('PATCH', this.#path(), this.patch));
@@ -60,6 +66,7 @@ export class Draft {
       else await this.edit({});
     } catch (e) {
       this.error = said(e);
+      this.retry = true;
     }
     this.busy = false;
   }

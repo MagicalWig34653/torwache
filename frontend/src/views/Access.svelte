@@ -2,6 +2,7 @@
   import { api } from '$lib/api';
   import { ago, when } from '$lib/format';
   import { Load } from '$lib/load.svelte';
+  import { holdPage } from '$lib/router.svelte';
   import { session } from '$lib/session.svelte';
   import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
@@ -127,6 +128,9 @@
   }
   const history = $derived((load.data?.history ?? []).map((c: any) => ({ ...c, text: sentence(c) })));
   const mcp = `${location.origin}/mcp`;
+
+  // the key is shown only once
+  $effect(() => (dialog?.kind === 'key' ? holdPage() : undefined));
 </script>
 
 {#snippet plus()}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>{/snippet}

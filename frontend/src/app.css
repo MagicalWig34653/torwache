@@ -346,6 +346,11 @@ select {
     background: var(--wash);
     outline: 0;
   }
+
+  option:focus-visible {
+    outline: 2px solid var(--text);
+    outline-offset: -2px;
+  }
 }
 
 /* fields: the ring closes in, a corrected value gets a tick */
@@ -377,7 +382,8 @@ dialog {
   border-radius: 0;
   background: var(--surface);
   color: var(--text);
-  padding: 1.5rem 1.75rem;
+  padding: max(1.5rem, env(safe-area-inset-top)) max(1.75rem, env(safe-area-inset-right))
+    max(1.5rem, env(safe-area-inset-bottom)) max(1.75rem, env(safe-area-inset-left));
   box-shadow:
     inset 0 0 0 4px var(--surface),
     inset 0 0 0 5px var(--hairline);
@@ -570,12 +576,15 @@ button[aria-label$='entfernen']:active {
     padding-block: 0.5rem;
   }
 
-  .savebar p:not([role="alert"]) {
-    overflow: hidden;
+  /* nothing is cut off: many changes scroll inside the bar */
+  .savebar > div:first-child {
+    max-height: 5.5rem;
+    overflow-y: auto;
+  }
+
+  .savebar p {
     font-size: 0.8125rem;
-    line-height: 1.4;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.35;
   }
 }
 

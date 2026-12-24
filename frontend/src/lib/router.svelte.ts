@@ -19,6 +19,18 @@ export function guardLeaving(dirty: () => boolean) {
   };
 }
 
+let held = 0;
+/** While something is shown only once, neither "back" nor a reload takes it away. Returns how to let go. */
+export function holdPage() {
+  const unload = (e: BeforeUnloadEvent) => e.preventDefault();
+  held++;
+  addEventListener('beforeunload', unload);
+  return () => {
+    held--;
+    removeEventListener('beforeunload', unload);
+  };
+}
+
 export function go(to: string, replace = false) {
   if (!replace && isDirty()) leaving.go = () => move(to, false);
   else move(to, replace);
@@ -33,6 +45,10 @@ function move(to: string, replace: boolean) {
 }
 
 addEventListener('popstate', () => {
+  if (held) {
+    history.pushState({}, '', route.path + route.query);
+    return;
+  }
   if (isDirty()) {
     const to = location.pathname + location.search;
     history.pushState({}, '', route.path + route.query);
