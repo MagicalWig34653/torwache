@@ -28,6 +28,11 @@ async function shot(page, name, { loading = false } = {}) {
     report[`${name} ${device}`] = { overflow: Math.max(0, overflow), small: loading ? [] : await smallTargets(page) };
     // what a screen reader is given, in reading order
     if (device === "phone") writeFileSync(`${shots}/${name}.aria.txt`, await page.locator("body").ariaSnapshot());
+    // full pictures stretch the window, so what a short screen really shows needs its own picture
+    if (height <= 500 && await bar(page).count()) {
+      await settle(page);
+      await page.screenshot({ path: `${shots}/${name}__${device}-screen.png`, animations: "disabled" });
+    }
     for (const scheme of ["light", "dark"]) {
       await page.emulateMedia({ colorScheme: scheme });
       // a dialog stays in view; a page is shown in full, with the fixed menu at its end
