@@ -1,5 +1,9 @@
 export const number = (n: number) => n.toLocaleString('de-DE');
 
+/** "19.12.2026" */
+export const date = (ms: number) =>
+  new Date(ms).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+
 /** "19.12., 08:30" */
 export const when = (ms: number) =>
   new Date(ms).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });

@@ -43,7 +43,7 @@ export async function service() {
   if (!setup) throw Error(log);
   child.stderr.resume();
   return {
-    page, setup, api: `http://${api}`,
+    page, setup, dir, api: `http://${api}`,
     recoveryLink: () => execFileSync(program, ["recovery-link"], { env, encoding: "utf8" }).match(/http:\S+/)[0],
     async close() {
       if (child.kill()) await once(child, "exit");
