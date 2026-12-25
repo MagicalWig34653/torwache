@@ -28,16 +28,21 @@ struct ChallengeBody {
     action: String,
     #[serde(default)]
     automation: bool,
+    form: Option<String>,
+    #[serde(default)]
+    retry: bool,
 }
 
 #[derive(Deserialize)]
 struct SolveBody {
     challenge: String,
     nonce: u64,
+    #[serde(default)]
+    retry: bool,
 }
 
 impl Guard {
-    /// `POST …/v1/challenge`: `{sitekey, action, automation?}` → `{challenge, bits, min_age_ms}`.
+    /// `POST …/v1/challenge`: `{sitekey, action, automation?, form?, retry?}` → `{challenge, bits, min_age_ms, done_message?}`.
     pub fn browser_challenge(
         &self,
         body: &[u8],
@@ -52,26 +57,34 @@ impl Guard {
             sitekey: &b.sitekey,
             action: &b.action,
             automation: b.automation,
+            form: b.form.as_deref().unwrap_or_default(),
+            retry: b.retry,
         };
         match self.challenge(&request, origin, ip, now_ms) {
-            Ok(i) => BrowserAnswer {
-                status: 200,
-                body:
-                    json!({ "challenge": i.challenge, "bits": i.bits, "min_age_ms": i.min_age_ms })
-                        .to_string(),
-            },
+            Ok(i) => {
+                let mut body =
+                    json!({ "challenge": i.challenge, "bits": i.bits, "min_age_ms": i.min_age_ms });
+                // only said when off: otherwise the answer stays as it always was
+                if !i.done_message {
+                    body["done_message"] = false.into();
+                }
+                BrowserAnswer {
+                    status: 200,
+                    body: body.to_string(),
+                }
+            }
             Err(Rejection::UnknownSitekey) => reason(400, "bad_sitekey"),
             Err(Rejection::BadOrigin) => reason(403, "bad_origin"),
             Err(Rejection::BadRequest) => reason(400, "bad_request"),
         }
     }
 
-    /// `POST …/v1/solve`: `{challenge, nonce}` → `{token}`.
+    /// `POST …/v1/solve`: `{challenge, nonce, retry?}` → `{token}`.
     pub fn browser_solve(&self, body: &[u8], ip: IpAddr, now_ms: u64) -> BrowserAnswer {
         let Ok(b) = serde_json::from_slice::<SolveBody>(body) else {
             return reason(400, "bad_request");
         };
-        match self.solve(&b.challenge, b.nonce, ip, now_ms) {
+        match self.solve_attempt(&b.challenge, b.nonce, ip, now_ms, b.retry) {
             Ok(token) => BrowserAnswer {
                 status: 200,
                 body: json!({ "token": token }).to_string(),

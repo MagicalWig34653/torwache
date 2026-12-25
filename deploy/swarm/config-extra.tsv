@@ -1,0 +1,30 @@
+#key	group	type	default	unit	min	max	choices	apply	secret	summary
+TORWACHE_STACK	Image und Replikate	text:stackname	torwache			256		envOnly	0	Stack-Name: bestimmt Dienst, Volume und Secret-Namen.
+TORWACHE_IMAGE_TAG	Image und Replikate	text:imagetag	latest			256		envOnly	0	Image-Tag (sha-<commit>, Version oder latest); update.sh setzt ihn.
+TORWACHE_IMAGE	Image und Replikate	text:free?				256		envOnly	0	Ganzer Image-Name mit Digest; hat Vorrang vor dem Tag (Rückweg auf einen festen Stand).
+TORWACHE_CPU_LIMIT	Image und Replikate	number	0		0	256		envOnly	0	CPU-Limit, z. B. 1.5 (0 = unbegrenzt).
+TORWACHE_MEMORY_LIMIT	Image und Replikate	text:memlimit	0			256		envOnly	0	Speicher-Limit, z. B. 512M (0 = unbegrenzt).
+TORWACHE_PORT	Netz	int			1	65535		envOnly	0	Veröffentlichter Port auf dem Knoten (leer = keiner, Reverse Proxy im Stack-Netz).
+TORWACHE_PROXIES	Netz	text:free?				512		envOnly	0	Adresse oder Netz des Reverse Proxys, kommagetrennt; nur von dort gilt X-Forwarded-For.
+TORWACHE_PUBLIC_HOST	Netz	text:free?				256		envOnly	0	Eigene öffentliche Adresse für die Domain-Prüfung in der Verwaltung.
+TORWACHE_PUBLIC_IPS	Netz	text:free?				512		envOnly	0	Eigene öffentliche IP-Adressen, kommagetrennt.
+TORWACHE_DNS_SERVER	Netz	text:free?				256		envOnly	0	Eigener DNS-Server für die Domain-Prüfung.
+TORWACHE_ADMIN_ADDRESS	Netz	text:free	127.0.0.1:8081			256		envOnly	0	Adresse der Verwaltung im Container.
+TORWACHE_ADMIN_ORIGIN	Netz	text:free?				256		envOnly	0	Adresse der Verwaltungsseite wie im Browser (leer = aus).
+TORWACHE_PUBLIC_URL	Netz	text:free?				256		envOnly	0	Öffentliche Adresse von Torwache für die Einbau-Anleitung.
+TORWACHE_LIST_TOR	IP-Listen	text:free	off			512		envOnly	0	IP-Liste Tor-Ausgänge: off oder Adresse, von der sie geladen wird.
+TORWACHE_LIST_SPAMHAUS_DROP	IP-Listen	text:free	off			512		envOnly	0	IP-Liste Spamhaus DROP: off oder Adresse, von der sie geladen wird.
+TORWACHE_LIST_DATACENTER	IP-Listen	text:free	off			512		envOnly	0	IP-Liste Rechenzentren: off oder Adresse, von der sie geladen wird.
+TORWACHE_SETTINGS_FILE	Dateien	text:free	./settings.local.toml			512		envOnly	0	Startdatei; eine neue Datenbank übernimmt sie einmal.
+TORWACHE_MODE	Dateien	choice	swarm				compose|swarm	envOnly	0	Art der Installation (compose oder swarm).
+TORWACHE_IMAGE_REPO	Von den Skripten geführt	text:free?				512		envOnly	0	Führen die Skripte selbst; nicht von Hand ändern.
+TORWACHE_IMAGE_PREVIOUS	Von den Skripten geführt	text:free?				512		envOnly	0	Führen die Skripte selbst; nicht von Hand ändern.
+TORWACHE_DEPLOYED	Von den Skripten geführt	text:free?				512		envOnly	0	Führen die Skripte selbst; nicht von Hand ändern.
+TORWACHE_LAST_BACKUP	Von den Skripten geführt	text:free?				512		envOnly	0	Führen die Skripte selbst; nicht von Hand ändern.
+TORWACHE_LAST_BACKUP_UPDATE	Von den Skripten geführt	text:free?				512		envOnly	0	Führen die Skripte selbst; nicht von Hand ändern.
+TORWACHE_KEY_SECRET	Secrets	text:secretname	torwache_torwache_key			256		envOnly	0	Name des Swarm-Secrets: Schlüssel von Torwache.
+ADMIN_TOKEN_SECRET	Secrets	text:secretname	torwache_admin_token			256		envOnly	0	Name des Swarm-Secrets: Zugang zur Verwaltung.
+CONTACT_SECRET_SECRET	Secrets	text:secretname	torwache_contact_secret			256		envOnly	0	Name des Swarm-Secrets: Geheimnis der Formular-Einbindung.
+TORWACHE_KEY	Geheimnisse	text:free?				256		envOnly	1	Schlüssel von Torwache; steht nur im Swarm-Secret.
+ADMIN_TOKEN	Geheimnisse	text:free?				256		envOnly	1	Zugang zur Verwaltung; steht nur im Swarm-Secret.
+CONTACT_SECRET	Geheimnisse	text:free?				256		envOnly	1	Geheimnis der Formular-Einbindung; steht nur im Swarm-Secret.

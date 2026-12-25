@@ -4,12 +4,13 @@ Selbst betriebener Ersatz für Cloudflare Turnstile: ein kleiner Dienst in Rust 
 einem Widget ohne Framework.
 
 **Stand: im Bau.** Fertig sind die Prüfbibliothek `crates/verification`, der Dienst `crates/service` mit eigener Datenbank,
-Verwaltungs-API, MCP und Statistik, das Widget sowie [Image und Stack für Compose und Swarm](docs/deployment.md).
-Offen: die Oberfläche (PWA); der erste Einbau in ein Gastsystem (Newsletter) läuft. Testen: `cargo test --workspace`.
+Verwaltungs-API, MCP und Statistik, die [Verwaltungsseite](#verwaltungsseite), das Widget sowie [Image und Stack für Compose und Swarm](docs/deployment.md).
+Der erste Einbau in ein Gastsystem (Newsletter) ist gemergt. Testen: `cargo test --workspace`.
 
 ## Dienst
 
 ```sh
+(cd frontend && npm ci && npm run build) # Verwaltungsseite, wird ins Programm eingebettet
 cargo build --release -p service         # ergibt target/release/torwache
 torwache                                 # starten
 ```
@@ -27,6 +28,7 @@ Einbindungen, Vorgaben und Zahlen liegen in einer eigenen Datenbank (SQLite, ein
 | `TORWACHE_ADMIN_ADDRESS` | `127.0.0.1:8081` | Verwaltungs-API und MCP, nicht öffentlich machen |
 | `TORWACHE_ADMIN_TOKEN_FILE` | `/run/secrets/admin_token` | Token der Verwaltung, mindestens 32 Zeichen; ohne Datei ist sie aus |
 | `TORWACHE_ADMIN_ORIGIN` | leer | Adresse der Verwaltungsseite, z. B. `https://torwache.example.org`; schaltet die Anmeldung per Passkey ein (`http` nur für `localhost`) |
+| `TORWACHE_PUBLIC_URL` | leer | öffentliche Adresse des Dienstes für die Einbau-Anleitung, z. B. `https://check.example.org` |
 | `TORWACHE_PROXIES` | leer | Netze, deren `X-Forwarded-For` gilt, mit Komma getrennt |
 | `TORWACHE_PUBLIC_HOST` | leer | Servername, auf den der CNAME einer externen Domain zeigt |
 | `TORWACHE_PUBLIC_IPS` | leer | öffentliche IPv4/IPv6-Adressen des Servers für A/AAAA, mit Komma getrennt |
@@ -63,7 +65,7 @@ guard.flush()?; guard.prune(now_ms)?;                            // regelmäßig
 Der `Store` verbraucht Tokens genau einmal (`consume`) und hält die Zahlen (`add`, `counts`, `forget_counts`): je Zeile
 Einbindung, Name, `hour` oder `day`, Beginn und Anzahl; gleiche Zeilen addieren sich. Was je Stunde und Tag gezählt,
 summiert und wie lange behalten wird, entscheidet der Kern. `statistics` liefert je Einbindung `passed` (angenommen,
-ausgeschaltete Wege eingeschlossen), `rejected` (abgewiesen, auch ohne Token), `totals` und `series`.
+ausgeschaltete Wege eingeschlossen), `rejected` (abgewiesen mit jedem Grund, auch ohne Token und schon beim Lösen), `totals` und `series`.
 
 ## Verwaltung
 
@@ -73,21 +75,33 @@ Domain aktiv ist; `GET /admin/v1/domains` (`list_domains`), `DELETE` (`remove_do
 `GET /admin/v1/integrations/<name>/embed?domain=…` (`get_embed_code`). Schritte für DNS, Zoraxy und TLS:
 [docs/deployment.md](docs/deployment.md#eigene-domain-extern-erreichbar).
 
-Auf `TORWACHE_ADMIN_ADDRESS`, jede Anfrage mit `Authorization: Bearer <Admin-Token>` oder (nur API, nicht MCP) mit der
-Sitzung einer Passkey-Anmeldung, siehe unten. Einbindungen, Vorgaben, Statistik und Verlauf gibt es in API und MCP
-gleich; eine Oberfläche (PWA) folgt später und nutzt dieselbe API. Zugänge gibt es nur in der API (siehe unten).
+### Verwaltungsseite
+
+Mit `TORWACHE_ADMIN_ORIGIN` liefert die Verwaltungsadresse eine Oberfläche für Menschen: Eingangswege anlegen und
+ändern (Vorschau vor dem Speichern), geheime Schlüssel einmal zeigen und erneuern, Statistik mit Verlauf,
+Standardwerte, IP-Listen, Domains und Zugänge. Anmeldung per Passkey, wahlweise zusätzlich Benutzername und Passwort
+(unter „Zugänge“ einschalten). Den ersten Einrichtungslink schreibt der Dienst beim Start ins Log. Betrieb hinter
+einem Proxy: [docs/deployment.md](docs/deployment.md#verwaltungsseite-öffnen).
+
+### API und MCP
+
+Auf `TORWACHE_ADMIN_ADDRESS`, jede Anfrage mit `Authorization: Bearer <Admin-Token oder Assistenten-Schlüssel>` oder
+(nur API, nicht MCP) mit der Sitzung einer Anmeldung, siehe unten. Einbindungen, Vorgaben, Statistik und Verlauf gibt es in API und MCP
+gleich; die Verwaltungsseite nutzt dieselbe API. Zugänge gibt es nicht per MCP (siehe unten). Die früheren Werkzeugnamen `set_integration`, `remove_integration`, `set_defaults` und `get_statistics` funktionieren weiter, stehen aber nicht in der Werkzeugliste.
 
 | API | MCP-Werkzeug (`POST /mcp`) | Wirkung |
 |---|---|---|
-| `GET /admin/v1/integrations` | `list_integrations` | alle Einbindungen mit jedem geltenden Wert und seiner Herkunft, Vorgaben, IP-Listen |
+| `GET /admin/v1/integrations` | `list_integrations` | alle Einbindungen mit jedem geltenden Wert und seiner Herkunft, Vorgaben, IP-Listen; unter `removed` die in den letzten 13 Monaten gelöschten |
 | `GET /admin/v1/integrations/{name}` | `get_integration` | eine Einbindung |
-| `PATCH /admin/v1/integrations/{name}` | `set_integration` | anlegen oder ändern, wirkt sofort für neue Besucher |
-| `DELETE /admin/v1/integrations/{name}` | `remove_integration` | löschen |
+| `PATCH /admin/v1/integrations/{name}` | `create_integration`, `update_integration` | anlegen oder ändern, wirkt sofort für neue Besucher |
+| `DELETE /admin/v1/integrations/{name}` | `delete_integration` | löschen; Zahlen und Verlauf bleiben 13 Monate sichtbar |
+| `POST /admin/v1/integrations/{name}/secret` | `rotate_integration_secret` | neuen geheimen Schlüssel, nur in dieser Antwort |
 | `GET /admin/v1/defaults` | `get_defaults` | Werte für alle, die selbst nichts sagen, und jede Einbindung mit dem Wert, der für sie gilt |
-| `PATCH /admin/v1/defaults` | `set_defaults` | diese Werte ändern; `?dry_run=true` zeigt vorher, wen es betrifft |
+| `PATCH /admin/v1/defaults` | `update_defaults` | diese Werte ändern; `?dry_run=true` zeigt vorher, wen es betrifft |
 | `GET /admin/v1/ip-lists` | `get_ip_lists` | geladene IP-Listen: Zustand, Alter in Stunden, Einträge |
 | `POST /admin/v1/ip-lists/refresh` | `refresh_ip_lists` | jede geladene Liste sofort holen (Sekunden später sichtbar); die Quellen legt der Betrieb fest |
-| `GET /admin/v1/stats` | `get_statistics` | Zahlen je Einbindung; `integration`, `from`, `to` (Millisekunden), `resolution=hour\|day`; `names` gibt zu jedem Namen Art und deutschen Text |
+| `GET /admin/v1/stats` | `get_stats` | Zahlen je Einbindung; `integration`, `from`, `to` (Millisekunden), `resolution=hour\|day`; `names` gibt zu jedem Namen Art und deutschen Text |
+| `GET /admin/v1/rejections` | `get_rejections` | Abweisungen je Tag, Website, Formular, Schritt und Grund; `integration`, `from`, `to`; siehe [docs/rejections.md](docs/rejections.md) |
 | `GET /admin/v1/changes` | `list_changes` | Änderungsverlauf, neueste zuerst: wer, wann, auf welchem Weg (`api`, `mcp`, `import`), je Feld von → nach; `integration`, `limit` (1 bis 500) |
 
 Zugänge (nur API mit Sitzung einer angemeldeten Person; **kein MCP-Werkzeug**, und das Admin-Token bekommt hier 403,
@@ -95,15 +109,17 @@ damit sich ein Assistent weder selbst noch anderen Zugang gibt):
 
 | API | Wirkung |
 |---|---|
-| `POST /admin/v1/setup-links` | Link, um einen Passkey einzurichten; 15 Minuten, einmal |
-| `GET /admin/v1/passkeys` | Passkeys mit Name, Anlage und letzter Nutzung, nie die Schlüssel |
-| `DELETE /admin/v1/passkeys/{id}` | Passkey entfernen, seine Sitzungen enden mit; der letzte bleibt |
-| `GET /admin/v1/access/changes` | Verlauf der Zugänge: wer einen Link machte, wer Zugang bekam oder verlor (`limit`) |
+| `POST /admin/v1/setup-links` | Link zum Einrichten (`name`: Einladung für eine neue Person, sonst ein weiterer eigener Passkey); 15 Minuten, einmal |
+| `GET /admin/v1/people`, `DELETE /admin/v1/people/{id}` | Personen; die letzte bleibt, Entfernen beendet ihre Sitzungen |
+| `DELETE /admin/v1/passkeys/{id}` | eigenen Passkey entfernen; der letzte bleibt |
+| `PUT /admin/v1/password`, `PUT /admin/v1/settings/password-login` | eigenes Passwort; Anmeldung mit Passwort ein oder aus (Standard: aus) |
+| `GET`, `POST /admin/v1/agent-keys`, `DELETE …/{id}` | Schlüssel für Assistenten („Nur lesen“ oder „Lesen und ändern“), nur beim Anlegen sichtbar |
+| `GET /admin/v1/access/changes` | Verlauf der Zugänge (`limit`) |
 
-`PATCH` nimmt nur die zu ändernden Felder (JSON Merge Patch): `hosts`, `secret_file`, `sitekey`, `active`, `min_age`,
+`PATCH` nimmt nur die zu ändernden Felder (JSON Merge Patch): `hosts`, `secret_file`, `sitekey`, `active`, `done_message`, `min_age`,
 `pow`, `rate`, `automation`, `ip_lists`, `exempt_ips`, wie in der Beispieldatei. `null` nimmt einen Wert zurück, dann
 gilt wieder der geerbte. `?dry_run=true` zeigt das Ergebnis, ohne zu speichern; jeder andere Parameter und jeder Parameter bei `DELETE` ergibt 400 und ändert nichts. Ist etwas falsch, ändert sich nichts und
-`error` nennt den Grund. Eine neue Einbindung braucht `hosts` und `secret_file`; `hosts` sind nur Namen wie `www.example.org` (ohne `https://`, Port, Pfad und Platzhalter, Großbuchstaben werden klein gelesen), ein `sitekey` hat nur Buchstaben, Ziffern, `_` und `-`; sonst lehnt der Dienst mit 400 ab und speichert nichts (ein früher gespeicherter falscher Wert verhindert den Start nicht, er steht als `warning:` im Log, bis er geändert ist); ohne `sitekey` bekommt sie einen aus ihrem Namen (`sk_<name>_<8 Zeichen>`); die Vorschau zeigt schon denselben.
+`error` nennt den Grund. Eine neue Einbindung braucht `hosts`; `hosts` sind nur Namen wie `www.example.org` (ohne `https://`, Port, Pfad und Platzhalter, Großbuchstaben werden klein gelesen), ein `sitekey` hat nur Buchstaben, Ziffern, `_` und `-`; sonst lehnt der Dienst mit 400 ab und speichert nichts (ein früher gespeicherter falscher Wert verhindert den Start nicht, er steht als `warning:` im Log, bis er geändert ist); ohne `sitekey` bekommt sie einen aus ihrem Namen (`sk_<name>_<8 Zeichen>`); die Vorschau zeigt schon denselben.
 
 ```sh
 curl -X PATCH http://127.0.0.1:8081/admin/v1/integrations/newsletter \
@@ -116,9 +132,18 @@ niemand einen Passkey hat, schreibt der Dienst bei jedem Start einen Einrichtung
 wer ihn öffnet, richtet in 15 Minuten einmal einen Passkey ein und ist danach angemeldet. Weitere Geräte und Personen
 richtet eine angemeldete Person mit einem weiteren Link ein. Das Admin-Token gibt keinen Zugang: Es erreicht diese
 Wege nicht (403), und MCP kennt sie nicht. Der letzte Passkey lässt sich nicht entfernen. **Passkey verloren?** Wer auf der Maschine des Dienstes einen Befehl
-ausführen kann, macht einen neuen Link: `docker compose exec torwache torwache recovery-link` (mit denselben
-`TORWACHE_DB_FILE` und `TORWACHE_ADMIN_ORIGIN` wie der Dienst; er gibt die Adresse aus, 15 Minuten, einmal). Danach das neue
-Gerät einrichten und den verlorenen Passkey entfernen. Token, API und MCP erreichen diesen Weg nicht. Jeder Link, jeder neue und
+ausführen kann, macht einen neuen Link (gültig 15 Minuten, einmal; die Befehle stehen auch in
+[docs/deployment.md](docs/deployment.md#passkey-verloren)):
+
+```sh
+# Swarm (torwache ist der Stack-Name, bei älteren Stacks meist guard)
+docker exec "$(docker ps -q --filter label=com.docker.swarm.service.name=torwache_torwache)" torwache recovery-link
+# Compose, im Betriebsordner
+docker compose -f stack.yml exec torwache torwache recovery-link
+```
+
+Danach das neue
+Gerät einrichten, dabei den bisherigen Namen eingeben (dann kommt der Passkey zum eigenen Zugang), und den verlorenen Passkey entfernen. Token, API und MCP erreichen diesen Weg nicht. Jeder Link, jeder neue und
 jeder entfernte Passkey steht im Verlauf der Zugänge. Eine Sitzung ist ein Cookie (`HttpOnly`, `SameSite=Strict`, bei `https` auch `Secure`),
 sie endet nach 8 Stunden ohne Nutzung, spätestens nach 7 Tagen, und wird beim Abmelden oder beim Entfernen des Passkeys
 sofort beendet. Eine Sitzung darf nur schreiben, wenn die Anfrage von der Verwaltungsseite kommt (`Origin`); MCP
@@ -127,9 +152,10 @@ nimmt nur das Token. Die Schritte der Anmeldung (ohne Sitzung erreichbar): `POST
 `POST /admin/v1/auth/logout`. Optionen und Antworten haben die JSON-Form von `PublicKeyCredential`
 (`parseCreationOptionsFromJSON`, `toJSON`); verlangt sind ES256 und Nutzerprüfung am Gerät.
 
-Secrets bleiben Dateien und stehen weder in der Datenbank noch in Antworten. Sie werden beim Start und bei jeder
-Änderung gelesen; nach einem Wechsel des Inhalts neu starten. Fehlt beim Start eine Datei, läuft der Dienst trotzdem,
-nur diese Einbindung nimmt nichts an (`secret_missing`).
+**Geheime Schlüssel:** Legt der Dienst eine Einbindung ohne `secret_file` an, erzeugt er den Schlüssel, zeigt ihn
+einmal und speichert ihn verschlüsselt (AES-256-GCM, Schlüssel abgeleitet aus dem Signaturschlüssel). Mit
+`secret_file` bleibt er wie bisher eine Datei, die beim Start und bei jeder Änderung gelesen wird. Ein neuer
+Signaturschlüssel macht gespeicherte Schlüssel unlesbar (`secret_missing`, dann erneuern).
 
 **Zahlen:** je Einbindung Summen und Verlauf, nach Stunden 14 Tage, nach Tagen 13 Monate, ohne IP-Adressen:
 `challenge` (ausgegeben), `solved` (gelöst), `verification` (Prüfungen), `ok` (angenommen), `unchecked` (ausgeschaltet, ungeprüft), Ablehnungen nach
@@ -137,9 +163,11 @@ Grund (`used`, `expired`, `too_early`, `bad_secret`, `bad_origin` …) und Ersch
 (`rate_raised`, `rate_slowed`, `automation_raised`, `tor_raised` …). Geschrieben wird alle zehn Sekunden und beim Beenden.
 
 **Ungewöhnlich viel Betrieb:** Hat eine Einbindung in dieser oder der letzten Stunde mindestens 100 Aufgaben und mindestens
-dreimal so viele wie in ihrer üblichen Spitzenstunde, nennt die Statistik das unter `surge` (Beginn der Stunde, Aufgaben,
-üblicher Wert) und das Log einmal je Stunde. Es wird nichts erschwert. So fällt Versand über viele Adressen auf, den die
-Rate je Adresse nicht sieht; langsam verteilten Versand unter der Schwelle erkennt Torwache nicht.
+dreimal so viele wie in ihrer üblichen Spitzenstunde, oder in den letzten 24 Stunden mindestens 300 und mindestens dreimal
+so viele wie an einem üblichen Tag, nennt die Statistik das unter `surge` (Beginn und Breite des Zeitraums in Stunden,
+Aufgaben, üblicher Wert) und das Log einmal je Zeitraum. Es wird nichts erschwert. So fällt Versand über viele Adressen auf,
+den die Rate je Adresse nicht sieht. Nicht erkannt wird, was zusammen mit den echten Besuchern unter dem Dreifachen des
+Üblichen bleibt, oder unter 100 je Stunde und zugleich unter 300 in 24 Stunden.
 
 ## Widget und Wechsel von Turnstile
 
@@ -149,7 +177,7 @@ Für einen neuen Einbau dieses Element ins Formular setzen und die Funktionen de
 
 ```html
 <div class="cf-turnstile" data-sitekey="sk_contact_0001" data-action="contact"
-     data-status="visible" data-callback="ready" data-expired-callback="expired"></div>
+     data-callback="ready" data-expired-callback="expired"></div>
 <script src="https://guard.example.org/turnstile/v0/api.js" async defer></script>
 ```
 
@@ -184,14 +212,51 @@ Für einen neuen Einbau dieses Element ins Formular setzen und die Funktionen de
   Standard ist `/v1/` am Skripthost. Am Skript legt etwa `data-api-base="https://guard.example.org/custom/v1/"`
   eine andere API-Adresse fest.
 
+### Siegel im Absendeknopf
+
+Das Widget setzt ein gezeichnetes Siegel vorne in den ersten Absendeknopf (`<button>`) des Formulars: leere Ringe in
+Ruhe, wachsende Linien während der Prüfung, ein geschlossenes Siegel mit Haken, wenn sie bestanden ist, und ein
+gerissenes mit Kreuz, wenn sie nicht möglich ist. Die Knopfbeschriftung bleibt Sache der Seite. Bei reduzierter
+Bewegung stehen nur die Endbilder. `<input type="submit">` und Formulare ohne Absendeknopf bekommen kein Siegel.
+
+**Ausblenden:** `data-seal="off"` am Widget oder `seal: "off"` bei `turnstile.render`.
+
+**Gestalten:** im Stylesheet der Seite über `.torwache-seal`. Ohne Angabe ist es 42 px groß und nimmt die Textfarbe
+des Knopfs an; auf dunklen Knöpfen ist jede dritte Linie hellgrün, sonst einfarbig.
+
+```css
+.torwache-seal {
+  width: 34px;
+  height: 34px;
+  color: #ffffff;                  /* Linien, Haken */
+  --torwache-seal-accent: #bfe8cf; /* jede dritte Linie */
+}
+```
+
+`data-state` unterscheidet `idle`, `running`, `done` und `unavailable`.
+
 ### Statuszeile anpassen
 
 Mit `data-status` am Widget oder `status` bei `turnstile.render` wählen Sie die Anzeige je Formular.
-Die Option im JavaScript hat Vorrang. Bei einer erfolgreichen Prüfung unter einer Sekunde bleibt die Zeile wie bisher leer.
+Die Option im JavaScript hat Vorrang.
+
+**Für alle Formulare abschalten:** `done_message = "off"` in `[defaults]` oder je Einbindung (`"on"` ist Standard),
+im laufenden Dienst mit `PATCH /admin/v1/defaults` oder `…/integrations/{name}` und `{"done_message": "off"}`
+(MCP `set_defaults`, `set_integration`). Dann wirkt `hide-complete` auf allen Seiten, deren Formular selbst nichts
+angibt, ohne den eingebauten Code zu ändern; schon offene Seiten folgen mit ihrer nächsten Prüfung. Fehler und die
+Bitte, noch einmal abzusenden, bleiben sichtbar.
+
+**Die Zeile bleibt trotz `"off"` stehen?** Eine Angabe am Formular (`data-status`, `status`) hat Vorrang. Der frühere
+Einbau-Code dieser Anleitung enthielt `data-status="visible"`: Dieses Attribut auf Ihren Seiten entfernen.
+
+Vor einem Rückweg auf ein älteres Image den Wert mit `{"done_message": null}` zurücknehmen (bei Vorgaben und jeder
+Einbindung, die ihn setzt), sonst startet das ältere Image nicht.
+
+Bei einer erfolgreichen Prüfung unter einer Sekunde bleibt die Zeile wie bisher leer.
 
 | Wert | Während der Prüfung | Nach Abschluss |
 | --- | --- | --- |
-| `visible` (Standard, auch bei unbekanntem Wert) | sichtbar | sichtbar |
+| `visible` (ohne Angabe bei `done_message = "on"`; auch bei unbekanntem Wert) | sichtbar | sichtbar |
 | `hide-complete` | sichtbar | nur für Screenreader |
 | `screen-reader` | nur für Screenreader | nur für Screenreader |
 
@@ -241,6 +306,9 @@ HTTP 503 mit `internal-error` bedeutet, dass die Prüfung nicht verfügbar ist.
 auf freien Ports, alle Listenquellen sind aus. Die Tests senden das Kontaktformular und das
 Newsletter-Beispiel und prüfen die Antwort serverseitig. Mit `SHOTS=/tmp/widget npm test` schreibt
 Chromium Bilder der Zustände.
+Alle Ansichten der Verwaltungsseite auf Handy, Tablet, Rechner, quer und mit 200 % Zoom, hell und dunkel, leer, voll, ladend,
+mit Fehler und ohne Verbindung, dazu je Ansicht den Vorlesebaum (`*.aria.txt`), erzeugt der Lauf „Management page screenshots“ bei GitHub (von Hand oder per Push auf
+einen Zweig `shots/…`; Ergebnis als Artefakt).
 
 **Lokaler Vergleich der Schutzregeln.** Nach der Installation im Verzeichnis `browser/` auf macOS
 oder Linux `npm run check:local` ausführen und `local-results/report.html` öffnen. Das baut den

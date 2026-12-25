@@ -4,6 +4,7 @@
 
 pub mod authenticator;
 pub mod dns;
+pub mod management;
 pub mod program;
 
 use std::net::IpAddr;
@@ -136,6 +137,8 @@ pub fn contact(s: &Service, from: &str, automation: bool, now: u64) -> Result<Is
         sitekey: "sk_contact_0001",
         action: "contact",
         automation,
+        form: "",
+        retry: false,
     };
     s.challenge(&request, Some(ORIGIN_CONTACT), ip(from), now)
 }
@@ -145,6 +148,8 @@ pub fn partner(s: &Service, from: &str, now: u64) -> Result<Issued, Rejection> {
         sitekey: "sk_partner_0002",
         action: "contact",
         automation: false,
+        form: "",
+        retry: false,
     };
     s.challenge(&request, Some(ORIGIN_PARTNER), ip(from), now)
 }

@@ -19,12 +19,14 @@ mod guard;
 pub mod ip_list;
 mod names;
 mod rate;
+mod rejections;
 pub mod settings;
 mod statistics;
 
 pub use browser::BrowserAnswer;
 pub use guard::{Guard, Issued, ListStatus, Rejection, Request, SECRET_MIN, Settings};
 pub use names::{Kind, NAMES, Name, describe};
+pub use rejections::{OTHER, RejectedCount, RejectionQuery, RejectionStep, Rejections, Submission};
 pub use statistics::{
     Count, DAY_MS, HOUR_MS, IntegrationStatistics, Resolution, Slot, Statistics, StatisticsError,
     StatisticsQuery,
@@ -65,6 +67,25 @@ pub trait Store: Send + Sync {
     /// Forgets the rows of one resolution whose slot starts before `before_ms`.
     fn forget_counts(&self, resolution: Resolution, before_ms: u64) -> Result<(), String> {
         let _ = (resolution, before_ms);
+        Ok(())
+    }
+
+    /// Adds rejections by website and form: rows that agree in everything but the number add up.
+    /// A host that does not show them leaves out this and the next two.
+    fn add_rejections(&self, rows: &[RejectedCount]) -> Result<(), String> {
+        let _ = rows;
+        Ok(())
+    }
+
+    /// The rows whose day starts in `from_ms..to_ms`, in any order.
+    fn rejections(&self, from_ms: u64, to_ms: u64) -> Result<Vec<RejectedCount>, String> {
+        let _ = (from_ms, to_ms);
+        Ok(Vec::new())
+    }
+
+    /// Forgets the rows whose day starts before `before_ms`.
+    fn forget_rejections(&self, before_ms: u64) -> Result<(), String> {
+        let _ = before_ms;
         Ok(())
     }
 }
@@ -122,6 +143,8 @@ pub struct ChallengeSpec<'a> {
     pub sitekey: &'a str,
     pub action: &'a str,
     pub host: &'a str,
+    /// Id of the form on the page, empty if it has none.
+    pub form: &'a str,
     pub bits: u8,
     pub min_age_ms: u64,
 }
@@ -133,6 +156,8 @@ pub struct Confirmation {
     pub checked: bool,
     pub hostname: String,
     pub action: String,
+    /// Id of the form, empty if the embed names none.
+    pub form: String,
     /// When the token was issued.
     pub issued_ms: u64,
 }
@@ -148,6 +173,8 @@ struct Challenge {
     m: u64,
     t: u64,
     e: u64,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    f: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -163,6 +190,16 @@ struct Token {
     e: u64,
     /// How long `r` stays in the used list: longer than any token of this challenge is valid.
     l: u64,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    f: String,
+}
+
+/// What a genuine challenge or token says about the place it comes from.
+struct Place {
+    sitekey: String,
+    host: String,
+    form: String,
+    action: String,
 }
 
 /// Leading zero bits of SHA-256 over `"<challenge>:<nonce>"`.
@@ -201,6 +238,7 @@ impl SigningKey {
             m: spec.min_age_ms,
             t: now_ms,
             e: now_ms + CHALLENGE_VALID_MS,
+            f: spec.form.into(),
         };
         self.sign("challenge", &challenge)
     }
@@ -233,6 +271,7 @@ impl SigningKey {
             i: now_ms,
             e: now_ms + TOKEN_VALID_MS,
             l: c.e + TOKEN_VALID_MS,
+            f: c.f,
         };
         Ok(self.sign("token", &token))
     }
@@ -264,15 +303,31 @@ impl SigningKey {
         Ok(Confirmation {
             hostname: t.h,
             action: t.a,
+            form: t.f,
             issued_ms: t.i,
             checked: true,
         })
     }
 
-    /// Host and action of a genuine token of this integration, without consuming it.
-    fn host_and_action(&self, token: &str, sitekey: &str) -> Option<(String, String)> {
+    fn challenge_place(&self, challenge: &str) -> Option<Place> {
+        let c: Challenge = self.read("challenge", challenge).ok()?;
+        Some(Place {
+            sitekey: c.s,
+            host: c.h,
+            form: c.f,
+            action: c.a,
+        })
+    }
+
+    /// Of a genuine token, without consuming it.
+    fn token_place(&self, token: &str) -> Option<Place> {
         let t: Token = self.read("token", token).ok()?;
-        (t.s == sitekey).then_some((t.h, t.a))
+        Some(Place {
+            sitekey: t.s,
+            host: t.h,
+            form: t.f,
+            action: t.a,
+        })
     }
 
     fn mac(&self, data: &[&[u8]]) -> Hmac<Sha256> {

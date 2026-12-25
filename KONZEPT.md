@@ -1,8 +1,9 @@
 # torwache: Konzept für einen eigenen Turnstile-Ersatz in Rust
 
-Stand 21.12.2026, Fassung 5 mit **Nachtrag „Einbettung und Eigenbetrieb“** (Abschnitt 15). **Gebaut und getestet:** der Kern
+Stand 23.12.2026, Fassung 5 mit **Nachtrag „Einbettung und Eigenbetrieb“** (Abschnitt 15). **Gebaut und getestet:** der Kern
 (`verification`) samt Einbettungsschnittstelle, der Dienst mit SQLite-Datenbank, Verwaltungs-API, MCP und Statistik, IP-Listen, Widget,
-Image und Stack für Compose und Swarm (Branch `deploy`). **Offen:** die Management-PWA; der erste Einbau in ein Gastsystem (Newsletter) läuft.
+Management-PWA, Image und Stack für Compose und Swarm (Branch `deploy`). Der erste Einbau in ein Gastsystem (Newsletter) ist gemergt.
+**Offen:** die Baukarten in Abschnitt 15; die Anbindung ist nur im alten Formular-Server (PHP) gebaut, nicht gemergt und nicht ausgerollt.
 Die Entscheidungen stehen in Abschnitt 14 und in `docs/entscheidungen.md`. Zahlen zur Wirkung sind Festlegungen oder Vorschläge, keine Messwerte.
 
 Öffentliches Repository: <https://github.com/MagicalWig34653/torwache>
@@ -23,7 +24,7 @@ Abschnitt 5 zu IP-Listen).
 - Eigene API unter `/v1/`; dazu eine schmale Turnstile-Umstiegsschicht.
 - Neustart und Ablauf führen zu keiner Ablehnung durch alte Tokens; beim Update bleibt eine kurze Ausfalllücke (Abschnitt 7).
 - Entscheidungen (beschlossen am 07.12.2026): Abschnitt 14.
-- **Nachtrag 20.12.2026:** ein Kern für zwei Betriebsarten, eingebettet (zuerst im Newsletter-System, Pilot) und eigenständig mit eigener Datenbank, Management-PWA und API; Schalter und Statistik je Eingangsweg (Abschnitt 15).
+- **Nachtrag 20.12.2026:** ein Kern für zwei Betriebsarten, eingebettet (zuerst im Newsletter-System, Pilot) und eigenständig mit eigener Datenbank, Management-PWA und API; Schalter und Statistik je Eingangsweg. Nach der Vorgabe vom 21.12. sollen die Formulare die eigenständige Torwache nutzen; die Anbindung ist nur im alten Formular-Server (PHP) gebaut, noch nicht gemergt und nicht ausgerollt (Abschnitt 15).
 
 ## 1. Bedrohungsmodell
 
@@ -78,7 +79,7 @@ Aufgaben selbst werden nicht gespeichert (signiert, zustandslos). Die Rate je IP
 - `action` trennt Formulare, damit ein Token des Kontaktformulars nicht für ein anderes Formular gilt.
 - Fehlergründe sind feste Kennungen (`expired`, `used`, `bad_signature`, `wrong_action`, `bad_secret`, `before_start` für Aufgaben von vor dem Anlegen der Datenbank, `too_early` für zu früh gelöste Aufgaben bei `/v1/solve`, dazu `bad_solution`, `bad_sitekey`, `bad_origin`, `bad_request`, `unavailable`); keine Details über Signale.
 - `GET /healthz`; die Zahlen je Ergebnis und Einbindung (ohne IP) liefert die Verwaltung.
-- Verwaltet wird über Verwaltungs-API und MCP auf eigener Adresse (Abschnitt 6); Secrets bleiben Dateien. Die Management-PWA folgt (Abschnitt 15).
+- Verwaltet wird über Verwaltungs-API und MCP auf eigener Adresse (Abschnitt 6); Secrets bleiben Dateien. Für Menschen gibt es dazu die Management-PWA (Abschnitt 15).
 
 ## 4. Signale: was taugt, was ist Theater
 
@@ -93,7 +94,7 @@ Grundsatz: Was der Browser über sich selbst meldet, kann ein Angreifer fälsche
 | Signierte, ablaufende, einmalige Tokens | taugt | vom Server prüfbar, nicht fälschbar | blockiert |
 | Website- und Aktionsbindung | taugt | verhindert Weiterverwenden | blockiert |
 | Mindestalter (Zeit zwischen Ausgabe und Lösung, z. B. 1,5 s) | taugt begrenzt | vom Server gemessen; Warten kann jeder, begrenzt aber den Durchsatz je Sitzung | blockiert |
-| Proof-of-Work (SHA-256, Start etwa 2^16 Versuche) | Bremse, kein Beweis | native Rechner sind um Größenordnungen schneller als Handys; FCaptcha selbst nennt ihn eher Zeit- als Kostenschranke | blockiert |
+| Proof-of-Work (SHA-256, Start etwa 2^18 Versuche) | Bremse, kein Beweis | native Rechner sind um Größenordnungen schneller als Handys; FCaptcha selbst nennt ihn eher Zeit- als Kostenschranke | blockiert |
 | Rate je IP, steigende Schwierigkeit | taugt | vom Server gesehen; Vorsicht bei geteilten IPs (Mobilfunk, Firmen-WLAN), darum erst erschweren, dann bremsen | erschwert/bremst |
 | `navigator.webdriver` und `HeadlessChrome` im User-Agent (seit 22.12.) | billiger Hinweis | Selbstauskunft, fängt nur nachlässige Automation | nur zählen |
 | Spuren des Debug-Protokolls (CDP), Headless-Merkmale | brüchig | Wettrüsten mit jeder Browser-Version, ohne laufende Pflege wertlos | nein |
@@ -172,7 +173,7 @@ legt zwei Einbindungen an. Abschnitt 4 und 5 beschreiben die **Standardwerte**; 
 |---|---|---|---|
 | Signatur, Ablauf, Einmaligkeit, Bindung an Website und Aktion | Grundlage | **fest an** | keine; ohne sie gibt es kein Token |
 | Mindestalter | prüft hart | `on`, `off` | `seconds` = 1,5 (Bereich 0,5 bis 5) |
-| Proof-of-Work | Bremse | immer an | `bits` = 16 (Bereich 10 bis 22) |
+| Proof-of-Work | Bremse | immer an | `bits` = 18 (Bereich 10 bis 22) |
 | Rate je IP | Bremse | `on`, `off` | `window_s` = 300, `raise_at` = 40 (+2 Bit), `slow_at` = 128 (+4 Bit); ab 4 × `slow_at` in einer Stunde ebenfalls +4 Bit |
 | Automationsmerker (`navigator.webdriver`) | weiches Signal | `off`, `count`, `raise` | `extra_bits` = 2; Standardmodus `count` |
 | IP-Liste Tor | weiches Signal | `off`, `count`, `raise` | `extra_bits` = 2; Standardmodus `count` |
@@ -184,7 +185,7 @@ legt zwei Einbindungen an. Abschnitt 4 und 5 beschreiben die **Standardwerte**; 
 - **Aus** heißt: Der Mechanismus wird nicht ausgewertet, nicht gezählt und kann nichts ablehnen.
 - **Zählen** heißt: Treffer erhöhen nur einen Zähler (je Einbindung und Mechanismus, ohne IP).
 - **Erschweren** heißt: Die Aufgabe bekommt `extra_bits` mehr; mehrere weiche Treffer wirken nicht addiert, es gilt der größte Zuschlag.
-  Zusammen mit der Rate ist der Gesamtzuschlag auf 6 Bits begrenzt (Vorschlag).
+  Zusammen mit der Rate ist der Gesamtzuschlag auf 6 Bits begrenzt, und kein Zuschlag führt über 22 Bit.
   Seit 22.12.2026: Kommen von einer erschwerenden IP-Liste insgesamt `rate.slow_at` Aufgaben je Fenster, gilt für ihre Adressen 4 Bits.
 - **Sperren durch eine IP-Liste gibt es nicht** (Entscheidung 8). Ablehnen können nur Mindestalter und Rate, wie in Version 1.
 
@@ -218,7 +219,7 @@ Die Einstellungen liegen in der Datenbank. Eine **neue** Datenbank übernimmt ei
 ```toml
 [defaults]
 min_age      = { mode = "on", seconds = 1.5 }
-pow          = { bits = 16 }
+pow          = { bits = 18 }
 rate         = { mode = "on", window_s = 300, raise_at = 40, slow_at = 128 }
 automation   = { mode = "count" }
 ip_lists     = { tor = "count", spamhaus_drop = "count", datacenter = "count" }
@@ -251,7 +252,7 @@ Je Einbindung gehören dazu: Name, `sitekey`, Verweis auf das Secret, erlaubte `
   was geerbt und was eigen ist.
 - **Zahlen** je Einbindung und Mechanismus über die Verwaltung; `GET /healthz` zeigt je Einbindung nur `ok`, `weakened`, `off` oder
   `secret_missing` (Secret-Datei fehlt; nur diese Einbindung nimmt nichts an).
-- **Für Menschen** folgt die Management-PWA auf derselben API (Abschnitt 15, ersetzt Entscheidung 7); Tastatur, VoiceOver, hell und dunkel
+- **Für Menschen** gibt es die Management-PWA auf derselben API (Abschnitt 15, ersetzt Entscheidung 7); Tastatur, VoiceOver, hell und dunkel
   gelten dort.
 
 ### Wirkung auf Statuscodes und Texte bei Ablehnung
@@ -276,11 +277,11 @@ Die Einstellungen ändern, **wann** etwas passiert, nicht **wie** es nach außen
 
 | Besucher | `contact` (Tor erschweren) | `partner` (Listen aus, höhere Rate) |
 |---|---|---|
-| Privatanschluss, normal | 16 Bit, nichts weiter | 16 Bit, nichts weiter |
-| Tor-Ausgang | **18 Bit** (+2), Zähler `tor` +1 | 16 Bit, kein Zähler für Tor (aus) |
-| Rechenzentrums-IP (VPN der Partnerfirma) | 16 Bit, Zähler `datacenter` +1 (nur zählen) | 16 Bit, kein Zähler (aus) |
+| Privatanschluss, normal | 18 Bit, nichts weiter | 18 Bit, nichts weiter |
+| Tor-Ausgang | **20 Bit** (+2), Zähler `tor` +1 | 18 Bit, kein Zähler für Tor (aus) |
+| Rechenzentrums-IP (VPN der Partnerfirma) | 18 Bit, Zähler `datacenter` +1 (nur zählen) | 18 Bit, kein Zähler (aus) |
 | 60 Aufgaben in 5 Minuten hinter einer IP | ab 40 schwerer, nicht abgelehnt | unverändert, erst ab 120 schwerer |
-| 150 Aufgaben in 5 Minuten | ab 128: **20 Bit** (+4), nicht abgelehnt | unverändert, ab 400 deutlich schwerer |
+| 150 Aufgaben in 5 Minuten | ab 128: **22 Bit** (+4), nicht abgelehnt | unverändert, ab 400 deutlich schwerer |
 | Adresse aus `192.0.2.0/24` (Ausnahmeliste) | keine Ausnahmeliste: gilt wie jede andere Adresse | weiche Signale und Rate außen vor |
 
 ### Prüfliste (zusätzlich zu Abschnitt 7)
@@ -312,12 +313,14 @@ zugleich sitzen (Firmen- und Mobilfunknetze). 20 Personen in einem gemeinsamen W
 länger. Sendet über dieselbe Adresse jemand massenhaft, rechnen auch sie die schwere Aufgabe (auf schwachen Geräten einige Sekunden, bis zu eine Stunde lang), kommen aber durch.
 
 **Verteilter Versand:** Viele Adressen mit je wenigen Aufgaben bleiben unter jeder Grenze je IP. Sichtbar ist nur die Summe
-je Einbindung: Eine Stunde mit mindestens 100 Aufgaben und mindestens dem Dreifachen der üblichen Spitzenstunde (Median der
-Tagesspitzen der letzten 7 Tage, ab einem Tag Verlauf) steht als `surge` in der Statistik und einmal im Log. Das meldet nur,
-es erschwert nichts, denn eine Welle kann auch eine Aktion mit echten Menschen sein, und braucht keine IP-Adressen.
-**Nicht erreichbar** bleibt: Versand unter dieser Schwelle, ein langsames Anwachsen oder eine Welle, die länger als vier
-Tage dauert (sie wird selbst zum Üblichen), und die Zuordnung, welche Anfragen der Welle von Bots stammen. Botnetze über
-Privatanschlüsse erkennt Torwache ohne fremde Netzdaten nicht.
+je Einbindung, gemessen an zwei Zeiträumen: eine Stunde mit mindestens 100 Aufgaben und mindestens dem Dreifachen der
+üblichen Spitzenstunde, sonst die letzten 24 Stunden mit mindestens 300 Aufgaben und mindestens dem Dreifachen eines
+üblichen Tages (jeweils Median der letzten 7 Tage, ab einem vollen Tag Verlauf davor). Beides steht als `surge` in der
+Statistik und im Log. Das meldet nur, es erschwert nichts, denn eine Welle kann auch eine Aktion mit echten Menschen sein,
+und braucht keine IP-Adressen. **Nicht erreichbar** bleibt: was zusammen mit den echten Besuchern unter dem Dreifachen
+des Üblichen bleibt, oder unter 100 je Stunde und zugleich unter 300 in 24 Stunden; ein langsames Anwachsen oder eine Welle,
+die länger als vier Tage dauert (sie wird selbst zum Üblichen, bei wenig Verlauf auch früher); und die Zuordnung, welche
+Anfragen der Welle von Bots stammen. Botnetze über Privatanschlüsse erkennt Torwache ohne fremde Netzdaten nicht.
 
 ### Was Besucher erleben
 
@@ -392,10 +395,13 @@ Nicht angeboten: sichtbare Varianten, `cData`, Idempotenzschlüssel, reCAPTCHA-E
 
 ## 10. Anbindung an einen Formular-Server
 
-Ruht (Nachtrag 20.12.2026, Abschnitt 15): später, der Weg ist offen. Die Punkte unten bleiben als Vorlage stehen.
+Nach der Vorgabe vom 21.12.2026 soll der Formular-Server die eigenständige Torwache nutzen; die Anbindung ist im alten Formular-Server (PHP) gebaut, noch nicht
+gemergt und nicht ausgerollt, der neue fehlt noch (Abschnitt 15, „Formular-Backend“). Ein eingebautes Modul
+kommt später, der Weg ist offen. Die Punkte unten sind die Vorlage für beides, nicht der Stand der Anbindung.
 
 - Anbieter je Formular wählbar (`turnstile`, `own`, `off`); ohne Angabe bleibt alles wie bisher.
-- Die Adresse des Dienstes setzt nur der Betreiber, nie das Formular (sonst wäre sie ein Weg für Server-Side Request Forgery).
+- Die Adresse des Dienstes setzt nur der Betreiber, je Formular oder für die ganze Installation, nie eine Einsendung oder wer nur das
+  Formular bearbeitet (sonst wäre sie ein Weg für Server-Side Request Forgery). Diese Regel gilt auch für die gebaute Anbindung.
 - Der Server prüft zusätzlich `hostname` und `action`, mit kurzer Frist (Vorschlag 10 s).
 - Dienst nicht erreichbar: Standard ist ablehnen (503 mit `Retry-After`), nicht ungeprüft annehmen.
 - Schlüssel je Anbieter getrennt ablegen, damit Zurückschalten jederzeit geht.
@@ -404,12 +410,14 @@ Ruht (Nachtrag 20.12.2026, Abschnitt 15): später, der Weg ist offen. Die Punkte
 
 Gebaut; die Anleitung steht in `docs/deployment.md`.
 
-- Container-Image für `linux/amd64` und `linux/arm64`. Das öffentliche Paket `ghcr.io/magicalwig34653/torwache` baut ein Handstart auf `main`
-  (ADR 20.12. „Paket nach GHCR“, ADR 21.12. „Image folgt `main`“).
-- Eine Stack-Datei für Compose und Swarm, Secrets als Dateien, Healthcheck im Image, kein veröffentlichter Port. Eine Replik, Update
-  `stop-first`; während des Updates ist der Dienst kurz weg (Folgen in Abschnitt 7).
-- **Branch `deploy`:** nur die Betriebsdateien, aus `main` erzeugt; der Workflow hängt Änderungen als neuen Commit an, damit ein Server per
-  Fast-Forward aktualisiert (ADR 20.12. „Betriebsdateien aus main“).
+- Container-Image für `linux/amd64` und `linux/arm64`. Das öffentliche Paket `ghcr.io/magicalwig34653/torwache` baut `publish.yml` bei jedem Push auf `main`
+  und bei `v*`-Tags (ADR 23.12.). Ein Push rollt nichts aus.
+- Compose (`deploy/stack.yml`) oder Swarm (`deploy/swarm/`, ausgerollt nur über `scripts/swarm-deploy.sh`); Secrets liegen nie im Image,
+  Healthcheck im Image. Ein Port wird nur geöffnet, wenn `TORWACHE_PORT` gesetzt ist. Eine Replik, Update `stop-first`; während des
+  Updates ist der Dienst kurz weg (Folgen in Abschnitt 7). Anleitung für Swarm: `docs/BETRIEB.md` (ADR 23.12. „Deployment wie die Vorlage“).
+- **Branch `deploy`:** enthält nur die Betriebsdateien, nichts vom Quelltext und nichts vom Verlauf von `main`. Der Workflow erzeugt ihn aus
+  `main` und hängt Änderungen als neuen Commit an, damit ein Server per Fast-Forward aktualisiert; `update.sh` holt auf dem Server nur den
+  neuesten Stand (ADR 20.12. „Betriebsdateien aus main“).
 - Datenbank und IP-Listen liegen auf einem lokalen Volume, der Dienst ist deshalb an einen Knoten gebunden. Sicherung: Dienst stoppen, Volume
   kopieren. `SIGTERM` beendet sauber.
 - Secrets (Signaturschlüssel, Admin-Token, Secrets je Website) nie im Image oder in Logs.
@@ -431,14 +439,14 @@ Gebaut; die Anleitung steht in `docs/deployment.md`.
 
 Bau freigegeben am 07.12.2026, je Stufe eine Abnahme. Die ursprüngliche Aufteilung; Reihenfolge und Stand ab Paket 4 stehen in Abschnitt 15.
 
-| Paket | Inhalt | Stand 21.12.2026 |
+| Paket | Inhalt | Stand 23.12.2026 |
 |---|---|---|
 | 1 | Bibliothek `verification` mit Testvektoren, darunter die Auflösung der Einstellungen (Abschnitt 6) | fertig |
 | 2 | Dienst mit API, Raten und Konfiguration je Einbindung | fertig; die Datei-Konfiguration hat die Datenbank mit Verwaltungs-API und MCP abgelöst |
 | 3 | IP-Listen: Laden, Prüfen, Zählen | fertig |
 | 4 | Widget samt Umstiegsschicht und Browsertests | fertig |
 | 5 | Image und Stack, Branch `deploy` | fertig |
-| 6 | Anbindung im Formular-Server, mit E2E | **ruht:** später, Weg offen |
+| 6 | Anbindung im Formular-Server, mit E2E | über die eigenständige Torwache vorbereitet, nicht gemergt; eingebautes Modul später |
 
 ## 14. Entscheidungen
 
@@ -462,7 +470,10 @@ Bau freigegeben am 07.12.2026, je Stufe eine Abnahme. Die ursprüngliche Aufteil
 **Vorgabe (Lino, 20.12.2026):** Torwache kommt als eingebautes Modul in eigene Systeme (zuerst das Newsletter-System) **und** läuft
 auch ganz eigenständig, mit eigener Datenbank, Branch `deploy`, Management-PWA und API. Das Newsletter-System ist Pilot und erster
 Einsatzfall; Kern, Schnittstelle und Statistiken werden zuerst dafür geschnitten, der Eigenbetrieb darf danach kommen.
-Der Einbau in den Formular-Server (Abschnitt 10) kommt später, der Weg ist offen.
+Das eingebaute Modul im Formular-Server kommt später, der Weg ist offen.
+
+**Ergänzung (Lino, 21.12.2026):** Der eigenständige Betrieb ist vorgezogen, damit auch die Formulare des Formular-Servers die Torwache
+nutzen können, und zwar über den laufenden Dienst, ohne auf das Modul zu warten.
 
 ### Ein Kern, zwei Betriebsarten
 
@@ -473,7 +484,7 @@ Rate, IP-Listen und Statistik (ADR 20.12. „Schnitt des Kerns“). Es gibt kein
 |---|---|---|
 | Wer ruft den Kern auf | das Gastsystem direkt als Rust-Bibliothek | der Dienst `torwache` (Abschnitt 3) |
 | Speicher (Verbrauchsliste, Statistik, Einstellungen) | Datenbank des Gastsystems | eigene SQLite-Datei auf dem Volume, eine Instanz |
-| Einstellungen und Statistik ansehen und ändern | Oberfläche und MCP des Gastsystems | API und MCP von Torwache; die Management-PWA folgt |
+| Einstellungen und Statistik ansehen und ändern | Oberfläche und MCP des Gastsystems | API, MCP und Management-PWA von Torwache |
 | Widget | liefert das Gastsystem unter einer eigenen Route aus (Dateien liegen im Crate) | liefert der Dienst aus (Abschnitt 11) |
 | Betrieb | mit dem Gastsystem, kein eigener Container | Image und Stack, Branch `deploy` |
 
@@ -484,18 +495,45 @@ README unter „Eingebettet in ein Gastsystem“.
 Die Fehlergründe sind dieselben festen Kennungen wie in Abschnitt 3. Die IP-Listen prüft und nutzt der Kern in beiden Betriebsarten gleich
 (Abschnitt 5); das Laden aus dem Netz macht der Dienst, die Quellen bleiben Sache des Betreibers.
 
+### Einbettung ins Newsletter-System (gebaut, Pilot)
+
+- **Einschalten:** in den Einstellungen je Kunde mit Hauptschalter, darunter ein Schalter je Eingangsweg. Im Newsletter ist der Schutz
+  zunächst **aus**.
+- **Drei Wege:** Anmeldeseite unter der Systemadresse, Anmeldeseite unter der eigenen Domain des Kunden, Formulare auf der Website des
+  Kunden. Jeder Weg eines Kunden ist eine Einbindung des Kerns.
+- **Formulare:** Ist der Weg an, bringt der Einbettcode das Widget selbst mit; bereits eingefügter Code wird einmal neu kopiert.
+- **SDK:** Anmeldungen über die PHP-Bibliothek zählen zu den Formularen auf der Website. Der Browser löst die Aufgabe, der Server der
+  Website reicht die Antwort weiter. Bei dieser Anbindung bleibt Turnstile als Alternative nutzbar.
+- **Stand des Kerns:** Am 23.12.2026 baute der Pilot noch auf einem Kern auf, der eine vielgenutzte Adresse ab 128 Aufgaben in
+  5 Minuten abwies (429). Baukarte 1 hebt ihn auf den Stand, der nur noch erschwert (ADR 22.12. „Die Rate bremst“).
+- **Technik:** Das Programm bindet das Crate `verification` auf einem festen Git-Stand ein, speichert in seiner eigenen Datenbank und
+  liefert das Widget unter `/protection/` selbst aus. Es läuft kein zweiter Dienst.
+- **Statistik:** je Weg in derselben Einstellungskarte und per MCP (`signup_protection`, `signup_protection_save`).
+
+### Formular-Backend (über die eigenständige Torwache)
+
+- Der Formular-Server prüft das Token bei einer Turnstile-kompatiblen Adresse (Abschnitt 9): je Formular oder für die ganze Installation
+  statt der von Cloudflare. Beides setzt nur der Betreiber (Regel in Abschnitt 10): je Formular direkt in der Datenbank, die
+  Verwaltungsoberfläche hat dafür kein Feld. Wird das Formular dort gespeichert, löscht das den von Hand gesetzten Wert, und das
+  Formular prüft wieder bei der Vorgabe (ohne eine für die ganze Installation: Cloudflare). Das ist vor dem Umstellen zu beheben.
+  Umgestellt werden Adresse und Schlüssel; auf der Seite kommt das Skript dann von Torwache (Abschnitt 12).
+- Ohne eigene Adresse bleibt alles wie bisher. Ist die Torwache nicht erreichbar, wird abgelehnt (503), nie ungeprüft angenommen.
+- **Stand 23.12.2026:** Es gibt zwei Formular-Server. Im **alten** (PHP) ist die einstellbare Adresse gebaut und lokal gegen das
+  Torwache-Image geprüft, noch nicht gemergt und nicht ausgerollt. Der **neue** fragt noch fest bei Cloudflare (Baukarte 3).
+- Das eingebaute Modul (Aktivieren in den Einstellungen, automatisch bei den Formularen) kommt später, der Weg ist offen.
+
 ### Schalter je Eingangsweg
 
 Ein **Eingangsweg** ist eine Stelle, über die Besucher etwas absenden, beim Newsletter-System zum Beispiel die Anmeldung.
 Jeder Eingangsweg ist **eine eigene Einbindung** (eigener `sitekey`, eigene Hosts, Abschnitt 6); dazu kommt je Einbindung der Schalter
-`active` (`on`/`off`, Standard `on`). So ist Torwache je Eingangsweg einzeln ein- und ausschaltbar, und alle Einstellungen aus Abschnitt 6
+`active` (`on`/`off`, Standard des Kerns `on`; ein Gastsystem kann seine Wege zunächst ausgeschaltet anlegen). So ist Torwache je Eingangsweg einzeln ein- und ausschaltbar, und alle Einstellungen aus Abschnitt 6
 (Mindestalter, Rate, IP-Listen, Ausnahmen) gelten je Weg, mit Vererbung von den Standardwerten.
 
 | Eingangsweg | Woran erkannt | Was Torwache dort tut |
 |---|---|---|
 | Formular auf der **Kundendomain** | `Origin` ist eine eingetragene Kundendomain | Widget auf der Kundenseite, volle Prüfung |
 | **Direkte System-URL** (Seite des Gastsystems) | `Origin` ist die Adresse des Gastsystems | Widget auf der eigenen Seite, volle Prüfung |
-| **SDK im Browser** (Skript auf einer Kundenseite) | eigener `sitekey` des SDK | das SDK lädt das Widget, volle Prüfung |
+| **SDK im Browser** (Skript auf einer Kundenseite) | `sitekey` der Einbindung (im Newsletter: die der Formulare) | das SDK lädt das Widget, volle Prüfung |
 | **SDK oder API vom Server** des Kunden | kein Besucher-Browser, Zugang per API-Schlüssel | nicht möglich: eine Rechenaufgabe ohne Browser schützt nichts; Schutz über den API-Schlüssel des Gastsystems |
 
 - `active = off` heißt ehrlich aus: Das Gastsystem verlangt dort kein Token, die Statistik zeigt den Weg als „aus“. Entscheidung 10
@@ -516,15 +554,28 @@ Die Statistik ist Teil von Torwache selbst und in beiden Betriebsarten gleich:
 - **Gleiche Kennzahlen wie der Angriffs-Einblick im Formular-Backend (Karte 74ECA104):** „angenommen“ und „abgewiesen“ mit
   Grund. Nutzt das Formular-Backend Torwache, liest der Angriffs-Einblick die abgewiesenen Prüfungen aus dieser Statistik und
   zählt sie nicht selbst; es gibt keine zweite Zählung und keine doppelte Funktion.
+- **Aufschlüsselung der Abweisungen (Karte 644B1EBA):** je Website-Hostname, Formular-Kennung und Schritt als Tageszahl,
+  ohne IP und Seitenadresse ([docs/rejections.md](docs/rejections.md)).
 - **Umgesetzt (Paket 6):** `Guard::statistics` und `Store` im Kern; das Newsletter-System
   zeigt sie je Eingangsweg (Kurz-Konzept „Schutz vor automatischen Anmeldungen“ im Newsletter-Repository).
 
 ### Eigenbetrieb: Datenbank, PWA, API
 
+**So läuft die Torwache allein:** ein Container aus dem Image, gestartet mit den Dateien aus dem Branch `deploy` (Compose oder Swarm,
+Abschnitt 11), mit eigener SQLite-Datenbank auf dem Volume. Websites laden das Widget vom Dienst, ihr Server prüft das Token beim Dienst.
+Verwaltet wird auf einer eigenen, nicht öffentlichen Adresse.
+
+**Externe Domains:** Eine Website-Domain kann per CNAME oder A/AAAA auf die Torwache zeigen. Die Verwaltung nennt den nötigen DNS-Eintrag
+und prüft ihn (ADR 22.12. „Externe Domains mit DNS-Prüfung“).
+
+**Regel:** Jede Funktion gibt es für Menschen in der PWA und für Agenten als MCP-Werkzeug, je genau einmal. Ausnahme: Zugänge werden nur
+in der PWA verwaltet (Review 00091AE7).
+
 - **Gebaut:** die eigene SQLite-Datenbank für Einstellungen, Verbrauchsliste und Statistik (Abschnitt 2), Verwaltungs-API und MCP (Abschnitt 6).
   Die Startdatei wird einmal übernommen; `check`, `show`, Neuladen per Signal und Verbrauchsdatei sind entfernt (ADRs 20.12. „SQLite“,
-  „Übernahme der Konfigurationsdatei“, „Verwaltung über API und MCP“). Geheimnisse bleiben Docker-Secrets.
-- **Offen: Management-PWA.** Entscheidung 7 ist ersetzt: Statt „nur Datei“ gibt es für Menschen eine PWA auf derselben API. Sie zeigt je
+  „Übernahme der Konfigurationsdatei“, „Verwaltung über API und MCP“). Der Signaturschlüssel bleibt Docker-Secret;
+  geheime Schlüssel, die der Dienst selbst erzeugt, liegen verschlüsselt in der Datenbank (ADR 22.12. „Verwaltungsseite“).
+- **Gebaut: Management-PWA** (`frontend/`, in das Programm eingebettet). Entscheidung 7 ist ersetzt: Statt „nur Datei“ gibt es für Menschen eine PWA auf derselben API. Sie zeigt je
   Einbindung Wert, Herkunft, Schalter und Statistik mit Vorschau vor dem Speichern; Anmeldung per Passkey. Tastatur, VoiceOver, hell und
   dunkel gelten (Abschnitt 8). Konzept mit Mockups und Linos
   Entscheidungen (angenommen am 20.12., Review 00091AE7): `docs/admin-pwa/concept.pdf`.
@@ -533,11 +584,39 @@ Die Statistik ist Teil von Torwache selbst und in beiden Betriebsarten gleich:
 
 ### Reihenfolge
 
-Stand 21.12.2026:
+Stand 23.12.2026:
 
 1. **Paket 4, fertig:** Widget samt Umstiegsschicht und Browsertests; die Adresse ist einstellbar, damit ein Gastsystem es selbst ausliefern kann.
 2. **Paket 5, fertig:** Image und Stack, Branch `deploy`.
 3. **Paket 6 (neu), fertig:** Einbettung: Schnittstelle des Kerns mit `Store`, Schalter `active`, Statistik mit Verlauf.
-4. **Meilenstein 1, Newsletter-Pilot, läuft:** Einbau ins Newsletter-System (Einstellungen, Schalter je Eingangsweg, Statistik). Eigenes Konzept mit Review an Lino.
-5. **Paket 7 (neu), Meilenstein 2:** Datenbank, API und MCP **fertig**; Management-PWA **offen** (Review an Lino).
-6. **Formular-Server:** später, der Weg ist offen.
+4. **Meilenstein 1, Newsletter-Pilot, gemergt:** Einbau ins Newsletter-System (Einstellungen, Schalter je Eingangsweg, Statistik).
+5. **Paket 7 (neu), Meilenstein 2:** Datenbank, API und MCP **fertig**; Management-PWA **fertig** (kein Deploy).
+6. **Formular-Server:** über die eigenständige Torwache vorbereitet; eingebautes Modul später, der Weg ist offen.
+
+### Baukarten bis zum Ende (Stand 23.12.2026)
+
+In dieser Reihenfolge. „Fertig“ heißt je Karte: Test zuerst rot, dann grün, CI grün, kein Deploy.
+
+| Nr. | Baukarte | Neue Oberfläche | Fertig, wenn | Stand |
+|---|---|---|---|---|
+| 1 | **Newsletter: Pilot auf den aktuellen Kern** | nein | 150 Aufgaben von einer Adresse werden alle ausgegeben, die späteren schwerer; Zahlen je Weg unverändert; im Absendeknopf erscheint noch kein Siegel | gebaut, im Newsletter-Repository zum Zusammenführen |
+| 2 | **Alter Formular-Server: Anbindung abschließen** | nein | Speichern eines Formulars behält die von Hand gesetzte Prüfadresse; wer nur das Formular bearbeitet, kann sie nicht setzen; Prüfung gegen das Torwache-Image grün; gemergt (ausgerollt wird von Lino) | offen |
+| 3 | **Neuer Formular-Server: Prüfadresse einstellbar** | nein | je Formular oder für die Installation, nur durch den Betreiber; ohne Angabe wie bisher Cloudflare; Torwache nicht erreichbar heißt 503 | offen |
+| 4 | **Neuer Formular-Server: Angriffs-Einblick liest die Zahlen der Torwache** | nein | für Formulare mit Torwache stammen „abgewiesen“ und Grund aus `/admin/v1/stats`; nichts wird zweimal gezählt | offen, nach 3 |
+| 5 | **Newsletter: Siegel im Absendeknopf** | ja, erst als Bild | Lino hat das Bild auf Anmeldeseite und Formular (hell, dunkel, Handy) angenommen, dann eingeschaltet | wartet auf Bild und Ja |
+
+Keine Baukarte, weil noch nicht entschieden: das eingebaute Modul im Formular-Server, die Sperre für ein wiederkehrendes
+Netz und CrowdSec (Fallbeispiel unten). Die Seite „Schutz vor Bots“ im Newsletter hat eine eigene Karte (93BCF6BA).
+
+### Fallbeispiel Wiederholungsangriff (Anforderungen, noch nicht entschieden)
+
+Aus einem echten Vorfall im Formular-Backend: zwei Wellen an einem Tag aus demselben Netz, mit rund 200 bis 300 Anfragen je Minute.
+Daraus folgt für Torwache und den protokollierenden Server:
+
+| Anforderung | Stand |
+|---|---|
+| Ein wiederkehrendes Netz erkennen und eine längere Sperre **anbieten** (eine Sperre über 2 Stunden reichte nicht) | offen; Torwache sperrt bisher nie nach IP, sie erschwert nur (ADR 22.12.) und meldet Wellen nur je Einbindung, ohne Adressen (`surge`) |
+| Eine Meldung je Angriff (Formular und Netz) mit Beginn, Ende und Anzahl, eine Abschlussmeldung, ein neues Netz sofort eigens | offen; gehört zum Server, der protokolliert und benachrichtigt |
+| Die Besucher-IP steht im Ereignis selbst, nicht die des Website-Servers | offen, ebenfalls beim protokollierenden Server |
+| Gleiche Kennzahlen wie der Angriffs-Einblick, keine zweite Zählung | festgelegt (oben unter „Statistik“) |
+| CrowdSec (Bewertung und Sperrlisten) als Signalquelle prüfen, nie als einzige | offen; in Abschnitt 5 nicht bewertet |

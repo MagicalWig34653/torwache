@@ -229,19 +229,22 @@ fn an_agent_does_the_same_over_mcp() {
         [
             "list_integrations",
             "get_integration",
-            "set_integration",
-            "remove_integration",
-            "set_defaults",
+            "create_integration",
+            "update_integration",
+            "delete_integration",
+            "rotate_integration_secret",
+            "get_defaults",
+            "update_defaults",
             "list_domains",
             "add_domain",
             "check_domain",
             "remove_domain",
             "get_embed_code",
-            "get_statistics",
-            "get_defaults",
+            "get_stats",
+            "get_rejections",
+            "list_changes",
             "get_ip_lists",
             "refresh_ip_lists",
-            "list_changes"
         ]
     );
     for tool in tools {
@@ -252,14 +255,14 @@ fn an_agent_does_the_same_over_mcp() {
     // one core: what MCP changes, the API and the form see
     let preview = call(
         &p,
-        "set_integration",
+        "create_integration",
         json!({"name": "shop", "settings": shop(&e), "dry_run": true}),
     )
     .unwrap();
     assert_eq!(preview["saved"], false);
     let created = call(
         &p,
-        "set_integration",
+        "create_integration",
         json!({"name": "shop", "settings": shop(&e)}),
     )
     .unwrap();
@@ -275,7 +278,7 @@ fn an_agent_does_the_same_over_mcp() {
 
     call(
         &p,
-        "set_defaults",
+        "update_defaults",
         json!({"settings": {"pow": {"bits": 11}}}),
     )
     .unwrap();
@@ -283,23 +286,37 @@ fn an_agent_does_the_same_over_mcp() {
     assert_eq!(all["integrations"].as_array().unwrap().len(), 3);
     assert_eq!(all["defaults"]["pow"]["bits"], 11);
 
-    let numbers = call(&p, "get_statistics", json!({"integration": "shop"})).unwrap();
+    let numbers = call(&p, "get_stats", json!({"integration": "shop"})).unwrap();
     assert_eq!(numbers["integrations"]["shop"]["totals"]["ok"], 1);
 
     let error = call(
         &p,
-        "set_integration",
+        "update_integration",
         json!({"name": "shop", "settings": {"pow": {"bits": 99}}}),
     )
     .unwrap_err();
     assert!(error.contains("pow.bits"), "{error}");
     // no name must not reach the defaults
     let nameless = json!({"name": "", "settings": {"pow": {"bits": 22}}});
-    let error = call(&p, "set_integration", nameless).unwrap_err();
+    let error = call(&p, "update_integration", nameless).unwrap_err();
     assert!(error.contains("name"), "{error}");
     let all = call(&p, "list_integrations", json!({})).unwrap();
     assert_eq!(all["defaults"]["pow"]["bits"], 11);
     assert!(call(&p, "get_integration", json!({})).is_err());
+    call(&p, "delete_integration", json!({"name": "shop"})).unwrap();
+    assert!(call(&p, "get_integration", json!({"name": "shop"})).is_err());
+
+    // the names of before keep working (not listed): one way to create or change, and the others
+    let old = json!({"name": "shop", "settings": shop(&e)});
+    assert_eq!(
+        call(&p, "set_integration", old.clone()).unwrap()["saved"],
+        true
+    );
+    assert_eq!(call(&p, "set_integration", old).unwrap()["saved"], true);
+    let settings = json!({"settings": {"pow": {"bits": 11}}});
+    assert_eq!(call(&p, "set_defaults", settings).unwrap()["saved"], true);
+    let numbers = call(&p, "get_statistics", json!({"integration": "shop"})).unwrap();
+    assert!(numbers["integrations"]["shop"].is_object(), "{numbers}");
     call(&p, "remove_integration", json!({"name": "shop"})).unwrap();
     assert!(call(&p, "get_integration", json!({"name": "shop"})).is_err());
 
@@ -430,8 +447,8 @@ fn the_preview_of_a_new_integration_shows_the_sitekey_that_is_saved() {
     // the same over MCP, for a second integration
     let arguments =
         |dry_run: bool| json!({"name": "blog", "settings": shop(&e), "dry_run": dry_run});
-    let preview = call(&p, "set_integration", arguments(true)).unwrap();
-    let saved = call(&p, "set_integration", arguments(false)).unwrap();
+    let preview = call(&p, "create_integration", arguments(true)).unwrap();
+    let saved = call(&p, "create_integration", arguments(false)).unwrap();
     assert_eq!(
         preview["integration"]["sitekey"],
         saved["integration"]["sitekey"]
@@ -627,7 +644,7 @@ fn every_change_is_kept_with_who_when_and_what() {
     );
     call(
         &p,
-        "set_integration",
+        "update_integration",
         json!({"name": "contact", "settings": {"rate": {"slow_at": null}}}),
     )
     .unwrap();
@@ -737,4 +754,39 @@ fn the_defaults_can_be_read_by_api_and_mcp_and_say_whom_they_concern() {
             .len(),
         3
     );
+}
+
+#[test]
+fn switching_off_the_done_message_reaches_the_widget_at_once() {
+    let e = env();
+    let p = Program::start(&e, "");
+    let task = |p: &Program| {
+        let body = json!({"sitekey": "sk_contact_0001", "action": "contact"}).to_string();
+        let headers = [("Origin", "https://www.example.org")];
+        send(p.api, "POST", "/v1/challenge", &headers, &body).json()
+    };
+    // on: the answer stays as it always was
+    assert_eq!(task(&p).get("done_message"), None);
+
+    let patch = json!({"done_message": "off"});
+    let a = p.admin("PATCH", "/admin/v1/defaults", patch);
+    assert_eq!(a.status, 200, "{}", a.text);
+    assert_eq!(task(&p)["done_message"], false);
+
+    let path = "/admin/v1/integrations/contact";
+    let a = p.admin("PATCH", path, json!({"done_message": "on"})).json();
+    let shown = &a["integration"]["values"]["done_message"];
+    assert_eq!(*shown, json!({"value": "on", "from": "integration"}), "{a}");
+    assert_eq!(task(&p).get("done_message"), None);
+}
+
+#[test]
+fn the_documented_embed_code_leaves_the_done_message_to_the_setting() {
+    // what a form says wins over the setting: a fixed "visible" would make `done_message` useless
+    let readme = include_str!("../../../README.md");
+    let blocks: Vec<&str> = readme.split("```").skip(1).step_by(2).collect();
+    assert!(blocks.iter().any(|b| b.contains("cf-turnstile")));
+    for block in blocks {
+        assert!(!block.contains(r#"data-status="visible""#), "{block}");
+    }
 }

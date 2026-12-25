@@ -9,7 +9,9 @@ cleanup() {
 }
 trap cleanup EXIT
 dir=$(mktemp -d)
-daemon=$(docker run -d --privileged --network "$network" docker:29-dind)
+# the scripts of deploy/swarm need bash and curl, as every server has them; the test daemon has no internet
+printf 'FROM docker:29-dind\nRUN apk add --no-cache bash curl util-linux\n' | docker build -q -t torwache-swarm-test - >/dev/null
+daemon=$(docker run -d --privileged --network "$network" torwache-swarm-test)
 inside() { docker exec -i "$daemon" "$@"; }
 for _ in $(seq 1 30); do
     if inside docker info >/dev/null 2>&1; then break; fi
@@ -23,9 +25,9 @@ docker cp "$dir/export/." "$daemon:/op"
 # reach the running service from outside, for the check of a visitor
 # shellcheck disable=SC2016
 printf '%s\n' '#!/bin/sh' \
-    'exec docker exec -i "$(docker ps -q --filter label=com.docker.swarm.service.name=guard_torwache --filter health=healthy | head -n 1)" "$@"' |
+    'exec docker exec -i "$(docker ps -q --filter label=com.docker.swarm.service.name=${STACK_NAME:-guard}_torwache --filter health=healthy | head -n 1)" "$@"' |
     inside sh -c 'cat >/usr/local/bin/in-service && chmod +x /usr/local/bin/in-service'
-accept() { python3 -I tests/accept.py "$1" -- docker exec -i "$daemon" in-service; }
+accept() { python3 -I tests/accept.py "$1" -- docker exec -i -e STACK_NAME="${STACK_NAME:-guard}" "$daemon" in-service; }
 
 # 1: today's state, set up with the documented commands
 inside sh -es <<'SCRIPT'
@@ -36,7 +38,8 @@ for name in torwache_key admin_token contact_secret; do
 done
 docker swarm init --advertise-addr eth0 >/dev/null
 docker node update --label-add torwache=true "$(docker info -f '{{.Swarm.NodeID}}')"
-docker stack deploy --resolve-image never -c stack.yml guard
+TORWACHE_ADMIN_ORIGIN=https://admin.example.org TORWACHE_PUBLIC_URL=https://check.example.org \
+    docker stack deploy --resolve-image never -c stack.yml guard
 for attempt in $(seq 1 60); do
     id=$(docker ps -q --filter label=com.docker.swarm.service.name=guard_torwache --filter health=healthy)
     if [ -n "$id" ]; then
@@ -62,6 +65,8 @@ docker tag torwache:local torwache:next
 ./update.sh --tag local --no-pull --yes
 grep -x 'TORWACHE_MODE=swarm' .env
 grep -x 'TORWACHE_STACK=guard' .env
+grep -x 'TORWACHE_ADMIN_ORIGIN=https://admin.example.org' .env
+grep -x 'TORWACHE_PUBLIC_URL=https://check.example.org' .env
 ./backup.sh
 id=$(docker ps -q --filter label=com.docker.swarm.service.name=guard_torwache --filter health=healthy)
 docker exec -i "$id" sh -s -- changed.example.org < set-host.sh
@@ -72,9 +77,9 @@ cd /op
 export TORWACHE_IMAGE_REPO=torwache
 ./restore.sh "$(sed -n 's/^TORWACHE_LAST_BACKUP=//p' .env)" --yes
 ./update.sh --tag next --no-pull --yes
-grep -x 'TORWACHE_IMAGE=torwache:next' .env
+grep -x 'TORWACHE_IMAGE_TAG=next' .env
 ./update.sh --rollback --yes
-grep -x 'TORWACHE_IMAGE=torwache:local' .env
+grep -x 'TORWACHE_IMAGE_TAG=local' .env
 ./update.sh --redeploy --skip-backup --yes
 ./healthcheck.sh
 SCRIPT
@@ -128,7 +133,7 @@ finished() { # COMMAND...
 }
 broken_rollback
 finished ./restore.sh "$before" --yes
-grep -x 'TORWACHE_IMAGE=torwache:local' .env
+grep -x 'TORWACHE_IMAGE_TAG=local' .env
 ./healthcheck.sh
 # the second way the message names: forward again
 broken_rollback
@@ -142,16 +147,58 @@ finished ./restore.sh "$before" --yes
 SCRIPT
 accept forms.example.org
 
-# 4: empty server
+# 4: empty server, set up like every other server project (deploy/swarm from the Todolino template)
 inside sh -es <<'SCRIPT'
 cd /op
 docker stack rm guard >/dev/null
 until [ -z "$(docker ps -aq)" ] && ! docker network inspect guard_default >/dev/null 2>&1; do sleep 1; done
 docker volume rm guard_data >/dev/null
+for name in guard_torwache_key guard_admin_token guard_contact_secret; do docker secret rm "$name" >/dev/null 2>&1 || true; done
 mkdir /fresh
-cp -a stack.yml torwache.toml ./*.sh /fresh/
+cp -a . /fresh/
 cd /fresh
-TORWACHE_IMAGE_REPO=torwache ./setup.sh --mode swarm --host fresh.example.org --tag local --no-pull --yes
+rm -rf .env secrets backups settings.local.toml
+export TORWACHE_IMAGE_REPO=torwache
+# typed at a terminal as a person does it: stack, tag, website, port, proxy, own address, management page,
+# address for the embed code, confirmation
+# (stdin stays open for a moment: at its end script would close the terminal)
+{ printf '\n\nfresh.example.org\n38095\n\n\nhttps://admin.example.org\nhttps://check.example.org\nj\n'; sleep 20; } |
+    timeout 300 script -qec 'deploy/swarm/setup.sh --tag local --skip-checks' /setup.log
+grep -F 'Fertig nach' /setup.log
+test "$(stat -c %a .env)" = 600
+grep -x 'TORWACHE_STACK=torwache' .env
+grep -x 'TORWACHE_IMAGE_TAG=local' .env
+if grep -E '(KEY|TOKEN|SECRET)=[0-9a-f]{16}' .env; then exit 1; fi
+for name in torwache_torwache_key torwache_admin_token torwache_contact_secret; do docker secret inspect "$name" >/dev/null; done
+# the management page is on for a reverse proxy on the stack network, without editing anything by hand
+id=$(docker ps -q --filter label=com.docker.swarm.service.name=torwache_torwache)
+docker exec "$id" wget -qO- http://torwache:8081/admin/v1/auth/info | grep '"password_login":false'
+# the documented way back after a lost passkey, as written in README.md and docs/deployment.md
+docker exec "$id" torwache recovery-link | grep '^https://admin.example.org/'
+# the root script hands the same answers to the Swarm wizard (in an empty folder: it refuses an installed one)
+mkdir /dryrun
+cp -a . /dryrun/
+cd /dryrun
+rm -rf .env secrets backups settings.local.toml
+./setup.sh --mode swarm --admin-url https://admin.example.org/ --public-host check.example.org \
+    --stack other --tag local --host other.example.org --dry-run --yes >/dry.log 2>&1 || { cat /dry.log; exit 1; }
+env_file=$(sed -n 's/^Env-Datei: *\([^ ]*\) .*/\1/p' /dry.log)
+grep -x 'TORWACHE_PUBLIC_HOST=check.example.org' "$env_file"
+grep -x 'TORWACHE_ADMIN_ORIGIN=https://admin.example.org' "$env_file"
+grep -x 'TORWACHE_ADMIN_ADDRESS=0.0.0.0:8081' "$env_file"
+cd /fresh
+deploy/swarm/settings.sh --check
+deploy/swarm/settings.sh --set TORWACHE_PROXIES=10.0.0.5
+deploy/swarm/update.sh --tag next --no-pull --yes
+grep -x 'TORWACHE_IMAGE_TAG=next' .env
+wget -qO- http://127.0.0.1:38095/healthz | grep '"contact":"ok"'
+deploy/swarm/update.sh --rollback --yes
+grep -x 'TORWACHE_IMAGE_TAG=local' .env
+./backup.sh
+backup=$(sed -n 's/^TORWACHE_LAST_BACKUP=//p' .env)
+test -s "$backup/secrets/torwache_key"
+./restore.sh "$backup" --yes
+./healthcheck.sh
 SCRIPT
-accept fresh.example.org
-echo "Swarm: takeover, backup, restore, update, rollback, failed rollback and fresh setup passed"
+STACK_NAME=torwache accept fresh.example.org
+echo "Swarm: takeover, backup, restore, update, rollback, failed rollback and template setup passed"

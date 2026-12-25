@@ -90,6 +90,8 @@ impl Network {
 pub struct Integration {
     /// Off: nothing is checked for this way in; the settings stay.
     pub active: Setting<bool>,
+    /// Off: the widget does not show that the check is complete; screen readers still hear it.
+    pub done_message: Setting<bool>,
     pub sitekey: String,
     /// Where the stand-alone service reads the secret; a host system keeps it itself.
     pub secret_file: Option<PathBuf>,
@@ -159,6 +161,7 @@ pub struct Section {
     automation: RawSignal,
     ip_lists: RawLists,
     exempt_ips: Option<Vec<String>>,
+    done_message: Option<OnOff>,
     // last: the order of the fields decides the text for `[[defaults]]`
     active: Option<OnOff>,
 }
@@ -488,6 +491,7 @@ fn resolve(
     let ms = |s: f64| (s * 1000.0).round() as u64;
     let integration = Integration {
         active: on(pick(OnOff::On, defaults.active, own.active)),
+        done_message: on(pick(OnOff::On, defaults.done_message, own.done_message)),
         sitekey: sitekey.ok_or_else(|| missing("sitekey"))?,
         secret_file: own.secret_file.clone(),
         hosts,
@@ -497,7 +501,7 @@ fn resolve(
             defaults.min_age.seconds.map(ms),
             own.min_age.seconds.map(ms),
         ),
-        pow_bits: pick(16, defaults.pow.bits, own.pow.bits),
+        pow_bits: pick(18, defaults.pow.bits, own.pow.bits),
         rate_on: on(pick(OnOff::On, defaults.rate.mode, own.rate.mode)),
         window_s: pick(300, defaults.rate.window_s, own.rate.window_s),
         raise_at: pick(40, defaults.rate.raise_at, own.rate.raise_at),

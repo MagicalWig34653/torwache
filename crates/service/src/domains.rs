@@ -149,6 +149,80 @@ fn expected(
     (v4.into_iter().collect(), v6.into_iter().collect(), errors)
 }
 
+/// A CNAME that leads elsewhere: the A and AAAA records at its end belong to that target and cannot
+/// be changed by whoever set the CNAME, so the one sentence is about the CNAME.
+fn cname_problem(
+    report: &Report,
+    target: &Target,
+    want4: &[Ipv4Addr],
+    want6: &[Ipv6Addr],
+    [failed4, failed6]: [Option<&str>; 2],
+) -> String {
+    let mut reasons = Vec::new();
+    // an address the failed server lookup may not have delivered is not called wrong
+    let wrong4: Vec<_> = report
+        .a
+        .iter()
+        .filter(|ip| failed4.is_none() && !want4.contains(ip))
+        .collect();
+    if !wrong4.is_empty() {
+        reasons.push(if want4.is_empty() {
+            format!(
+                "Das Ziel hat die IPv4-Adresse {}, dieser Server hat keine.",
+                join(&wrong4)
+            )
+        } else {
+            format!(
+                "Über IPv4 führt er zu {} statt zu {}.",
+                join(&wrong4),
+                join(want4)
+            )
+        });
+    }
+    if report.a.is_empty() && !want4.is_empty() {
+        reasons.push("Das Ziel hat keine IPv4-Adresse.".to_string());
+    }
+    let wrong6: Vec<_> = report
+        .aaaa
+        .iter()
+        .filter(|ip| failed6.is_none() && !want6.contains(ip))
+        .collect();
+    if !wrong6.is_empty() {
+        reasons.push(if want6.is_empty() {
+            format!(
+                "Das Ziel hat die IPv6-Adresse {}, dieser Server hat keine.",
+                join(&wrong6)
+            )
+        } else {
+            format!(
+                "Über IPv6 führt er zu {} statt zu {}.",
+                join(&wrong6),
+                join(want6)
+            )
+        });
+    }
+    let fix = match target.host() {
+        Some(host) => format!("Ändere den CNAME auf {host}."),
+        None => {
+            let a = want4.first().map(|ip| format!("einen A-Eintrag auf {ip}"));
+            let aaaa = want6
+                .first()
+                .map(|ip| format!("einen AAAA-Eintrag auf {ip}"));
+            let records: Vec<_> = a.into_iter().chain(aaaa).collect();
+            format!(
+                "Entferne den CNAME und lege stattdessen {} an.",
+                records.join(" und ")
+            )
+        }
+    };
+    format!(
+        "Der CNAME von {} passt nicht zu diesem Server ({}). {} {fix}",
+        report.cname_chain[0],
+        report.cname_chain.join(" → "),
+        reasons.join(" ")
+    )
+}
+
 /// Follows the DNS of `domain` and compares it with this server. Nothing else is looked at.
 pub fn check(resolver: &dyn Resolver, domain: &str, target: &Target) -> Report {
     let mut report = Report::default();
@@ -163,10 +237,16 @@ pub fn check(resolver: &dyn Resolver, domain: &str, target: &Target) -> Report {
             .or(failed6)
             .map(|why| DnsError::Failed(why.to_string()))
             .or_else(|| errors.iter().flatten().next().cloned());
-        if let (Some(host), Some(error)) = (target.host(), host_error) {
+        if let Some(host) = target.host() {
             // the settings are there; the DNS could not tell where the server is
-            match error {
-                DnsError::Failed(why) => {
+            match host_error {
+                // the name exists but has no address
+                None => report.problems.push(format!(
+                    "Der Servername {host} hat keinen A- und keinen AAAA-Eintrag, darum ist nicht \
+                     bekannt, worauf die Domain zeigen soll. Der Betreiber des Servers legt für \
+                     {host} einen A- oder AAAA-Eintrag an oder trägt die IP-Adressen des Servers in den Server-Einstellungen ein."
+                )),
+                Some(DnsError::Failed(why)) => {
                     report.inconclusive = true;
                     report.problems.push(format!(
                         "Die Prüfung ließ sich nicht abschließen: Der DNS-Server ist nicht \
@@ -174,17 +254,18 @@ pub fn check(resolver: &dyn Resolver, domain: &str, target: &Target) -> Report {
                          nachschlagen. Das liegt nicht an deinen Einträgen. Prüfe später noch einmal."
                     ));
                 }
-                DnsError::NoSuchDomain => report.problems.push(format!(
+                Some(DnsError::NoSuchDomain) => report.problems.push(format!(
                     "Der Servername {host} hat selbst keinen DNS-Eintrag, darum ist nicht bekannt, \
                      worauf die Domain zeigen soll. Der Betreiber des Servers legt für {host} einen \
-                     A- und AAAA-Eintrag an oder stellt TORWACHE_PUBLIC_IPS ein."
+                     A- und AAAA-Eintrag an oder trägt die IP-Adressen des Servers in den Server-Einstellungen ein."
                 )),
             }
             return report;
         }
         report.problems.push(
             "Dieser Server kennt seine öffentliche Adresse nicht. Der Betreiber des Servers muss \
-             TORWACHE_PUBLIC_IPS oder TORWACHE_PUBLIC_HOST einstellen, vorher lässt sich keine \
+             den Namen oder die IP-Adressen des Servers in den Server-Einstellungen eintragen, \
+             vorher lässt sich keine \
              Domain prüfen."
                 .into(),
         );
@@ -304,12 +385,24 @@ pub fn check(resolver: &dyn Resolver, domain: &str, target: &Target) -> Report {
             ));
         }
     }
-    if report.aaaa.is_empty() && !want6.is_empty() {
+    // next to a CNAME there is no room for an AAAA record, so none is suggested
+    if report.aaaa.is_empty() && !want6.is_empty() && report.cname_chain.len() == 1 {
         report.notes.push(format!(
             "Es gibt keinen AAAA-Eintrag. Das genügt: Besucher mit IPv6 nutzen dann IPv4. Mit einem \
              AAAA-Eintrag auf {} erreichen sie den Server auch direkt.",
             first6.as_deref().unwrap_or_default()
         ));
+    }
+    // A CNAME to the server's own name is right by itself: what that name answers is this server,
+    // also if it answers differently each time it is asked (round robin, a changing address).
+    if target
+        .host()
+        .is_some_and(|host| report.cname_chain.iter().skip(1).any(|name| name == host))
+    {
+        report.problems.clear();
+    } else if report.cname_chain.len() > 1 && !report.problems.is_empty() {
+        let wrong = cname_problem(&report, target, &want4, &want6, [failed4, failed6]);
+        report.problems = vec![wrong];
     }
     if let (true, Some(why), Some(host)) = (report.problems.is_empty(), undecided, target.host()) {
         report.inconclusive = true;
@@ -356,13 +449,20 @@ fn strings(value: &Value, key: &str) -> Vec<String> {
         .collect()
 }
 
-fn status_text(row: &DomainRow) -> String {
+/// `records`: whether there are DNS entries to show next to it.
+fn status_text(row: &DomainRow, records: bool) -> String {
     let problems = strings(&row.result, "problems");
     let notes = strings(&row.result, "notes");
     match (row.checked_ms, row.active) {
-        (None, _) => format!(
+        (None, _) if records => format!(
             "Die Domain ist eingetragen, aber noch nicht geprüft. Lege die DNS-Einträge an und \
              starte dann die Prüfung. Bis dahin wird {} nicht bedient.",
+            row.name
+        ),
+        (None, _) => format!(
+            "Die Domain ist eingetragen, aber noch nicht geprüft, und {} wird nicht bedient. Der \
+             Server kennt seine eigene Adresse noch nicht, darum kann er keine DNS-Einträge \
+             nennen. Wer den Server betreut, trägt sie zuerst in den Server-Einstellungen ein.",
             row.name
         ),
         (Some(_), true) => {
@@ -385,7 +485,7 @@ impl Service {
         self.dns.as_ref().ok_or_else(|| {
             Failure::Invalid(
                 "Die DNS-Prüfung ist auf diesem Server nicht eingerichtet (kein Name-Server \
-                 gefunden). Setze TORWACHE_DNS_SERVER."
+                 gefunden). Wer den Server betreut, trägt einen in den Server-Einstellungen ein."
                     .into(),
             )
         })
@@ -433,7 +533,7 @@ impl Service {
             "active": row.active,
             "added_ms": row.added_ms,
             "checked_ms": row.checked_ms,
-            "status_text": status_text(row),
+            "status_text": status_text(row, !records.is_empty()),
             "problems": row.result.get("problems").cloned().unwrap_or(json!([])),
             "notes": row.result.get("notes").cloned().unwrap_or(json!([])),
             "cname_chain": row.result.get("cname_chain").cloned().unwrap_or(json!([])),
@@ -492,6 +592,8 @@ impl Service {
         });
         Ok(json!({
             "domains": rows.iter().map(|r| self.domain_view(r)).collect::<Vec<_>>(),
+            // said before the first domain is entered, too
+            "notice": self.notice(),
             "server": server.unwrap_or(json!({"public_host": null, "public_ips": []})),
         }))
     }

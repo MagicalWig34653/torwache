@@ -144,19 +144,22 @@ fn an_unknown_mcp_tool_is_an_error_and_every_listed_tool_is_known() {
         [
             "list_integrations",
             "get_integration",
-            "set_integration",
-            "remove_integration",
-            "set_defaults",
+            "create_integration",
+            "update_integration",
+            "delete_integration",
+            "rotate_integration_secret",
+            "get_defaults",
+            "update_defaults",
             "list_domains",
             "add_domain",
             "check_domain",
             "remove_domain",
             "get_embed_code",
-            "get_statistics",
-            "get_defaults",
+            "get_stats",
+            "get_rejections",
+            "list_changes",
             "get_ip_lists",
             "refresh_ip_lists",
-            "list_changes"
         ]
     );
     for name in names {

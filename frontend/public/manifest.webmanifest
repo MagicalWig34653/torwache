@@ -1,0 +1,10 @@
+{
+  "name": "Torwache",
+  "short_name": "Torwache",
+  "lang": "de",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#dfe8da",
+  "theme_color": "#dfe8da",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

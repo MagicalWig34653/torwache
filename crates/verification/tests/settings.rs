@@ -30,7 +30,7 @@ fn without_a_setting_the_built_in_values_apply() {
     assert_eq!(x.secret_file.as_deref(), Some("/run/secrets/x".as_ref()));
     assert_eq!(x.min_age_on, setting(true, B));
     assert_eq!(x.min_age_ms, setting(1500, B));
-    assert_eq!(x.pow_bits, setting(16, B));
+    assert_eq!(x.pow_bits, setting(18, B));
     assert_eq!(x.rate_on, setting(true, B));
     assert_eq!(x.window_s, setting(300, B));
     assert_eq!(x.raise_at, setting(40, B));
@@ -225,7 +225,7 @@ fn error_texts_are_english_and_free_of_rust_notation() {
         (
             "sitkey = 1",
             "line 6: unknown key \"sitkey\". Allowed: sitekey, secret_file, hosts, \
-             min_age, pow, rate, automation, ip_lists, exempt_ips, active",
+             min_age, pow, rate, automation, ip_lists, exempt_ips, done_message, active",
         ),
         (
             "ip_lists = { tor = \"block\" }",
@@ -358,4 +358,14 @@ fn a_sitekey_has_only_letters_digits_underscore_and_hyphen() {
     }
     let toml = MINIMAL.replace("sk_x", "Sk_Example-1");
     assert_eq!(one(&toml, "x").sitekey, "Sk_Example-1");
+}
+
+#[test]
+fn the_done_message_is_on_unless_the_defaults_or_an_integration_switch_it_off() {
+    use Level::{BuiltIn, Defaults, Integration as Own};
+    assert_eq!(one(MINIMAL, "x").done_message, setting(true, BuiltIn));
+    let all_off = format!("[defaults]\ndone_message = \"off\"\n{MINIMAL}");
+    assert_eq!(one(&all_off, "x").done_message, setting(false, Defaults));
+    let own_on = format!("{all_off}done_message = \"on\"\n");
+    assert_eq!(one(&own_on, "x").done_message, setting(true, Own));
 }

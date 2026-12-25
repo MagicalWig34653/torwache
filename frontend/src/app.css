@@ -1,0 +1,614 @@
+/* Tailwind with the Torwache design language: engraved lines, green paper, square corners.
+   No external resources; the two fonts (SIL OFL, licences in public/licenses) are part of the page. */
+@import 'tailwindcss';
+
+@custom-variant dark (@media (prefers-color-scheme: dark));
+
+@font-face {
+  font-family: 'Bodoni M';
+  src: url('./fonts/bodoni-moda-latin-600-normal.woff2') format('woff2');
+  font-weight: 600 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Franklin';
+  src: url('./fonts/libre-franklin-latin-500-normal.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+@theme inline {
+  --color-background: var(--page);
+  --color-foreground: var(--text);
+  --color-card: var(--surface);
+  --color-primary: var(--accent);
+  --color-primary-foreground: var(--on-accent);
+  --color-muted: var(--page);
+  --color-muted-foreground: var(--text-quiet);
+  --color-border: var(--line);
+  --color-input: var(--input-line);
+  --color-ring: var(--link);
+  --color-link: var(--link);
+  --color-destructive: var(--danger);
+  --color-warning: var(--warn);
+  --color-warning-bg: var(--warn-bg);
+  --color-success: var(--good);
+  --color-success-bg: var(--good-bg);
+  --color-passed: var(--passed);
+  --color-rejected: var(--rejected);
+  --radius-xs: 0;
+  --radius-sm: 0;
+  --radius-md: 0;
+  --radius-lg: 0;
+  --radius-xl: 0;
+  --font-sans: 'Franklin', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+  --font-title: 'Bodoni M', Didot, Georgia, serif;
+  --color-wash: var(--wash);
+  --color-hairline: var(--hairline);
+}
+
+:root {
+  color-scheme: light dark;
+  --text: #173d35;
+  --text-quiet: #446258;
+  --page: #dfe8da;
+  --side: #f3f7ef;
+  --surface: #f3f7ef;
+  --line: #173d35;
+  --hairline: #173d3540;
+  --input-line: #173d35;
+  --accent: #173d35;
+  --accent-hover: #2f7d5b;
+  --on-accent: #f3f7ef;
+  --link: #173d35;
+  --danger: #a8322a;
+  --warn: #8a5a00;
+  --warn-bg: transparent;
+  --good: #226b4b;
+  --good-bg: transparent;
+  --passed: #226b4b;
+  --rejected: #a8322a;
+  --wash: #173d3514;
+  --ease: cubic-bezier(0.3, 0.8, 0.3, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #d7e7d8;
+    --text-quiet: #a3bcae;
+    --page: #0f2620;
+    --side: #17352d;
+    --surface: #17352d;
+    --line: #d7e7d8;
+    --hairline: #d7e7d833;
+    --input-line: #d7e7d8;
+    --accent: #d7e7d8;
+    --accent-hover: #8fd6ae;
+    --on-accent: #17352d;
+    --link: #d7e7d8;
+    --danger: #ff9583;
+    --warn: #f0c069;
+    --good: #8fd6ae;
+    --passed: #8fd6ae;
+    --rejected: #ff9583;
+    --wash: #d7e7d81a;
+  }
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  /* sideways on a phone the notch must not cover the menu or the text */
+  padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  background: var(--page);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-weight: 500;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+@layer base {
+  h1,
+  h2,
+  .title {
+    font-family: var(--font-title);
+    font-weight: 600;
+  }
+
+  h1 {
+    font-size: 2.25rem;
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+  }
+
+  h2 {
+    font-size: 1.5625rem;
+    line-height: 1.15;
+    letter-spacing: -0.015em;
+  }
+
+  h1 + p {
+    margin-top: 0.45rem;
+  }
+
+  .title {
+    font-size: 1.25rem;
+    line-height: 1.2;
+  }
+
+  /* large engraved figures */
+  .figure {
+    font-family: var(--font-title);
+    font-weight: 600;
+    font-size: 2.375rem;
+    line-height: 1.05;
+    letter-spacing: -0.035em;
+  }
+
+  @media (min-width: 64rem) {
+    h1 {
+      font-size: 2.875rem;
+    }
+    .figure {
+      font-size: 3rem;
+    }
+  }
+}
+
+:focus-visible {
+  outline: 3px solid var(--text);
+  outline-offset: 3px;
+}
+
+/* the double frame: panels, the side menu, dialogs (a utility, so that `md:frame` works too) */
+@utility frame {
+  background: var(--surface);
+  border: 1.5px solid var(--line);
+  box-shadow:
+    inset 0 0 0 4px var(--surface),
+    inset 0 0 0 5px var(--hairline);
+}
+
+/* the ornamental band, only once per view */
+.band {
+  height: 34px;
+  border-bottom: 1.5px solid var(--line);
+  background: url('./band.svg') repeat-x left top / auto 34px;
+}
+
+@media (prefers-color-scheme: dark) {
+  .band {
+    filter: invert(1) hue-rotate(180deg) brightness(1.1);
+  }
+}
+
+/* buttons: square; a line is drawn inside on hover, a press stamps it */
+.bt {
+  position: relative;
+  min-height: 2.75rem;
+  transition:
+    background-color 0.1s,
+    background-size 0.2s var(--ease),
+    color 0.1s,
+    transform 0.1s;
+}
+
+.bt::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border: 1px solid;
+  clip-path: inset(0 100% 0 0);
+  transition:
+    clip-path 0.2s var(--ease),
+    transform 0.1s;
+  pointer-events: none;
+}
+
+@media (hover: hover) {
+  .bt:hover:not(:disabled)::after {
+    clip-path: inset(0);
+  }
+}
+
+.bt:focus-visible::after {
+  clip-path: inset(0);
+}
+
+.bt:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.bt:active:not(:disabled)::after {
+  clip-path: inset(0);
+  transform: scale(0.97, 0.82);
+}
+
+/* dangerous actions fill from the bottom while pressed or pointed at */
+.bt-danger {
+  background: linear-gradient(var(--danger), var(--danger)) bottom / 100% 0 no-repeat;
+}
+
+@media (hover: hover) {
+  .bt-danger:hover:not(:disabled) {
+    background-size: 100% 100%;
+    color: var(--surface);
+  }
+}
+
+.bt-danger:active:not(:disabled) {
+  background-size: 100% 100%;
+  color: var(--surface);
+}
+
+.lk {
+  position: relative;
+  /* one box, so that a link never breaks into two halves that are each too small */
+  display: inline-block;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* a finger needs 44 px, also where the line of text is lower; nothing moves for it */
+.lk::after {
+  content: '';
+  position: absolute;
+  inset: min(0px, 50% - 1.375rem) 0;
+}
+
+input[type='radio'] {
+  accent-color: var(--accent);
+}
+
+.lk:active {
+  text-underline-offset: 1px;
+}
+
+input:not([type='checkbox']):not([type='radio']),
+select {
+  font: inherit;
+}
+
+/* choices: the same width in their column, an own triangle, and they unfold from the field */
+select {
+  height: 2.75rem;
+  border: 1.5px solid var(--input-line);
+  border-radius: 0;
+  appearance: none;
+  background: var(--surface)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0h10L5 6z' fill='%233d7a62'/%3E%3C/svg%3E")
+    no-repeat right 0.75rem center;
+  color: var(--text);
+  padding: 0 2rem 0 0.75rem;
+  max-width: 100%;
+}
+
+@supports (appearance: base-select) {
+  select,
+  ::picker(select) {
+    appearance: base-select;
+  }
+
+  select {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-right: 0.75rem;
+    background-image: none;
+    cursor: pointer;
+  }
+
+  select::picker-icon {
+    transition: rotate 0.2s var(--ease);
+  }
+
+  select:open::picker-icon {
+    rotate: 180deg;
+  }
+
+  ::picker(select) {
+    border: 1.5px solid var(--input-line);
+    background: var(--surface);
+    color: var(--text);
+    padding: 0;
+    clip-path: inset(0 0 100% 0);
+    transition:
+      clip-path 0.2s var(--ease),
+      display 0.2s allow-discrete,
+      overlay 0.2s allow-discrete;
+  }
+
+  select:open::picker(select) {
+    clip-path: inset(0);
+  }
+
+  @starting-style {
+    select:open::picker(select) {
+      clip-path: inset(0 0 100% 0);
+    }
+  }
+
+  option {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    padding: 0 0.75rem;
+  }
+
+  option:hover,
+  option:focus-visible {
+    background: var(--wash);
+    outline: 0;
+  }
+
+  option:focus-visible {
+    outline: 2px solid var(--text);
+    outline-offset: -2px;
+  }
+}
+
+/* fields: the ring closes in, a corrected value gets a tick */
+input:focus-visible {
+  animation: ring 0.2s var(--ease);
+}
+
+@keyframes ring {
+  from {
+    outline-offset: -4px;
+  }
+}
+
+input[data-ok] {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%233d7a62' stroke-width='2.6'%3E%3Cpath d='M5 13l4 4L19 7'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.6rem center;
+  padding-right: 2.25rem;
+}
+
+dialog {
+  margin: 0 0 0 auto;
+  width: min(30rem, 100vw);
+  max-width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow-y: auto;
+  border: 1.5px solid var(--line);
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--text);
+  padding: max(1.5rem, env(safe-area-inset-top)) max(1.75rem, env(safe-area-inset-right))
+    max(1.5rem, env(safe-area-inset-bottom)) max(1.75rem, env(safe-area-inset-left));
+  box-shadow:
+    inset 0 0 0 4px var(--surface),
+    inset 0 0 0 5px var(--hairline);
+}
+
+dialog[open] {
+  animation: slip 0.32s var(--ease);
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.55);
+}
+
+@keyframes slip {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+/* a button at work: a thread runs along its foot, then a tick is written or the frame tears */
+.bt[data-work='busy']::before {
+  content: '';
+  position: absolute;
+  inset: auto 3px 3px;
+  height: 3px;
+  background: repeating-linear-gradient(90deg, currentColor 0 8px, transparent 8px 14px);
+  animation: thread 0.45s linear infinite;
+}
+
+.bt[data-work='fail'] {
+  animation: tear 0.32s;
+}
+
+.tick path {
+  stroke-dasharray: 30;
+  animation: pen 0.32s ease-out;
+}
+
+@keyframes thread {
+  to {
+    background-position: 14px 0;
+  }
+}
+
+@keyframes pen {
+  from {
+    stroke-dashoffset: 30;
+  }
+}
+
+@keyframes tear {
+  20% {
+    translate: -5px;
+  }
+  45% {
+    translate: 4px;
+  }
+  70% {
+    translate: -2px;
+  }
+}
+
+/* text buttons and small signs answer a press */
+.lk {
+  transition: text-underline-offset 0.1s;
+}
+
+button[aria-label$='entfernen'] {
+  transition: rotate 0.2s var(--ease);
+}
+
+button[aria-label$='entfernen']:active {
+  rotate: -18deg;
+}
+
+/* the chosen entry of the time range and of the menu: the mark travels */
+.segmented::before,
+.menu::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: -1;
+  width: var(--w);
+  height: var(--h);
+  translate: var(--x) var(--y);
+  opacity: 0;
+  transition:
+    translate 0.24s var(--ease),
+    width 0.24s var(--ease),
+    height 0.24s var(--ease);
+  pointer-events: none;
+}
+
+.segmented[data-marked]::before {
+  opacity: 1;
+  background: var(--accent);
+}
+
+.menu[data-marked]::before {
+  opacity: 1;
+  box-shadow: inset 0 4px var(--accent);
+}
+
+@media (min-width: 48rem) {
+  .menu[data-marked]::before {
+    background: var(--wash);
+    box-shadow: inset 4px 0 var(--accent);
+  }
+}
+
+/* a row answers: the seal lifts, the arrow moves on */
+.row .seal,
+.row .arrow {
+  transition:
+    scale 0.2s var(--ease),
+    margin 0.2s var(--ease);
+}
+
+@media (hover: hover) {
+  .row:hover .seal {
+    scale: 1.08;
+  }
+  .row:hover .arrow {
+    margin-right: -4px;
+  }
+}
+
+.row:active .arrow {
+  margin-right: -6px;
+}
+
+/* a page runs in like a sheet */
+.page-in {
+  animation: sheet 0.22s var(--ease);
+}
+
+@keyframes sheet {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+}
+
+/* a short message is stamped on */
+.stamped {
+  animation: stamp 0.16s ease-out;
+}
+
+@keyframes stamp {
+  from {
+    scale: 1.07;
+    opacity: 0.2;
+  }
+}
+
+.tears {
+  /* stamped around their own middle, not around the corner of the chart */
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: stamp 0.32s ease-out;
+}
+
+/* placeholders in the shape of the content while it loads */
+.skeleton {
+  background: var(--wash);
+  border-bottom: 1.5px solid var(--hairline);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* the save bar; how it rolls up and in is in lib/motion.ts */
+.savebar {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.savebar :focus-visible {
+  outline-color: var(--on-accent);
+}
+
+/* landscape phones and 200 % zoom: one row, or the bar and the bottom menu cover half the page */
+@media (max-height: 500px) and (min-width: 30rem) {
+  .savebar {
+    flex-wrap: nowrap;
+    padding-block: 0.5rem;
+  }
+
+  /* nothing is cut off: many changes scroll inside the bar */
+  .savebar > div:first-child {
+    max-height: 5.5rem;
+    overflow-y: auto;
+  }
+
+  .savebar p {
+    font-size: 0.8125rem;
+    line-height: 1.35;
+  }
+}
+
+@media (max-width: 22.4em) {
+  .figure {
+    font-size: 1.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  ::picker(select),
+  select::picker-icon {
+    transition: none !important;
+  }
+}
+
+/* focused only to be read out after a change of page; there is nothing to operate */
+h1[tabindex="-1"]:focus {
+  outline: none;
+}

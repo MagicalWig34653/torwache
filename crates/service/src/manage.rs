@@ -6,13 +6,13 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
-use verification::settings::{Integration, IpList, Level, Mode, Setting, Signal};
+use verification::settings::{self, ConfigFile, Integration, IpList, Level, Mode, Setting, Signal};
 
 use verification::StatisticsError;
-pub use verification::StatisticsQuery;
+pub use verification::{RejectionQuery, StatisticsQuery};
 
-use crate::db::{Author, ChangeRow};
-use crate::{Problems, Service, build, http};
+use crate::db::{Author, ChangeRow, HISTORY_KEPT_MS, SecretChange};
+use crate::{Problems, Service, Stored, build, http, secrets};
 
 #[derive(Debug)]
 pub enum Failure {
@@ -23,6 +23,8 @@ pub enum Failure {
     Denied(String),
     /// The database failed.
     Storage(String),
+    /// Too many attempts, try later.
+    TooMany(String),
 }
 
 impl Failure {
@@ -31,7 +33,8 @@ impl Failure {
             Failure::NotFound(m)
             | Failure::Invalid(m)
             | Failure::Denied(m)
-            | Failure::Storage(m) => m,
+            | Failure::Storage(m)
+            | Failure::TooMany(m) => m,
         }
     }
 }
@@ -143,6 +146,7 @@ fn values(i: &Integration, loaded: &[IpList]) -> Value {
         .collect();
     json!({
         "active": on(&i.active),
+        "done_message": on(&i.done_message),
         "hosts": value(i.hosts.value.clone(), &i.hosts),
         "min_age": {
             "mode": on(&i.min_age_on),
@@ -173,8 +177,11 @@ fn view(
     loaded: &[IpList],
 ) -> Value {
     let (secret_missing, wrong_value) = problems.faults(name);
+    let title = own.and_then(|o| o["title"].as_str()).unwrap_or(name);
     let mut shown = json!({
         "name": name,
+        "title": title,
+        "secret_source": if i.secret_file.is_some() { "file" } else { "stored" },
         "state": i.state(secret_missing, wrong_value),
         "sitekey": i.sitekey,
         "secret_file": i.secret_file,
@@ -198,6 +205,22 @@ fn check_name(name: &str) -> Result<(), Failure> {
         "the name may have up to 64 letters, digits, \"_\" and \"-\" and starts with a letter \
          or digit"
             .into(),
+    ))
+}
+
+/// The name people see: one line, not too long.
+fn check_title(body: &Value) -> Result<(), Failure> {
+    let Some(title) = body.get("title") else {
+        return Ok(());
+    };
+    let fits = title.as_str().is_some_and(|t| {
+        !t.trim().is_empty() && t.chars().count() <= 80 && !t.chars().any(char::is_control)
+    });
+    if fits {
+        return Ok(());
+    }
+    Err(Failure::Invalid(
+        "the title is one line of up to 80 characters".into(),
     ))
 }
 
@@ -318,9 +341,30 @@ impl Service {
             .collect()
     }
 
-    /// Age, size and state of the loaded IP lists.
+    /// Age, size and state of the loaded IP lists, with how often each matched in the last
+    /// seven days.
     pub fn ip_lists(&self, now_ms: u64) -> Result<Value, Failure> {
-        Ok(json!({"ip_lists": self.ip_list_views(now_ms)}))
+        let query = StatisticsQuery {
+            from: Some(now_ms.saturating_sub(7 * 24 * 3_600_000)),
+            resolution: Some(verification::Resolution::Day),
+            ..StatisticsQuery::default()
+        };
+        let statistics = self.statistics(&query, now_ms)?;
+        let sum = |name: &str| -> u64 {
+            statistics["integrations"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .filter_map(|(_, i)| i["totals"][name].as_u64())
+                .sum()
+        };
+        let mut lists = self.ip_list_views(now_ms);
+        for list in &mut lists {
+            let name = list["name"].as_str().unwrap_or_default().to_string();
+            list["hits"] = sum(&format!("{name}_hit")).into();
+            list["raised"] = sum(&format!("{name}_raised")).into();
+        }
+        Ok(json!({"ip_lists": lists}))
     }
 
     /// The defaults as written, and every integration with what applies to it and from where.
@@ -330,12 +374,32 @@ impl Service {
         Ok(json!({
             "defaults": sections.get("").cloned().unwrap_or_else(|| json!({})),
             "integrations": self.views(&sections, &self.settings(), &problems),
+            "values": self.default_values(&sections)?,
         }))
     }
 
-    /// The defaults, every integration and the IP lists.
+    /// The integrations deleted within the last 13 months, newest first. Only their statistics
+    /// and changes are left to see, so no setting is part of this.
+    fn removed(&self, now_ms: u64) -> Result<Vec<Value>, Failure> {
+        let rows = self.db.removed(now_ms).map_err(Failure::Storage)?;
+        Ok(rows
+            .into_iter()
+            .map(|(name, removed_at, before)| {
+                json!({
+                    "title": before["title"].as_str().unwrap_or(&name),
+                    "name": name,
+                    "state": "removed",
+                    "removed_at": removed_at,
+                    "visible_until": removed_at + HISTORY_KEPT_MS,
+                })
+            })
+            .collect())
+    }
+
+    /// The defaults, every integration, the deleted ones and the IP lists.
     pub fn overview(&self, now_ms: u64) -> Result<Value, Failure> {
         let mut shown = self.defaults()?;
+        shown["removed"] = self.removed(now_ms)?.into();
         shown["ip_lists"] = self.ip_list_views(now_ms).into();
         Ok(shown)
     }
@@ -357,6 +421,29 @@ impl Service {
         ))
     }
 
+    /// Every value that applies where an integration says nothing itself.
+    fn default_values(&self, sections: &BTreeMap<String, Value>) -> Result<Value, Failure> {
+        let own = sections.get("").cloned().unwrap_or_else(|| json!({}));
+        // resolved like the values of an integration, so that there is one way to inherit
+        let mut probe = own.clone();
+        if let Some(map) = probe.as_object_mut() {
+            map.remove("title");
+        }
+        let file: ConfigFile = serde_json::from_value(json!({
+            "defaults": probe,
+            "integration": {"probe": {"sitekey": "probe", "hosts": ["probe.example.org"]}},
+        }))
+        .map_err(|e| Failure::Storage(e.to_string()))?;
+        let all = settings::resolve_all_with(&file, self.loaded_lists(), |_, _| Ok(()))
+            .map_err(|e| Failure::Storage(e.to_string()))?;
+        let mut shown = values(&all["probe"], self.loaded_lists());
+        // the websites of an integration are its own; the probe only needs some to resolve
+        if own.get("hosts").is_none() {
+            shown["hosts"] = json!({"value": [], "from": "built_in"});
+        }
+        Ok(shown)
+    }
+
     /// Changes one section (the empty name: the defaults). `edit` gets what is there and returns
     /// what shall be there; `answer` describes the result. Nothing is kept with `dry_run` or if
     /// anything is wrong.
@@ -365,17 +452,32 @@ impl Service {
         name: &str,
         dry_run: bool,
         author: &Author,
-        edit: impl FnOnce(Option<Value>) -> Result<Option<Value>, Failure>,
+        edit: impl FnOnce(Option<Value>) -> Result<(Option<Value>, SecretChange), Failure>,
         answer: impl FnOnce(&BTreeMap<String, Value>, &verification::Settings, &Problems) -> Value,
     ) -> Result<Value, Failure> {
         let mut problems = self.problems();
         let mut sections = self.sections()?;
-        let after = edit(sections.remove(name))?;
+        let mut rows = self.db.secrets().map_err(Failure::Storage)?;
+        let (after, secret) = edit(sections.remove(name))?;
+        match &secret {
+            SecretChange::Keep => {}
+            SecretChange::Set(sealed) => {
+                rows.insert(name.into(), sealed.clone());
+            }
+            SecretChange::Remove => {
+                rows.remove(name);
+            }
+        }
         if let Some(body) = &after {
             sections.insert(name.into(), body.clone());
         }
+        let stored = Stored {
+            sealer: &self.sealer,
+            rows: &rows,
+        };
         let (settings, new_problems) = build(
             &sections,
+            &stored,
             self.loaded_lists(),
             |changed| changed == name,
             false,
@@ -385,7 +487,7 @@ impl Service {
         answer["saved"] = (!dry_run).into();
         if !dry_run {
             self.db
-                .save(name, after.as_ref(), author, http::now_ms())
+                .save(name, after.as_ref(), &secret, author, http::now_ms())
                 .map_err(Failure::Storage)?;
             self.guard.replace(settings);
             *problems = new_problems;
@@ -397,7 +499,21 @@ impl Service {
         Ok(answer)
     }
 
-    /// Creates an integration or changes the fields named in `patch`.
+    fn integration_answer(
+        &self,
+        name: &str,
+    ) -> impl FnOnce(&BTreeMap<String, Value>, &verification::Settings, &Problems) -> Value {
+        move |sections, settings, problems| {
+            let shown = settings
+                .integrations()
+                .get(name)
+                .map(|i| view(name, i, sections.get(name), problems, self.loaded_lists()));
+            json!({"integration": shown})
+        }
+    }
+
+    /// Creates an integration or changes the fields named in `patch`. A new one without a
+    /// `secret_file` gets a secret, which is part of this one answer and never shown again.
     pub fn set_integration(
         &self,
         name: &str,
@@ -405,6 +521,7 @@ impl Service {
         dry_run: bool,
         author: &Author,
     ) -> Result<Value, Failure> {
+        let mut made = None;
         let edit = |own: Option<Value>| {
             let new = own.is_none();
             // the empty name stands for the defaults, which have their own operation
@@ -412,32 +529,54 @@ impl Service {
                 check_name(name)?;
             }
             let mut body = patched(own, patch)?;
+            check_title(&body)?;
+            let mut change = SecretChange::Keep;
             if new && body.get("sitekey").is_none() {
                 // from the name, so that the preview shows the key that is saved
                 let digest = Sha256::digest(name.as_bytes());
                 let suffix = u32::from_be_bytes([digest[0], digest[1], digest[2], digest[3]]);
                 body["sitekey"] = format!("sk_{name}_{suffix:08x}").into();
             }
-            Ok(Some(body))
+            if new && body.get("secret_file").is_none() {
+                let secret = secrets::generate();
+                change = SecretChange::Set(self.sealer.seal(name, &secret));
+                made = Some(secret);
+            }
+            // a file takes over: the stored secret would only be a second one
+            if !new && patch.get("secret_file").is_some_and(|f| !f.is_null()) {
+                change = SecretChange::Remove;
+            }
+            Ok((Some(body), change))
         };
-        self.change(
-            name,
-            dry_run,
-            author,
-            edit,
-            |sections, settings, problems| {
-                let shown = settings
-                    .integrations()
-                    .get(name)
-                    .map(|i| view(name, i, sections.get(name), problems, self.loaded_lists()));
-                json!({"integration": shown})
-            },
-        )
+        let mut answer = self.change(name, dry_run, author, edit, self.integration_answer(name))?;
+        // a preview shows no secret: it would not be the one that gets saved
+        if let Some(secret) = made.filter(|_| !dry_run) {
+            answer["secret"] = secret.into();
+        }
+        Ok(answer)
+    }
+
+    /// Makes a new secret; the old one is no good from now on.
+    pub fn rotate_secret(&self, name: &str, author: &Author) -> Result<Value, Failure> {
+        let secret = secrets::generate();
+        let sealed = self.sealer.seal(name, &secret);
+        let edit = |own: Option<Value>| match own {
+            Some(mut body) if !name.is_empty() => {
+                if let Some(map) = body.as_object_mut() {
+                    map.remove("secret_file");
+                }
+                Ok((Some(body), SecretChange::Set(sealed)))
+            }
+            _ => Err(missing(name)),
+        };
+        let mut answer = self.change(name, false, author, edit, self.integration_answer(name))?;
+        answer["secret"] = secret.into();
+        Ok(answer)
     }
 
     pub fn remove_integration(&self, name: &str, author: &Author) -> Result<Value, Failure> {
         let edit = |own: Option<Value>| match own {
-            Some(_) if !name.is_empty() => Ok(None),
+            Some(_) if !name.is_empty() => Ok((None, SecretChange::Remove)),
             _ => Err(missing(name)),
         };
         self.change(
@@ -456,7 +595,12 @@ impl Service {
         dry_run: bool,
         author: &Author,
     ) -> Result<Value, Failure> {
-        let edit = |own| patched(own, patch).map(Some);
+        let edit = |own| {
+            if patch.get("title").is_some() {
+                return Err(Failure::Invalid("the defaults have no title".into()));
+            }
+            patched(own, patch).map(|body| (Some(body), SecretChange::Keep))
+        };
         self.change("", dry_run, author, edit, |sections, settings, problems| {
             json!({
                 "defaults": sections.get(""),
@@ -483,17 +627,70 @@ impl Service {
         }
         let rows = self
             .db
-            .changes(query.integration.as_deref(), limit)
+            .changes(query.integration.as_deref(), limit, http::now_ms())
             .map_err(Failure::Storage)?;
         Ok(json!({"changes": rows.iter().map(shown_change).collect::<Vec<_>>()}))
     }
 
-    /// Sums and history per integration. No addresses are ever part of it.
-    pub fn statistics(&self, query: &StatisticsQuery, now_ms: u64) -> Result<Value, Failure> {
-        match self.guard.statistics(query, now_ms) {
-            Ok(statistics) => Ok(json!(statistics)),
-            Err(StatisticsError::UnknownIntegration(name)) => Err(missing(&name)),
-            Err(StatisticsError::Storage(message)) => Err(Failure::Storage(message)),
+    /// Rejections per integration, website, form, step, reason and day; see docs/rejections.md.
+    /// The deleted integrations are the same as in the statistics.
+    pub fn rejections(&self, query: &RejectionQuery, now_ms: u64) -> Result<Value, Failure> {
+        let all = RejectionQuery {
+            integration: None,
+            ..query.clone()
+        };
+        let mut found = match self.guard.rejections(&all, now_ms) {
+            Ok(found) => found,
+            Err(StatisticsError::UnknownIntegration(name)) => return Err(missing(&name)),
+            Err(StatisticsError::Storage(message)) => return Err(Failure::Storage(message)),
+        };
+        let removed = self.removed(now_ms)?;
+        let settings = self.settings();
+        let shown = |name: &str| {
+            settings.integrations().contains_key(name) || removed.iter().any(|r| r["name"] == name)
+        };
+        found.rows.retain(|r| shown(&r.integration));
+        if let Some(wanted) = &query.integration {
+            if !shown(wanted) {
+                return Err(missing(wanted));
+            }
+            found.rows.retain(|r| &r.integration == wanted);
+            found
+                .names
+                .retain(|code, _| found.rows.iter().any(|r| r.reason == *code));
         }
+        Ok(json!(found))
+    }
+
+    /// Sums and history per integration. No addresses are ever part of it. A deleted integration
+    /// is part of it for 13 months, also without numbers in the span asked for.
+    pub fn statistics(&self, query: &StatisticsQuery, now_ms: u64) -> Result<Value, Failure> {
+        // asked for all of them, so that a deleted one without numbers is not unknown
+        let all = StatisticsQuery {
+            integration: None,
+            ..query.clone()
+        };
+        let mut statistics = match self.guard.statistics(&all, now_ms) {
+            Ok(statistics) => statistics,
+            Err(StatisticsError::UnknownIntegration(name)) => return Err(missing(&name)),
+            Err(StatisticsError::Storage(message)) => return Err(Failure::Storage(message)),
+        };
+        let removed = self.removed(now_ms)?;
+        let names: Vec<&str> = removed.iter().filter_map(|r| r["name"].as_str()).collect();
+        let shown = &mut statistics.integrations;
+        shown.retain(|name, i| !i.removed || names.contains(&name.as_str()));
+        for name in names {
+            shown.entry(name.into()).or_default().removed = true;
+        }
+        if let Some(wanted) = &query.integration {
+            shown.retain(|name, _| name == wanted);
+            if shown.is_empty() {
+                return Err(missing(wanted));
+            }
+            statistics
+                .names
+                .retain(|code, _| shown.values().any(|i| i.totals.contains_key(*code)));
+        }
+        Ok(json!(statistics))
     }
 }

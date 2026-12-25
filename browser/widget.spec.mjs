@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./e2e-system-links.mjs";
 import { fixture } from "./fixture.mjs";
 
 let host;
@@ -265,6 +265,7 @@ test("service outage, retry, recovery on input and failed submission", async ({p
   await expect(status).toHaveText(retry);
   await shot(page, "retry");
   await expect(status).toHaveText(failure, {timeout:35000});
+  await expect(page.locator("button canvas.torwache-seal")).toHaveAttribute("data-state", "unavailable");
   await shot(page, "failure");
   await host.start();
   await page.keyboard.type(" ");
@@ -558,4 +559,157 @@ test("status transitions preserve the page's inline formatting", async ({page}) 
   await page.evaluate(() => turnstile.reset());
   expect(await line.evaluate(el => el.style.width)).toBe("80%");
   await expect(line).toHaveCSS("color", "rgb(128, 0, 128)");
+});
+
+test("the settings hide the done message; an attribute on the form wins", async ({ page }) => {
+  await host.close();
+  host = await fixture("quiet");
+  const line = page.locator(".torwache-status");
+  const hidden = () => line.evaluate(e => e.style.width === "1px" && e.style.position === "absolute");
+  const solved = async () => {
+    await expect(page.locator(field)).toHaveValue(/./);
+    await expect(line).toHaveText(done);
+  };
+  await page.goto(host.url);
+  await solved();
+  expect(await hidden()).toBe(true);
+  await page.goto(host.url + "/explicit");
+  await page.evaluate(() => turnstile.render(".cf-turnstile", {sitekey: "sk_contact_0001", action: "contact", status: "visible"}));
+  await solved();
+  expect(await hidden()).toBe(false);
+});
+
+const seal = "button canvas.torwache-seal";
+// The seal is drawn on a canvas: count painted pixels instead of comparing images.
+const painted = locator => locator.evaluate(canvas =>
+  canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data.filter((v, i) => i % 4 === 3 && v > 40).length);
+
+test("the seal sits in the submit button and follows the check", async ({page}) => {
+  await page.goto(host.url);
+  const mark = page.locator(seal);
+  await expect(mark).toHaveAttribute("data-state", "done");
+  // The page replaced the button text when the token arrived; the seal stays.
+  await expect(page.getByRole("button")).toHaveText("Nachricht senden");
+  await expect(page.getByRole("button", {name: "Nachricht senden", exact: true})).toHaveCount(1);
+  await expect(mark).toHaveCount(1);
+  await expect(mark).toHaveAttribute("aria-hidden", "true");
+  expect(await mark.boundingBox()).toMatchObject({width: 42, height: 42});
+  expect(await painted(mark)).toBeGreaterThan(500);
+  await page.evaluate(() => turnstile.remove());
+  await expect(mark).toHaveCount(0);
+});
+
+test("the seal can be restyled by the page's stylesheet", async ({page}) => {
+  await page.goto(host.url);
+  await page.addStyleTag({content: "button .torwache-seal { width: 30px; height: 30px; color: rgb(200, 0, 0) }"});
+  const mark = page.locator(seal);
+  await expect(mark).toHaveAttribute("data-state", "done");
+  expect(await mark.boundingBox()).toMatchObject({width: 30, height: 30});
+  // Redrawn at the new size and in the new colour.
+  await expect.poll(() => mark.evaluate(canvas => {
+    const data = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+    let red = 0, other = 0;
+    for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 100) data[i] > 150 && data[i + 1] < 60 ? red++ : other++;
+    return canvas.width === Math.round(30 * devicePixelRatio) && red > other;
+  })).toBe(true);
+});
+
+test("the seal can be switched off per form", async ({page}) => {
+  await page.goto(host.url + "/explicit");
+  await page.evaluate(sitekey => turnstile.render(".cf-turnstile", {sitekey, action: "contact", seal: "off"}), host.sitekey);
+  await expect(page.locator(field)).toHaveValue(/.+/);
+  await expect(page.locator("canvas")).toHaveCount(0);
+  await page.evaluate(sitekey => {
+    turnstile.remove();
+    const element = document.querySelector(".cf-turnstile");
+    element.dataset.seal = "off";
+    turnstile.render(element, {sitekey, action: "contact"});
+  }, host.sitekey);
+  await expect(page.locator(field)).toHaveValue(/.+/);
+  await expect(page.locator("canvas")).toHaveCount(0);
+});
+
+test("a submit button added later gets the seal, other buttons do not", async ({page}) => {
+  await page.goto(host.url + "/three");
+  await page.evaluate(async sitekey => {
+    await window.load();
+    const form = document.querySelector("form");
+    form.insertAdjacentHTML("beforeend", '<button type="button">Abbrechen</button>');
+    turnstile.render("#w1", {sitekey, action: "contact"});
+    form.insertAdjacentHTML("beforeend", "<button>Senden</button>");
+  }, host.sitekey);
+  await expect(page.getByRole("button", {name: "Senden"}).locator("canvas")).toHaveAttribute("data-state", "done");
+  await expect(page.getByRole("button", {name: "Abbrechen"}).locator("canvas")).toHaveCount(0);
+});
+
+test("the seal is animated only without reduced motion", async ({page}) => {
+  await page.emulateMedia({reducedMotion: "no-preference"});
+  await page.goto(host.url);
+  await expect(page.locator(seal)).toHaveAttribute("data-state", "done");
+  await expect.poll(() => painted(page.locator(seal))).toBeGreaterThan(500);
+});
+
+test("the seal keeps its size inside a shadow root", async ({page}) => {
+  await page.goto(host.url + "/three");
+  await page.evaluate(async sitekey => {
+    await window.load();
+    const root = document.body.appendChild(document.createElement("div")).attachShadow({mode: "open"});
+    root.innerHTML = "<style>.torwache-seal { width: auto; height: auto }</style><form><div></div><button>Senden</button></form>";
+    turnstile.render(root.querySelector("div"), {sitekey, action: "contact"});
+  }, host.sitekey);
+  const mark = page.locator(seal);
+  await expect(mark).toHaveAttribute("data-state", "done");
+  expect(await mark.boundingBox()).toMatchObject({width: 42, height: 42});
+  await expect(mark).toHaveCSS("margin-top", "-9px");
+});
+
+test("the seal follows a theme switch of the page", async ({page}) => {
+  await page.goto(host.url);
+  await page.addStyleTag({content: "button { color: rgb(0, 0, 0) !important } .contrast button { color: rgb(200, 0, 0) !important }"});
+  const mark = page.locator(seal);
+  await expect(mark).toHaveAttribute("data-state", "done");
+  const red = () => mark.evaluate(canvas => {
+    const data = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+    return data.filter((v, i) => i % 4 === 0 && v > 150 && data[i + 3] > 100).length;
+  });
+  await page.waitForTimeout(500);
+  expect(await red()).toBe(0);
+  await page.evaluate(() => document.documentElement.classList.add("contrast"));
+  await expect.poll(red).toBeGreaterThan(200);
+});
+
+test("a form with an id sends it, and automatic repetitions say so", async ({page}) => {
+  test.setTimeout(60000);
+  await page.goto(host.url + "/explicit");
+  // Lose the first two attempts inside the page: intercepting the network behaves differently per browser.
+  await page.evaluate(sitekey => {
+    const send = window.fetch;
+    window.tasks = [];
+    window.solutions = [];
+    let lost = 2;
+    window.fetch = (url, options) => {
+      const path = new URL(url, location.href).pathname;
+      if (path === "/v1/solve") window.solutions.push(JSON.parse(options.body));
+      if (path !== "/v1/challenge") return send(url, options);
+      window.tasks.push(JSON.parse(options.body));
+      return lost-- > 0 ? Promise.reject(new TypeError("offline")) : send(url, options);
+    };
+    document.querySelector(".cf-turnstile").setAttribute("data-form", "footer");
+    window.widget = turnstile.render(".cf-turnstile", {sitekey});
+  }, host.sitekey);
+  // two automatic repetitions wait 2 and 5 seconds first
+  await expect(page.locator(field)).toHaveValue(/.+/, {timeout: 30000});
+  const tasks = () => page.evaluate(() => window.tasks.map(t => [t.form, t.retry ?? false]));
+  expect(await tasks()).toEqual([["footer", false], ["footer", true], ["footer", true]]);
+  expect(await page.evaluate(() => window.solutions.map(s => s.retry))).toEqual([true]);
+  // a new round after a success or a reset counts again
+  await page.evaluate(() => turnstile.reset(window.widget));
+  await expect.poll(async () => (await tasks()).length).toBe(4);
+  expect((await tasks())[3]).toEqual(["footer", false]);
+});
+
+test("a form without an id asks exactly as before", async ({page}) => {
+  const task = page.waitForRequest(r => r.url().endsWith("/v1/challenge") && r.method() === "POST");
+  await page.goto(host.url);
+  expect(Object.keys((await task).postDataJSON()).sort()).toEqual(["action", "automation", "sitekey"]);
 });

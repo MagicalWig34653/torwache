@@ -32,6 +32,8 @@ fn sitekey_origin_and_action_are_checked() {
             sitekey,
             action,
             automation: false,
+            form: "",
+            retry: false,
         };
         s.challenge(&request, origin, ip("198.51.100.1"), T)
             .map(|_| ())
@@ -174,6 +176,8 @@ fn the_exemption_list_exempts_from_rate_and_signals() {
             sitekey: "sk_partner_0002",
             action: "contact",
             automation: true,
+            form: "",
+            retry: false,
         };
         let c = s.challenge(&request, Some(ORIGIN_PARTNER), ip("192.0.2.77"), T);
         assert_eq!(c.map(|c| c.bits), Ok(10));
@@ -193,6 +197,8 @@ fn automation_surcharge_per_mode_and_at_most_6_bits_together() {
         sitekey: "sk_partner_0002",
         action: "contact",
         automation: true,
+        form: "",
+        retry: false,
     };
     // the default is count only
     let c = s.challenge(&request, Some(ORIGIN_PARTNER), ip("198.51.100.1"), T);
@@ -377,7 +383,7 @@ fn many_addresses_at_once_show_as_a_surge_over_the_usual_hour() {
     visitors(&s, 149, start);
     assert_eq!(surge(&s, start), serde_json::Value::Null);
     visitors(&s, 1, start);
-    let expected = json!({"time": start, "challenges": 150, "usual": 50});
+    let expected = json!({"time": start, "hours": 1, "challenges": 150, "usual": 50});
     assert_eq!(surge(&s, start), expected);
     // still told in the next hour, then over
     assert_eq!(surge(&s, start + HOUR), expected);
@@ -419,4 +425,77 @@ fn a_surge_is_logged_once_per_hour_without_any_address() {
     // the same hour is told once, also when it is seen again in the next one
     assert!(s.surge_warnings(start + 10_000).is_empty());
     assert!(s.surge_warnings(start + HOUR).is_empty());
+}
+
+/// A form with 100 challenges a day; returns the service and the start of the current hour.
+fn ordinary_week(e: &Env) -> (Service, u64) {
+    let s = e.service();
+    let start = T - T % HOUR;
+    for day in 1..=7 {
+        visitors(&s, 100, start - day * 24 * HOUR);
+    }
+    (s, start)
+}
+
+#[test]
+fn a_sender_below_the_hourly_floor_shows_over_a_day() {
+    let e = Env::new(CONFIG);
+    let (s, start) = ordinary_week(&e);
+    // never 100 within one hour
+    for ago in [3, 2, 1] {
+        visitors(&s, 99, start - ago * HOUR);
+    }
+    visitors(&s, 2, start);
+    assert_eq!(surge(&s, start), serde_json::Value::Null);
+    // three times the usual day is the limit
+    visitors(&s, 1, start);
+    let expected = json!({"time": start - 23 * HOUR, "hours": 24, "challenges": 300, "usual": 100});
+    assert_eq!(surge(&s, start), expected);
+}
+
+#[test]
+fn a_day_needs_three_hundred_challenges_and_a_full_day_before_it() {
+    // one quiet day before the window
+    let e = Env::new(CONFIG);
+    let s = e.service();
+    let start = T - T % HOUR;
+    visitors(&s, 2, start - 48 * HOUR);
+    for ago in [3, 2, 1] {
+        visitors(&s, 99, start - ago * HOUR);
+    }
+    visitors(&s, 2, start);
+    assert_eq!(surge(&s, start), serde_json::Value::Null);
+    visitors(&s, 1, start);
+    assert_eq!(surge(&s, start)["challenges"], 300);
+
+    // history that reaches only into the window: nothing to compare with
+    let e = Env::new(CONFIG);
+    let s = e.service();
+    visitors(&s, 2, start - 23 * HOUR);
+    for ago in [3, 2, 1, 0] {
+        visitors(&s, 99, start - ago * HOUR);
+    }
+    assert_eq!(surge(&s, start), serde_json::Value::Null);
+}
+
+#[test]
+fn a_surge_over_a_day_is_logged_once_a_day() {
+    let e = Env::new(CONFIG);
+    let (s, start) = ordinary_week(&e);
+    for ago in [3, 2, 1, 0] {
+        visitors(&s, 99, start - ago * HOUR);
+    }
+    assert_eq!(
+        s.surge_warnings(start),
+        [
+            "warning: [integration.contact] unusual traffic: 396 challenges within 24 hours, usually at most 100"
+        ]
+    );
+    // the window moves on every hour, the message does not repeat with it
+    assert!(s.surge_warnings(start + HOUR).is_empty());
+    assert!(s.surge_warnings(start + 20 * HOUR).is_empty());
+    for ago in [3, 2, 1, 0] {
+        visitors(&s, 99, start + (24 - ago) * HOUR);
+    }
+    assert_eq!(s.surge_warnings(start + 24 * HOUR).len(), 1);
 }

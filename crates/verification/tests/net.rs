@@ -26,6 +26,7 @@ fn a_sitekey_comes_only_from_a_genuine_challenge() {
         sitekey: "sk_net",
         action: "a",
         host: "example.org",
+        form: "",
         bits: 10,
         min_age_ms: 0,
     };
