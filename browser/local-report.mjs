@@ -1,15 +1,15 @@
 const botLabels = {
   no_script: "Einfacher Bot ohne JavaScript",
-  native: "Eigenes Programm ohne Browser",
+  native: "Eigenes Programm, rechnet und wartet",
   too_fast: "Eigenes Programm, sendet sofort",
-  replay: "Verbrauchte Prüfung 20-mal wiederverwendet",
+  replay: "Verbrauchte Prüfung wiederverwendet",
   other_form: "Prüfung aus einem anderen Formular",
   other_site: "Prüfung von einer anderen Website",
   one_address: "Massenversand von einer Adresse",
   many_addresses: "Verteilt über 200 Adressen",
-  tor: "Verteilt über Tor-Adressen",
-  datacenter: "Verteilt über Rechenzentren",
-  spamhaus_drop: "Verteilt über Spamhaus-DROP-Adressen",
+  tor: "Verteilt über 40 Tor-Adressen",
+  datacenter: "Verteilt über 40 Rechenzentrums-Adressen",
+  spamhaus_drop: "Verteilt über 40 Adressen der Sperrliste Spamhaus DROP",
   tor_flood: "Flut über 200 Tor-Adressen",
   human_timing: "Bot mit Pausen wie ein Mensch",
   visitors_own_line: "Simulierte Besucher am eigenen Anschluss",
@@ -17,9 +17,9 @@ const botLabels = {
 };
 
 const browserLabels = {
-  browser: "Chromium, direkt ausgefüllt",
-  typing: "Chromium, getippte Eingabe",
-  stealth: "Chromium getarnt, getippte Eingabe",
+  browser: "Chromium ohne Fenster, direkt ausgefüllt",
+  typing: "Chromium ohne Fenster, getippte Eingabe",
+  stealth: "Chromium ohne Fenster, teilweise getarnt",
 };
 
 const reasonLabels = {
@@ -123,6 +123,9 @@ ${table("bots", "Bot-Klasse", rows(bots.standard, bots.strict, botLabels, botCel
 <p>Mittlerer von drei Messwerten, in Klammern der kleinste und größte. Die Rechenzeit schwankt stark, weil jede Aufgabe
 unterschiedlich viele Versuche braucht. Im strengeren Profil wird es für erkannte Automatisierung schwerer.</p>
 ${table("browsers", "Browser", rows(standard.filter(isBrowser), strict.filter(isBrowser), browserLabels, browserCell))}
+<p><strong>Teilweise getarnt</strong> heißt: Der Browser verbarg das Merkmal für Automatisierung, nannte sich aber weiter „HeadlessChrome“.
+Nur an diesem Namen wurde er erkannt. Wer auch den Namen ändert, wird nicht erkannt und deshalb auch im strengeren Profil nicht
+gebremst. Dieser Fall ist hier nicht gemessen.</p>
 <p>Die Testseite wies ${form.missing} Anmeldungen ohne Prüfung ab und bestätigte ${form.confirmed} Anmeldungen aus Chromium.
 Der Dienst selbst brauchte je Entscheidung im mittleren Messwert höchstens ${number(slowest, 2)} ms CPU.</p>
 <p>Echte Menschen wurden nicht gemessen. Besucher, ihre Adressen und alle Listeneinträge sind erfunden.</p>

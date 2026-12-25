@@ -30,7 +30,12 @@ und bei erkannter Automatisierung.
 | Flut über 200 Tor-Adressen | 100 % (200 von 200), 84 ms | 100 % (200 von 200), gebremst, 826 ms | |
 | Chromium ohne Fenster, direkt ausgefüllt | 100 % (3 von 3), 470 ms | 100 % (3 von 3), gebremst, 340 ms | |
 | Chromium ohne Fenster, getippte Eingabe | 100 % (3 von 3), 280 ms | 100 % (3 von 3), gebremst, 770 ms | |
-| Chromium ohne Fenster, Automatisierung versteckt | 100 % (3 von 3), 270 ms | 100 % (3 von 3), gebremst, 340 ms | |
+| Chromium ohne Fenster, teilweise getarnt | 100 % (3 von 3), 270 ms | 100 % (3 von 3), gebremst, 340 ms | |
+| Chromium, vollständig getarnt | nicht gemessen | nicht gemessen, würde nicht erkannt und nicht gebremst | |
+
+**Teilweise getarnt** heißt: Der Browser verbarg das Merkmal für Automatisierung (`navigator.webdriver`), nannte sich aber
+weiter „HeadlessChrome“. Nur an diesem Namen wurde er im strengeren Profil erkannt und gebremst. Wer auch den Namen
+ändert oder ein sichtbares Fenster nutzt und das Merkmal verbirgt, wird nicht erkannt und kommt so leicht durch wie im Standard.
 
 Die Rechenzeit schwankt stark, weil jede Aufgabe unterschiedlich viele Versuche braucht. Verlässlich ist die Schwierigkeit:
 18 Bit als Grundwert, 20 Bit (vierfache Arbeit) bei einem Treffer im strengeren Profil, bis 22 Bit (sechzehnfache Arbeit)
@@ -53,7 +58,8 @@ Unterschiede zwischen den Zeilen Zufall. Alle Einzelwerte: [samples.json](sample
 | Massenversand von einer Adresse | bis zu sechzehnfache Arbeit | Zusätzlich im Formular die Zahl der Nachrichten je Empfänger oder E-Mail-Adresse begrenzen. |
 | Verteilt über viele Adressen | Hinweis `surge` in Statistik und Log, keine Bremse | Den Hinweis beobachten. Bei einer Welle vorübergehend eine Bestätigung per E-Mail verlangen oder die Grundschwierigkeit erhöhen. |
 | Tor, Rechenzentren, Sperrliste | wird im Standard nur gezählt | Erst die Trefferzahlen ansehen, dann je Liste auf `raise` stellen. Das bremst, sperrt aber niemanden. |
-| Chromium ohne Fenster, auch versteckt | wird im Standard nur gezählt | `automation` auf `raise` stellen. Die Angabe kommt vom Browser selbst und lässt sich fälschen; sie ersetzt keine Inhaltsprüfung. |
+| Chromium ohne Fenster, auch teilweise getarnt | wird im Standard nur gezählt | `automation` auf `raise` stellen. Das bremst nur Browser, die sich selbst verraten. |
+| Chromium, vollständig getarnt | wird nicht erkannt, kostet nur Rechenzeit | Wie beim eigenen Programm: Inhalt prüfen, verstecktes Köderfeld, Bestätigung per E-Mail. |
 
 Die Grundschwierigkeit weiter zu erhöhen trifft vor allem Besucher mit schwachen Geräten: 10.000 verteilte Anmeldungen
 kosten einen Bot auch jetzt nur rund eine Viertelstunde Rechenzeit.
@@ -81,5 +87,5 @@ Quellen: [`bot_classes.rs`](../../crates/service/tests/bot_classes.rs) und [`sig
 ## Grenzen
 
 - Echte Menschen wurden nicht gemessen. Wie oft sie abgewiesen werden, zeigt erst der Betrieb.
-- Schwache Geräte, Grafikkarten, spezialisierte Tarnwerkzeuge und das Lösen durch bezahlte Menschen sind nicht gemessen.
+- Vollständig getarnte Browser, schwache Geräte, Grafikkarten und das Lösen durch bezahlte Menschen sind nicht gemessen.
 - Botnetze über Privatanschlüsse erkennt Torwache ohne fremde Netzdaten nicht.
