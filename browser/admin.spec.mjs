@@ -523,7 +523,7 @@ test("who was turned away: website, form and step, on the page of the way in", a
   await request.post(host.api + "/v1/verify", { data: { secret: made.secret, token: "nonsense", action: "contact" } });
   await page.reload();
   const copy = card.getByRole("listitem").filter({ hasText: "copy.example.net" });
-  for (const part of ["Formular „footer“", "beim Start der Prüfung", "von einer nicht eingetragenen Website", "zuletzt am"]) await expect(copy).toContainText(part);
+  for (const part of ["Formular „footer“", "während der Prüfung", "von einer nicht eingetragenen Website", "zuletzt am"]) await expect(copy).toContainText(part);
   const unnamed = card.getByRole("listitem").filter({ hasText: "Keine Website genannt" });
   await expect(unnamed).toContainText("beim Abschicken");
   await expect(card.getByRole("listitem")).toHaveCount(2);

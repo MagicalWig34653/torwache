@@ -30,7 +30,7 @@
   // host names and form ids come from outside: shown as text only
   const website = (host: string) => (host === '' ? 'Keine Website genannt' : host === '*' ? 'Sonstige Adressen' : host);
   const form = (id: string) => (id === '' ? '' : id === '*' ? 'weitere Formulare' : `Formular „${id}“`);
-  const steps: Record<string, string> = { check: 'beim Start der Prüfung', submit: 'beim Abschicken' };
+  const steps: Record<string, string> = { check: 'während der Prüfung', submit: 'beim Abschicken' };
   // the days are days in UTC
   const day = (ms: number) => new Date(ms).toLocaleDateString('de-DE', { timeZone: 'UTC', day: '2-digit', month: '2-digit', year: 'numeric' });
 
