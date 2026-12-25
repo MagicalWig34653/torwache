@@ -18,7 +18,7 @@ test("bot classes state the outcome, the reason in words and the cost per signup
     row("no_script", {...refused, reasons:{bad_signature:20}}),
     row("replay", {accepted:0, reasons:{used:20}}),
   ]));
-  assert.match(output, /Eigenes Programm ohne Browser.*durchgekommen · 20&nbsp;von&nbsp;20.*16 Bit · 12,3 ms CPU je Anmeldung/);
+  assert.match(output, /Eigenes Programm, rechnet und wartet.*durchgekommen · 20&nbsp;von&nbsp;20.*16 Bit · 12,3 ms CPU je Anmeldung/);
   assert.match(output, /Massenversand.*gebremst, durchgekommen · 200&nbsp;von&nbsp;200.*16 bis 20 Bit/);
   assert.match(output, /ohne JavaScript.*abgewehrt · 0&nbsp;von&nbsp;20.*20 × ohne gültige Prüfung/);
   assert.match(output, /wiederverwendet.*>abgewehrt · 0&nbsp;von&nbsp;20.*20 × schon verwendet/);
@@ -34,6 +34,15 @@ test("browser rows show the median with its range, and the raised difficulty", (
   const output = report(results([row("native")]));
   assert.match(output, /Chromium.*durchgekommen · 16&nbsp;Bit.*300 ms CPU \(200 bis 1\.000\).*gebremst, durchgekommen · 19&nbsp;Bit.*900 ms CPU \(700 bis 1\.100\)/);
   assert.match(output, /bereit nach 1\.575 ms/);
+});
+
+test("the partly disguised browser is not presented as fully disguised", () => {
+  const data = results([row("native")]);
+  for (const profile of ["standard", "strict"]) data[profile].push({...data[profile][0], name:"stealth"});
+  const output = report(data);
+  assert.match(output, /Chromium ohne Fenster, teilweise getarnt/);
+  assert.match(output, /nannte sich aber weiter „HeadlessChrome“/);
+  assert.match(output, /auch den Namen ändert, wird nicht erkannt.*nicht gemessen/s);
 });
 
 test("every case appears once and no internal code is shown", () => {
