@@ -1,6 +1,7 @@
 # Abweisungen nach Website, Formular und Schritt
 
-Schnittstelle für Gastsysteme (Newsletter) und den eigenständigen Betrieb. Eine Oberfläche dafür gibt es noch nicht.
+Schnittstelle für Gastsysteme (Newsletter) und den eigenständigen Betrieb. In der Verwaltungsseite stehen dieselben Zahlen
+auf der Seite eines Eingangswegs unter „Woher die Abweisungen kommen“ (Gastsysteme zeigen sie in ihrer eigenen Oberfläche).
 
 ## Was gezählt wird
 

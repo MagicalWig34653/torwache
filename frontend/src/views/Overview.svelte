@@ -12,13 +12,14 @@
   import Badge from '$lib/components/Badge.svelte';
   import Card from '$lib/components/Card.svelte';
   import Count from '$lib/components/Count.svelte';
-  import { close, drawIn, marker, tear, move } from '$lib/motion';
+  import { close, drawIn, tear, move } from '$lib/motion';
   import { Work } from '$lib/work.svelte';
   import { flip } from 'svelte/animate';
   import Chart from '$lib/components/Chart.svelte';
   import Dialog from '$lib/components/Dialog.svelte';
   import DomainWarning from '$lib/components/DomainWarning.svelte';
   import { domainBlock } from '$lib/domains';
+  import RangeChoice from '$lib/components/RangeChoice.svelte';
   import LoadError from '$lib/components/LoadError.svelte';
   import Seal from '$lib/components/Seal.svelte';
   import { sealOf } from '$lib/settings';
@@ -125,11 +126,7 @@
     <p class="max-w-2xl text-muted-foreground">Alle Eingangswege, {range.since}. Ein Eingangsweg ist eine Stelle, an der Besucher etwas abschicken.</p>
   </div>
   {#if rows.length}
-    <div role="group" aria-label="Zeitraum" use:marker class="segmented relative isolate grid w-full auto-cols-auto grid-flow-col shadow-[inset_0_0_0_1.5px_var(--line)] sm:w-auto">
-      {#each ranges as r}
-        <button type="button" aria-pressed={range === r} onclick={() => (range = r)} class="min-h-11 px-2 text-sm whitespace-nowrap sm:px-3.5 transition-colors duration-200 {range === r ? 'text-primary-foreground' : 'hover:bg-wash'}">{r.label}</button>
-      {/each}
-    </div>
+    <RangeChoice {ranges} bind:range />
   {/if}
 </div>
 
