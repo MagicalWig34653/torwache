@@ -583,3 +583,10 @@ Entscheidung: Die Bot-Simulation bekommt nach den Gegenmaßnahmen einen neuen Be
 mit Durchkommensquote und Empfehlung je Bot-Klasse. Der vom 21.12. bleibt als Vergleich und verweist oben auf den neuen.
 Gemessen auf einem Linux-Rechner von GitHub, Ziel nur der dort selbst gestartete Dienst; Rechenzeiten sind nur innerhalb eines Berichts vergleichbar.
 Grund: Die Tabellen vom 21.12. nannten Aussperrungen und Rechenzeiten, die es nicht mehr gibt; Nachträge darüber las man leicht über.
+
+## 2026-12-25: Begonnene Passkey-Anmeldungen werden nicht gespeichert (Karte 9EDC8DE7)
+Entscheidung: Die Challenge einer Anmeldung folgt per HMAC aus der `login_id` (Ablaufzeit und Zufall) und einem
+Schlüssel, den der Prozess beim Start würfelt. Gemerkt werden nur gelungene Anmeldungen bis zu ihrem Ablauf, damit jede
+Antwort einmal zählt. Die Grenze für begonnene Vorgänge gilt nur noch für Einrichtungen, die einen gültigen Link brauchen.
+Grund: Wer sich anmelden will, darf nicht daran scheitern, was andere begonnen haben, und der Speicher bleibt begrenzt.
+Eine größere Grenze oder das Verdrängen der ältesten Vorgänge hätte das nur verschoben.

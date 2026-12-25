@@ -308,6 +308,7 @@ pub struct Service {
     /// The page of the management; `None`: no passkeys.
     origin: Option<passkey::Origin>,
     ceremonies: Mutex<auth::Ceremonies>,
+    logins: auth::Logins,
     sealer: secrets::Sealer,
     attempts: Mutex<auth::Attempts>,
     /// The slots for checking a password without a session.
@@ -367,6 +368,7 @@ impl Service {
             lists_dir: paths.lists,
             origin: None,
             ceremonies: Mutex::default(),
+            logins: auth::Logins::default(),
             sealer,
             attempts: Mutex::default(),
             hashing: Semaphore::const_new(auth::HASHES_AT_ONCE),

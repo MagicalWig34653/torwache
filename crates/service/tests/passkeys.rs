@@ -951,6 +951,6 @@ fn an_answer_counts_once_also_for_a_passkey_without_a_counter() {
     assert_eq!(a.status, 200, "{}", a.text);
     for again in [id.to_string(), id.to_uppercase()] {
         let a = send(&again);
-        assert_eq!(a.status, 403, "{}", a.text);
+        assert_eq!(a.status, 401, "{}", a.text);
     }
 }
