@@ -108,7 +108,7 @@ export function report({standard, strict, form, bots}) {
   @media(max-width:42rem) {
     th:first-child { width:30% }
     th,td { padding:.4rem .23rem }
-    th { hyphens:auto }
+    th,td { hyphens:auto }
     body { font-size:.9rem; padding:1rem 2vw }
   }
 </style>
