@@ -3,7 +3,7 @@ import { test, expect, chromium } from "@playwright/test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { passkeys, service, visit } from "./admin-host.mjs";
+import { api, passkeys, service, visit } from "./admin-host.mjs";
 import { settle, smallTargets } from "./targets.mjs";
 
 test.skip(({ browserName }) => browserName !== "chromium", "virtual passkeys need Chromium");
@@ -508,6 +508,50 @@ test("a lost passkey: the link from the server gives the same person a new one",
   await page.getByRole("navigation").getByRole("link", { name: "Zugänge" }).click();
   await expect(page.getByText("2 Passkeys")).toBeVisible();
   await shot(page, "20b-recovered");
+});
+
+test("who was turned away: website, form and step, on the page of the way in", async ({ page, request }) => {
+  await setUp(page);
+  const made = await api(page, "PATCH", "/admin/v1/integrations/contact", { title: "Kontaktformular", hosts: ["www.example.org"] });
+  const card = page.getByRole("region", { name: "Woher die Abweisungen kommen" });
+  await page.goto(host.page + "/integrations/contact");
+  await expect(card).toContainText("keine Abweisung");
+
+  // a copy of the form on another website, and a submission with a made-up answer
+  await request.post(host.api + "/v1/challenge", { headers: { Origin: "https://copy.example.net" },
+    data: { sitekey: made.integration.sitekey, action: "contact", form: "footer" } });
+  await request.post(host.api + "/v1/verify", { data: { secret: made.secret, token: "nonsense", action: "contact" } });
+  await page.reload();
+  const copy = card.getByRole("listitem").filter({ hasText: "copy.example.net" });
+  for (const part of ["Formular „footer“", "beim Start der Prüfung", "von einer nicht eingetragenen Website", "zuletzt am"]) await expect(copy).toContainText(part);
+  const unnamed = card.getByRole("listitem").filter({ hasText: "Keine Website genannt" });
+  await expect(unnamed).toContainText("beim Abschicken");
+  await expect(card.getByRole("listitem")).toHaveCount(2);
+  await card.getByRole("button", { name: "12 Monate" }).click();
+  await expect(card.getByRole("listitem")).toHaveCount(2);
+
+  // long lists start short
+  await page.route("**/admin/v1/rejections*", (route) => route.fulfill({ json: { from: 0, to: 0, names: {}, rows: Array.from({ length: 14 }, (_, i) =>
+    ({ integration: "contact", day: 0, hostname: `site-${i}.example.net`, form: "", step: "submit", reason: "used", count: 20 - i })) } }));
+  await page.reload();
+  await expect(card.getByRole("listitem")).toHaveCount(10);
+  await card.getByRole("button", { name: "Alle 14 anzeigen" }).click();
+  await expect(card.getByRole("listitem")).toHaveCount(14);
+
+  // its own failure leaves the rest of the page usable
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.route("**/admin/v1/rejections*", (route) => route.fulfill({ status: 500, json: { error: "disk I/O error" } }));
+  await page.reload();
+  await expect(card.getByRole("alert")).toContainText("nicht geladen");
+  await expect(page.getByRole("heading", { name: "Einstellungen" })).toBeVisible();
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await card.getByRole("button", { name: "Erneut versuchen" }).click();
+  await expect(card.getByRole("listitem")).toHaveCount(2);
+
+  // a deleted way in keeps it
+  await api(page, "DELETE", "/admin/v1/integrations/contact");
+  await page.reload();
+  await expect(card.getByRole("listitem")).toHaveCount(2);
 });
 
 test("the browser offers to install the page", async () => {

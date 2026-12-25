@@ -23,6 +23,7 @@
   import DomainWarning from '$lib/components/DomainWarning.svelte';
   import { domainBlock } from '$lib/domains';
   import Install from '$lib/components/Install.svelte';
+  import Rejections from '$lib/components/Rejections.svelte';
   import LoadError from '$lib/components/LoadError.svelte';
   import SaveBar from '$lib/components/SaveBar.svelte';
   import Seal from '$lib/components/Seal.svelte';
@@ -162,6 +163,7 @@
     <Card title="12 Monate bis zur Löschung">
       <Chart bars={bars(year, load.data.stats ? [load.data.stats] : [], gone.removed_at)} />
     </Card>
+    <Rejections {name} end={gone.removed_at} />
     <Card title="Änderungen">
       <Changes changes={history} empty="Keine Änderungen gespeichert." />
     </Card>
@@ -224,6 +226,8 @@
         <p class="text-sm text-muted-foreground">Steht öffentlich im Formular und sagt Torwache, welcher Eingangsweg gemeint ist.</p>
       </Card>
     </div>
+
+    <Rejections {name} />
 
     <Card title="Einstellungen">
       <p class="mb-1 text-sm text-muted-foreground">Ohne eigenen Wert gilt der Standardwert.</p>

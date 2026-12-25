@@ -18,6 +18,13 @@ async function freePort() {
   return port;
 }
 
+// a request of the signed-in person, from inside the management page
+export const api = (page, method, path, body) => page.evaluate(async ([method, path, body]) => {
+  const answer = await fetch(path, { method, headers: { "Content-Type": "application/json" }, body });
+  if (!answer.ok) throw Error(`${method} ${path}: ${answer.status}`);
+  return answer.status === 204 ? null : answer.json();
+}, [method, path, body && JSON.stringify(body)]);
+
 export async function service() {
   const dir = mkdtempSync(join(tmpdir(), "admin-"));
   writeFileSync(join(dir, "key"), "k".repeat(32));
