@@ -35,15 +35,6 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium firefox webkit
           npm test
-      - name: Picture of the rejection numbers a host system gets
-        working-directory: browser
-        run: SHOTS="$GITHUB_WORKSPACE/pictures" npx playwright test --project=chromium --output=shot-results rejections.spec.mjs
-      - uses: actions/upload-artifact@v4
-        with:
-          name: rejection-numbers
-          path: pictures
-          if-no-files-found: error
-          retention-days: 30
       - name: Local release report
         working-directory: browser
         run: npm run check:local

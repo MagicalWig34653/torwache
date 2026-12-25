@@ -32,8 +32,9 @@ jobs:
         run: npx playwright test --project=chromium --workers=1 --output=touch-results admin.spec.mjs -g "touch:|hig:"
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: management-screenshots
           path: pictures
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 3

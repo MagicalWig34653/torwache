@@ -565,3 +565,9 @@ Grund: Karte: nur Hostname, Formular, Grund und Tageszahl; fremde Angaben begren
 laufen ohne Änderung. Eine Oberfläche gibt es bewusst nicht.
 Nachtrag 2026-12-25: Lino hat das Review zum Entwurf angenommen (24.12.), PR #78 wird nach `main` gemergt. Damit baut
 `publish.yml` wie bei jedem Push auf `main` das Image neu; kein Deploy, Server holen den Stand erst mit `update.sh`.
+
+## 2026-12-25: Artefakte nur noch kurz, Bilder nur auf Anforderung (Karte 4D0E8DCC)
+Entscheidung: Die CI lädt kein Bild der Abweisungs-Zahlen mehr hoch (Schritt entfernt, der Ablauf selbst bleibt in `npm test`).
+Die Bilder der Verwaltungsseite liegen 3 Tage, ein gescheiterter Upload macht den Lauf nicht rot.
+Abweichung ARTEFAKT-NUR-ROT: `screenshots.yml` läuft nur auf Anforderung, die Bilder sind sein einziger Zweck (Abnahme), darum auch bei grünem Lauf.
+Grund: Actions-Speicher war voll (Vorgabe 9.12.); das Bild zur Karte 644B1EBA ist abgenommen.
