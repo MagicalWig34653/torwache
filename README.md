@@ -312,9 +312,9 @@ einen Zweig `shots/…`; Ergebnis als Artefakt).
 
 **Lokaler Vergleich der Schutzregeln.** Nach der Installation im Verzeichnis `browser/` auf macOS
 oder Linux `npm run check:local` ausführen und `local-results/report.html` öffnen. Das baut den
-Release-Stand, startet die Testseite und den eigenen Dienst und schickt zwölf Bot-Klassen sowie simulierte
+Release-Stand, startet die Testseite und den eigenen Dienst und schickt dreizehn Bot-Klassen sowie simulierte
 Besucher dagegen, je einmal mit Standardwerten und strenger.
-[Bot-Simulation mit Ergebnissen, Schwächen und Grenzen](berichte/torwache-bottest-2026-12-21/).
+**Welche Bots wie weit kommen und was dagegen hilft:** [Bot-Simulation vom 25.12.2026](berichte/torwache-bottest-2026-12-25/).
 
 ## Hinweis auf Automatisierung
 

@@ -577,3 +577,9 @@ Entscheidung: Eine Karte „Woher die Abweisungen kommen“ auf der Seite des Ei
 Zahlen wie `get_rejections`; Zeiträume 7 Tage, 30 Tage, 12 Monate (Zählung je Tag), gleiche Zeilen über die Tage
 zusammengezählt. Keine zweite Ansicht auf der Übersicht. Ersetzt „Eine Oberfläche gibt es bewusst nicht“ (644B1EBA).
 Grund: Konzept und Linos Regel vom 18.12.: jede Funktion für Menschen in der Oberfläche und für Assistenten per MCP.
+
+## 2026-12-25: Bot-Bericht je Stand neu, alter Bericht bleibt mit Verweis
+Entscheidung: Die Bot-Simulation bekommt nach den Gegenmaßnahmen einen neuen Bericht (`berichte/torwache-bottest-2026-12-25/`)
+mit Durchkommensquote und Empfehlung je Bot-Klasse. Der vom 21.12. bleibt als Vergleich und verweist oben auf den neuen.
+Gemessen auf einem Linux-Rechner von GitHub, Ziel nur der dort selbst gestartete Dienst; Rechenzeiten sind nur innerhalb eines Berichts vergleichbar.
+Grund: Die Tabellen vom 21.12. nannten Aussperrungen und Rechenzeiten, die es nicht mehr gibt; Nachträge darüber las man leicht über.
