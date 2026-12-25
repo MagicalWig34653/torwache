@@ -1,5 +1,8 @@
 # Bot-Simulation vom 21. Dezember 2026
 
+**Überholt:** Die Tabellen unten zeigen den Stand vor den Gegenmaßnahmen. Aktuell ist die
+[Bot-Simulation vom 25. Dezember 2026](../torwache-bottest-2026-12-25/).
+
 **Torwache hält einfache Bots, sofortiges Absenden und wiederverwendete Prüfungen ab. Ein Programm, das
 die Aufgabe selbst rechnet und die Mindestzeit abwartet, kommt durch.** Das strengere Profil macht das
 teurer, verhindert es aber nicht. Ein einzelner Massenversender wird nach 127 Anmeldungen in fünf Minuten gestoppt.

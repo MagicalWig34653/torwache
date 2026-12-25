@@ -1,0 +1,676 @@
+{
+  "standard": [
+    {
+      "name": "browser",
+      "outcome": "accepted",
+      "cpuMs": [
+        470,
+        490,
+        240
+      ],
+      "readyMs": [
+        1630,
+        1595,
+        1607
+      ],
+      "bits": 18
+    },
+    {
+      "name": "typing",
+      "outcome": "accepted",
+      "cpuMs": [
+        280,
+        390,
+        240
+      ],
+      "readyMs": [
+        1602,
+        1593,
+        1596
+      ],
+      "bits": 18
+    },
+    {
+      "name": "stealth",
+      "outcome": "accepted",
+      "cpuMs": [
+        300,
+        270,
+        240
+      ],
+      "readyMs": [
+        1593,
+        1593,
+        1599
+      ],
+      "bits": 18
+    },
+    {
+      "bits": 0,
+      "cpuMs": [
+        0.01328,
+        0.01321,
+        0.011086
+      ],
+      "name": "action",
+      "outcome": "wrong_action"
+    },
+    {
+      "bits": 0,
+      "cpuMs": [
+        0.345645,
+        0.234788,
+        0.200999
+      ],
+      "name": "control",
+      "outcome": "accepted"
+    },
+    {
+      "bits": 18,
+      "cpuMs": [
+        0.00643,
+        0.004647,
+        0.004617
+      ],
+      "name": "datacenter",
+      "outcome": "count"
+    },
+    {
+      "bits": 0,
+      "cpuMs": [
+        0.034391,
+        0.041582,
+        0.024626
+      ],
+      "name": "duplicate",
+      "outcome": "used"
+    },
+    {
+      "bits": 0,
+      "cpuMs": [
+        0.005699,
+        0.004958,
+        0.005068
+      ],
+      "name": "early",
+      "outcome": "too_early"
+    },
+    {
+      "bits": 0,
+      "cpuMs": [
+        0.00732,
+        0.008062,
+        0.005298
+      ],
+      "name": "missing",
+      "outcome": "bad_signature"
+    },
+    {
+      "bits": 20,
+      "cpuMs": [
+        0.004356,
+        0.003635,
+        0.003685
+      ],
+      "name": "rate_raise",
+      "outcome": "raise"
+    },
+    {
+      "bits": 22,
+      "cpuMs": [
+        0.003946,
+        0.003535,
+        0.003605
+      ],
+      "name": "rate_slow",
+      "outcome": "raise"
+    },
+    {
+      "bits": 0,
+      "cpuMs": [
+        0.005058,
+        0.004687,
+        0.004947
+      ],
+      "name": "site",
+      "outcome": "bad_secret"
+    },
+    {
+      "bits": 18,
+      "cpuMs": [
+        0.004537,
+        0.003676,
+        0.003836
+      ],
+      "name": "spamhaus_drop",
+      "outcome": "count"
+    },
+    {
+      "bits": 18,
+      "cpuMs": [
+        0.004737,
+        0.004687,
+        0.004757
+      ],
+      "name": "tor",
+      "outcome": "count"
+    }
+  ],
+  "strict": [
+    {
+      "name": "browser",
+      "outcome": "accepted",
+      "cpuMs": [
+        170,
+        800,
+        340
+      ],
+      "readyMs": [
+        1592,
+        1598,
+        1597
+      ],
+      "bits": 20
+    },
+    {
+      "name": "typing",
+      "outcome": "accepted",
+      "cpuMs": [
+        340,
+        770,
+        980
+      ],
+      "readyMs": [
+        1586,
+        1583,
+        1584
+      ],
+      "bits": 20
+    },
+    {
+      "name": "stealth",
+      "outcome": "accepted",
+      "cpuMs": [
+        340,
+        590,
+        320
+      ],
+      "readyMs": [
+        1600,
+        1586,
+        1586
+      ],
+      "bits": 20
+    },
+    {
+      "bits": 0,
+      "cpuMs": [
+        0.01347,
+        0.01293,
+        0.012679
+      ],
+      "name": "action",
+      "outcome": "wrong_action"
+    },
+    {
+      "bits": 0,
+      "cpuMs": [
+        0.286717,
+        0.213547,
+        0.243081
+      ],
+      "name": "control",
+      "outcome": "accepted"
+    },
+    {
+      "bits": 20,
+      "cpuMs": [
+        0.005909,
+        0.004517,
+        0.004587
+      ],
+      "name": "datacenter",
+      "outcome": "raise"
+    },
+    {
+      "bits": 0,
+      "cpuMs": [
+        0.026549,
+        0.022093,
+        0.023024
+      ],
+      "name": "duplicate",
+      "outcome": "used"
+    },
+    {
+      "bits": 0,
+      "cpuMs": [
+        0.005218,
+        0.004887,
+        0.004717
+      ],
+      "name": "early",
+      "outcome": "too_early"
+    },
+    {
+      "bits": 0,
+      "cpuMs": [
+        0.006379,
+        0.008102,
+        0.008212
+      ],
+      "name": "missing",
+      "outcome": "bad_signature"
+    },
+    {
+      "bits": 20,
+      "cpuMs": [
+        0.004096,
+        0.003886,
+        0.003665
+      ],
+      "name": "rate_raise",
+      "outcome": "raise"
+    },
+    {
+      "bits": 22,
+      "cpuMs": [
+        0.003696,
+        0.003486,
+        0.003685
+      ],
+      "name": "rate_slow",
+      "outcome": "raise"
+    },
+    {
+      "bits": 0,
+      "cpuMs": [
+        0.006049,
+        0.004778,
+        0.004406
+      ],
+      "name": "site",
+      "outcome": "bad_secret"
+    },
+    {
+      "bits": 20,
+      "cpuMs": [
+        0.006419,
+        0.004146,
+        0.003766
+      ],
+      "name": "spamhaus_drop",
+      "outcome": "raise"
+    },
+    {
+      "bits": 20,
+      "cpuMs": [
+        0.006469,
+        0.004857,
+        0.004627
+      ],
+      "name": "tor",
+      "outcome": "raise"
+    }
+  ],
+  "bots": {
+    "standard": [
+      {
+        "accepted": 0,
+        "attempts": 20,
+        "bits": [
+          null,
+          null
+        ],
+        "cpuMs": 0,
+        "name": "no_script",
+        "reasons": {
+          "bad_signature": 20
+        }
+      },
+      {
+        "accepted": 20,
+        "attempts": 20,
+        "bits": [
+          18,
+          18
+        ],
+        "cpuMs": 64.8959242,
+        "name": "native",
+        "reasons": {}
+      },
+      {
+        "accepted": 0,
+        "attempts": 20,
+        "bits": [
+          18,
+          18
+        ],
+        "cpuMs": 1647.2819080000008,
+        "name": "too_fast",
+        "reasons": {
+          "too_early": 20
+        }
+      },
+      {
+        "accepted": 0,
+        "attempts": 20,
+        "bits": [
+          18,
+          18
+        ],
+        "cpuMs": 58.07080399999995,
+        "name": "replay",
+        "reasons": {
+          "used": 20
+        }
+      },
+      {
+        "accepted": 0,
+        "attempts": 20,
+        "bits": [
+          18,
+          18
+        ],
+        "cpuMs": 2462.3374680000006,
+        "name": "other_form",
+        "reasons": {
+          "wrong_action": 20
+        }
+      },
+      {
+        "accepted": 0,
+        "attempts": 20,
+        "bits": [
+          18,
+          18
+        ],
+        "cpuMs": 1673.0645470000018,
+        "name": "other_site",
+        "reasons": {
+          "bad_secret": 20
+        }
+      },
+      {
+        "accepted": 200,
+        "attempts": 200,
+        "bits": [
+          18,
+          22
+        ],
+        "cpuMs": 531.6215906950001,
+        "name": "one_address",
+        "reasons": {}
+      },
+      {
+        "accepted": 200,
+        "attempts": 200,
+        "bits": [
+          18,
+          18
+        ],
+        "cpuMs": 91.67746356500044,
+        "name": "many_addresses",
+        "reasons": {}
+      },
+      {
+        "accepted": 40,
+        "attempts": 40,
+        "bits": [
+          18,
+          18
+        ],
+        "cpuMs": 88.99195169999875,
+        "name": "tor",
+        "reasons": {}
+      },
+      {
+        "accepted": 40,
+        "attempts": 40,
+        "bits": [
+          18,
+          18
+        ],
+        "cpuMs": 69.77274127500277,
+        "name": "datacenter",
+        "reasons": {}
+      },
+      {
+        "accepted": 40,
+        "attempts": 40,
+        "bits": [
+          18,
+          18
+        ],
+        "cpuMs": 97.99892337500133,
+        "name": "spamhaus_drop",
+        "reasons": {}
+      },
+      {
+        "accepted": 200,
+        "attempts": 200,
+        "bits": [
+          18,
+          18
+        ],
+        "cpuMs": 83.5353199750003,
+        "name": "tor_flood",
+        "reasons": {}
+      },
+      {
+        "accepted": 12,
+        "attempts": 12,
+        "bits": [
+          18,
+          18
+        ],
+        "cpuMs": 91.04603858332605,
+        "name": "human_timing",
+        "reasons": {}
+      },
+      {
+        "accepted": 30,
+        "attempts": 30,
+        "bits": [
+          18,
+          18
+        ],
+        "cpuMs": 55.89397279999976,
+        "name": "visitors_own_line",
+        "reasons": {}
+      },
+      {
+        "accepted": 10,
+        "attempts": 10,
+        "bits": [
+          22,
+          22
+        ],
+        "cpuMs": 1266.4617182999966,
+        "name": "visitors_shared_line",
+        "reasons": {}
+      }
+    ],
+    "strict": [
+      {
+        "accepted": 0,
+        "attempts": 20,
+        "bits": [
+          null,
+          null
+        ],
+        "cpuMs": 0,
+        "name": "no_script",
+        "reasons": {
+          "bad_signature": 20
+        }
+      },
+      {
+        "accepted": 20,
+        "attempts": 20,
+        "bits": [
+          18,
+          18
+        ],
+        "cpuMs": 123.44403505000002,
+        "name": "native",
+        "reasons": {}
+      },
+      {
+        "accepted": 0,
+        "attempts": 20,
+        "bits": [
+          18,
+          18
+        ],
+        "cpuMs": 2048.613592,
+        "name": "too_fast",
+        "reasons": {
+          "too_early": 20
+        }
+      },
+      {
+        "accepted": 0,
+        "attempts": 20,
+        "bits": [
+          18,
+          18
+        ],
+        "cpuMs": 74.79327300000023,
+        "name": "replay",
+        "reasons": {
+          "used": 20
+        }
+      },
+      {
+        "accepted": 0,
+        "attempts": 20,
+        "bits": [
+          18,
+          18
+        ],
+        "cpuMs": 1981.9226440000002,
+        "name": "other_form",
+        "reasons": {
+          "wrong_action": 20
+        }
+      },
+      {
+        "accepted": 0,
+        "attempts": 20,
+        "bits": [
+          18,
+          18
+        ],
+        "cpuMs": 1265.6567950000008,
+        "name": "other_site",
+        "reasons": {
+          "bad_secret": 20
+        }
+      },
+      {
+        "accepted": 200,
+        "attempts": 200,
+        "bits": [
+          18,
+          22
+        ],
+        "cpuMs": 567.8738357350004,
+        "name": "one_address",
+        "reasons": {}
+      },
+      {
+        "accepted": 200,
+        "attempts": 200,
+        "bits": [
+          18,
+          18
+        ],
+        "cpuMs": 80.10483019999955,
+        "name": "many_addresses",
+        "reasons": {}
+      },
+      {
+        "accepted": 40,
+        "attempts": 40,
+        "bits": [
+          20,
+          20
+        ],
+        "cpuMs": 311.85219862500236,
+        "name": "tor",
+        "reasons": {}
+      },
+      {
+        "accepted": 40,
+        "attempts": 40,
+        "bits": [
+          20,
+          20
+        ],
+        "cpuMs": 347.30177765000263,
+        "name": "datacenter",
+        "reasons": {}
+      },
+      {
+        "accepted": 40,
+        "attempts": 40,
+        "bits": [
+          20,
+          20
+        ],
+        "cpuMs": 223.6890787749988,
+        "name": "spamhaus_drop",
+        "reasons": {}
+      },
+      {
+        "accepted": 200,
+        "attempts": 200,
+        "bits": [
+          20,
+          22
+        ],
+        "cpuMs": 825.833817720001,
+        "name": "tor_flood",
+        "reasons": {}
+      },
+      {
+        "accepted": 12,
+        "attempts": 12,
+        "bits": [
+          18,
+          18
+        ],
+        "cpuMs": 138.99895483333967,
+        "name": "human_timing",
+        "reasons": {}
+      },
+      {
+        "accepted": 30,
+        "attempts": 30,
+        "bits": [
+          18,
+          18
+        ],
+        "cpuMs": 72.90122856666179,
+        "name": "visitors_own_line",
+        "reasons": {}
+      },
+      {
+        "accepted": 10,
+        "attempts": 10,
+        "bits": [
+          22,
+          22
+        ],
+        "cpuMs": 1640.880916600005,
+        "name": "visitors_shared_line",
+        "reasons": {}
+      }
+    ]
+  },
+  "form": {
+    "missing": 6,
+    "confirmed": 18
+  }
+}

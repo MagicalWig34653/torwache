@@ -571,3 +571,9 @@ Entscheidung: Die CI lädt kein Bild der Abweisungs-Zahlen mehr hoch (Schritt en
 Die Bilder der Verwaltungsseite liegen 3 Tage, ein gescheiterter Upload macht den Lauf nicht rot.
 Abweichung ARTEFAKT-NUR-ROT: `screenshots.yml` läuft nur auf Anforderung, die Bilder sind sein einziger Zweck (Abnahme), darum auch bei grünem Lauf.
 Grund: Actions-Speicher war voll (Vorgabe 9.12.); das Bild zur Karte 644B1EBA ist abgenommen.
+
+## 2026-12-25: Bot-Bericht je Stand neu, alter Bericht bleibt mit Verweis
+Entscheidung: Die Bot-Simulation bekommt nach den Gegenmaßnahmen einen neuen Bericht (`berichte/torwache-bottest-2026-12-25/`)
+mit Durchkommensquote und Empfehlung je Bot-Klasse. Der vom 21.12. bleibt als Vergleich und verweist oben auf den neuen.
+Gemessen auf einem Linux-Rechner von GitHub, Ziel nur der dort selbst gestartete Dienst; Rechenzeiten sind nur innerhalb eines Berichts vergleichbar.
+Grund: Die Tabellen vom 21.12. nannten Aussperrungen und Rechenzeiten, die es nicht mehr gibt; Nachträge darüber las man leicht über.
