@@ -2,7 +2,7 @@
 // loading and failing. Test data only. Runs only with SHOTS=<folder>, see .github/workflows/screenshots.yml.
 import { test, expect } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { passkeys, service, visit } from "./admin-host.mjs";
+import { api, passkeys, service, visit } from "./admin-host.mjs";
 import { settle, smallTargets } from "./targets.mjs";
 
 const shots = process.env.SHOTS;
@@ -60,11 +60,6 @@ async function setUp(page, takeShot = false) {
 }
 
 const nav = (page, name) => page.getByRole("navigation").getByRole("link", { name }).click();
-const api = (page, method, path, body) => page.evaluate(async ([method, path, body]) => {
-  const answer = await fetch(path, { method, headers: { "Content-Type": "application/json" }, body });
-  if (!answer.ok) throw Error(`${method} ${path}: ${answer.status}`);
-  return answer.status === 204 ? null : answer.json();
-}, [method, path, body && JSON.stringify(body)]);
 const cancel = (page) => page.getByRole("dialog").getByRole("button", { name: /Abbrechen|Schließen|Fertig/ }).click();
 const bar = (page) => page.getByRole("region", { name: "Ungespeicherte Änderungen" });
 
@@ -107,6 +102,9 @@ test("filled", async ({ page, request }) => {
   for (let i = 0; i < 3; i++) await visit(request, { api: host.api, sitekey, secret });
   await visit(request, { api: host.api, sitekey, secret, wait: false });
   await request.post(host.api + "/v1/verify", { data: { secret, token: "nonsense", action: "contact" } });
+  // a copy of the form on another website
+  await request.post(host.api + "/v1/challenge", { headers: { Origin: "https://kopie-des-formulars.example.net" },
+    data: { sitekey, action: "contact", form: "footer" } });
 
   await nav(page, "Übersicht");
   await expect(page.getByRole("link", { name: "Gewährleistungsanfrage" })).toBeVisible();
@@ -245,6 +243,22 @@ test("loading and failing", async ({ page }) => {
   await page.goto(host.page + "/integrations/contact");
   await expect(page.getByRole("alert")).toBeVisible();
   await shot(page, "45-way-error");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+
+  // who was turned away loads and fails on its own, the rest of the page stays
+  const rejections = "**/admin/v1/rejections*";
+  let answer;
+  const waiting = new Promise((done) => (answer = done));
+  await page.route(rejections, async (route) => { await waiting; await route.continue(); });
+  await page.goto(host.page + "/integrations/contact");
+  await expect(page.locator(".skeleton").first()).toBeVisible();
+  await shot(page, "45b-way-rejections-loading", { loading: true });
+  answer();
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.route(rejections, (route) => route.fulfill({ status: 500, json: { error: "disk I/O error" } }));
+  await page.goto(host.page + "/integrations/contact");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await shot(page, "45c-way-rejections-error");
   await page.unrouteAll({ behavior: "ignoreErrors" });
 
   // wrong input, answered by the real service

@@ -8,12 +8,15 @@ export const ranges: Range[] = [
   { id: '12m', label: '12 Monate', since: 'letzte 12 Monate', ms: 365 * DAY, resolution: 'day', slots: 12 },
 ];
 
-export function statsPath(range: Range, integration?: string, end = Date.now()) {
+/** Whole slots: the running one and the ones before it. */
+export function spanOf(range: Range, end = Date.now()) {
   const width = range.resolution === 'hour' ? 3_600_000 : DAY;
-  // whole slots: the running one and the ones before it
-  const count = range.ms / width;
-  const from = end - (end % width) - (count - 1) * width;
-  const query = new URLSearchParams({ resolution: range.resolution, from: String(from), to: String(end + 1) });
+  return { from: end - (end % width) - (range.ms / width - 1) * width, to: end + 1 };
+}
+
+export function statsPath(range: Range, integration?: string, end = Date.now()) {
+  const { from, to } = spanOf(range, end);
+  const query = new URLSearchParams({ resolution: range.resolution, from: String(from), to: String(to) });
   if (integration) query.set('integration', integration);
   return `/admin/v1/stats?${query}`;
 }

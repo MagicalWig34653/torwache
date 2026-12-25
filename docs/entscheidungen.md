@@ -572,6 +572,12 @@ Die Bilder der Verwaltungsseite liegen 3 Tage, ein gescheiterter Upload macht de
 Abweichung ARTEFAKT-NUR-ROT: `screenshots.yml` läuft nur auf Anforderung, die Bilder sind sein einziger Zweck (Abnahme), darum auch bei grünem Lauf.
 Grund: Actions-Speicher war voll (Vorgabe 9.12.); das Bild zur Karte 644B1EBA ist abgenommen.
 
+## 2026-12-25: Abweisungen nach Website, Formular und Schritt auch in der Verwaltungsseite (Karte FD762E6A, Abnahme f-61f56a6d)
+Entscheidung: Eine Karte „Woher die Abweisungen kommen“ auf der Seite des Eingangswegs (auch des gelöschten), dieselben
+Zahlen wie `get_rejections`; Zeiträume 7 Tage, 30 Tage, 12 Monate (Zählung je Tag), gleiche Zeilen über die Tage
+zusammengezählt. Keine zweite Ansicht auf der Übersicht. Ersetzt „Eine Oberfläche gibt es bewusst nicht“ (644B1EBA).
+Grund: Konzept und Linos Regel vom 18.12.: jede Funktion für Menschen in der Oberfläche und für Assistenten per MCP.
+
 ## 2026-12-25: Bot-Bericht je Stand neu, alter Bericht bleibt mit Verweis
 Entscheidung: Die Bot-Simulation bekommt nach den Gegenmaßnahmen einen neuen Bericht (`berichte/torwache-bottest-2026-12-25/`)
 mit Durchkommensquote und Empfehlung je Bot-Klasse. Der vom 21.12. bleibt als Vergleich und verweist oben auf den neuen.
