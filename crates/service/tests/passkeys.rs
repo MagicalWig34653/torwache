@@ -892,3 +892,65 @@ fn a_recovery_link_gives_the_own_name_one_more_passkey() {
     assert_eq!(people.len(), 1, "{list}");
     assert_eq!(people[0]["passkeys"].as_array().unwrap().len(), 2, "{list}");
 }
+
+#[test]
+fn many_started_sign_ins_do_not_keep_a_person_out() {
+    let e = Env::new(CONFIG);
+    let mut p = start(&e);
+    let mut phone = authenticator(7);
+    let session = enroll_first(&mut p, &mut phone, "Alex Example");
+    let options = |p: &Program| {
+        let a = request(p, "POST", "/admin/v1/auth/login/options", &[], json!({}));
+        assert_eq!(a.status, 200, "{}", a.text);
+        a.json()
+    };
+
+    // the person has started, then many others start and never finish
+    let begun = options(&p);
+    for _ in 0..1100 {
+        options(&p);
+    }
+
+    // what was begun before is still good, and so is a new sign-in
+    let credential = phone.get(&begun["options"]);
+    let a = request(
+        &p,
+        "POST",
+        "/admin/v1/auth/login",
+        &[],
+        json!({"login_id": begun["login_id"], "credential": credential}),
+    );
+    assert_eq!(a.status, 200, "{}", a.text);
+    let a = login(&p, &mut phone);
+    assert_eq!(a.status, 200, "{}", a.text);
+
+    // setting up one more passkey is not held up either
+    enroll_more(&p, &session, &mut authenticator(8), "Laptop");
+}
+
+#[test]
+fn an_answer_counts_once_also_for_a_passkey_without_a_counter() {
+    let e = Env::new(CONFIG);
+    let mut p = start(&e);
+    let mut phone = authenticator(7);
+    enroll_first(&mut p, &mut phone, "Alex Example");
+    let a = request(&p, "POST", "/admin/v1/auth/login/options", &[], json!({}));
+    let begun = a.json();
+    let credential = phone.sign(&begun["options"], 0x05);
+    let send = |login_id: &str| {
+        request(
+            &p,
+            "POST",
+            "/admin/v1/auth/login",
+            &[],
+            json!({"login_id": login_id, "credential": credential}),
+        )
+    };
+    let id = begun["login_id"].as_str().unwrap();
+    let a = send(id);
+    assert_eq!(a.status, 200, "{}", a.text);
+    for again in [id.to_string(), id.to_uppercase()] {
+        let a = send(&again);
+        assert_eq!(a.status, 401, "{}", a.text);
+    }
+}

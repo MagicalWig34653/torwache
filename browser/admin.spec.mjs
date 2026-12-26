@@ -927,3 +927,32 @@ test("hig: a new page is announced, the figures of the chart work by keyboard, n
   await page.getByRole("button", { name: "Link erstellen" }).click();
   await expect(page.getByLabel("Name der Person")).toHaveAttribute("aria-invalid", "true");
 });
+
+test("sign in with a passkey while many other sign-ins are under way", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await setUp(page);
+  await page.getByRole("link", { name: "Zugänge" }).click();
+  await page.getByRole("button", { name: "Abmelden" }).click();
+  await expect(page.getByRole("button", { name: "Mit Passkey anmelden" })).toBeVisible();
+
+  // others start to sign in and never finish, before and during the person's own sign-in
+  const others = () =>
+    Promise.all(Array.from({ length: 50 }, () => request.post(host.page + "/admin/v1/auth/login/options", { data: {} })));
+  for (let i = 0; i < 22; i++) await others();
+  let going = true;
+  let during = 0;
+  const flood = (async () => {
+    while (going) {
+      await others();
+      during += 1;
+    }
+  })();
+
+  await page.getByRole("button", { name: "Mit Passkey anmelden" }).click();
+  await expect(page.getByRole("heading", { name: "Zugänge" }).or(page.getByRole("alert"))).toBeVisible();
+  going = false;
+  await flood;
+  expect(during).toBeGreaterThan(0);
+  await shot(page, "sign-in-under-load");
+  await expect(page.getByRole("heading", { name: "Zugänge" })).toBeVisible();
+});

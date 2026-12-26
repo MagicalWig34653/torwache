@@ -3,8 +3,9 @@
 //! and the admin token does not reach it (see `admin::Actor::person`).
 
 use std::collections::HashMap;
-use std::sync::PoisonError;
+use std::sync::{Mutex, PoisonError};
 
+use hmac::{Hmac, KeyInit, Mac};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
@@ -18,7 +19,8 @@ use crate::passkey::{self, Origin, b64};
 
 /// How long a started registration or login may take.
 const CEREMONY_MS: u64 = 300_000;
-/// Open ceremonies at most: nobody signs in a thousand times at once.
+/// Open registrations (each needs a valid setup link) and names with failed password logins
+/// at most.
 const CEREMONY_MAX: usize = 1000;
 
 const NOT_VALID: &str = "the setup link is not valid (any more), ask for a new one";
@@ -41,8 +43,8 @@ struct Pending {
     expires_ms: u64,
 }
 
-/// Registrations (keyed by the digest of the setup code) and logins (keyed by a random id)
-/// that are under way. In memory only: a restart makes the person start again.
+/// Registrations that are under way, keyed by the digest of the setup code. In memory only: a
+/// restart makes the person start again.
 #[derive(Default)]
 pub(crate) struct Ceremonies(HashMap<String, Pending>);
 
@@ -61,6 +63,55 @@ impl Ceremonies {
     /// Each one can be answered once.
     fn take(&mut self, key: &str, now_ms: u64) -> Option<Pending> {
         self.0.remove(key).filter(|p| p.expires_ms > now_ms)
+    }
+}
+
+/// Logins that are under way are not kept: anybody can start one, so a started one must not take
+/// room that others need. The challenge follows from the login id and a key of this process (a
+/// restart makes the person start again). Kept are only the logins that succeeded, until they
+/// expire, so that each one can be answered once.
+pub(crate) struct Logins {
+    key: [u8; 32],
+    used: Mutex<HashMap<String, u64>>,
+}
+
+impl Default for Logins {
+    fn default() -> Self {
+        Self {
+            key: random(),
+            used: Mutex::default(),
+        }
+    }
+}
+
+impl Logins {
+    /// A new login id (its expiry and a random part) and the challenge that belongs to it.
+    fn begin(&self, now_ms: u64) -> (String, Vec<u8>) {
+        let id = format!("{:016x}{}", now_ms + CEREMONY_MS, hex(&random::<16>()));
+        let challenge = self.challenge(&id);
+        (id, challenge)
+    }
+
+    /// An id that was not issued here has a challenge that nobody was asked to sign.
+    fn challenge(&self, id: &str) -> Vec<u8> {
+        let mut mac = <Hmac<Sha256> as KeyInit>::new_from_slice(&self.key)
+            .expect("HMAC takes a key of any length");
+        mac.update(id.as_bytes());
+        mac.finalize().into_bytes().to_vec()
+    }
+
+    fn expires_ms(id: &str) -> Option<u64> {
+        u64::from_str_radix(id.get(..16)?, 16).ok()
+    }
+
+    /// Notes a login whose answer was right; `false`: it was answered already or is too old.
+    fn finish(&self, id: &str, now_ms: u64) -> bool {
+        let Some(expires_ms) = Self::expires_ms(id).filter(|e| *e > now_ms) else {
+            return false;
+        };
+        let mut used = self.used.lock().unwrap_or_else(PoisonError::into_inner);
+        used.retain(|_, e| *e > now_ms);
+        used.insert(id.into(), expires_ms).is_none()
     }
 }
 
@@ -419,14 +470,8 @@ impl Service {
     /// The first step of a login. No passkey is named: the device offers its own.
     pub fn login_options(&self, now_ms: u64) -> Result<Value, Failure> {
         let origin = self.origin_or_off()?;
-        let login_id = hex(&random::<16>());
-        let pending = Pending {
-            challenge: random::<32>().to_vec(),
-            user_id: Vec::new(),
-            expires_ms: now_ms + CEREMONY_MS,
-        };
-        let options = passkey::request_options(origin, &pending.challenge);
-        self.ceremonies().put(login_id.clone(), pending, now_ms)?;
+        let (login_id, challenge) = self.logins.begin(now_ms);
+        let options = passkey::request_options(origin, &challenge);
         Ok(json!({"login_id": login_id, "options": options}))
     }
 
@@ -439,20 +484,19 @@ impl Service {
     ) -> Result<Opened, Failure> {
         let origin = self.origin_or_off()?;
         let denied = || Failure::Denied(LOGIN_FAILED.into());
-        let pending = self
-            .ceremonies()
-            .take(login_id, now_ms)
-            .ok_or_else(denied)?;
         let id = credential["id"].as_str().ok_or_else(denied)?;
         let key = self.db.passkey(id).map_err(storage)?.ok_or_else(denied)?;
         let count = passkey::verify_assertion(
             origin,
-            &pending.challenge,
+            &self.logins.challenge(login_id),
             credential,
             &key.public_key,
             key.sign_count,
         )
         .map_err(|_| denied())?;
+        if !self.logins.finish(login_id, now_ms) {
+            return Err(denied());
+        }
         let token = hex(&random::<32>());
         if !self
             .db
