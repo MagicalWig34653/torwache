@@ -590,7 +590,3 @@ Schlüssel, den der Prozess beim Start würfelt. Gemerkt werden nur gelungene An
 Antwort einmal zählt. Die Grenze für begonnene Vorgänge gilt nur noch für Einrichtungen, die einen gültigen Link brauchen.
 Grund: Wer sich anmelden will, darf nicht daran scheitern, was andere begonnen haben, und der Speicher bleibt begrenzt.
 Eine größere Grenze oder das Verdrängen der ältesten Vorgänge hätte das nur verschoben.
-
-## 2026-12-27: Swarm-Test mit kürzerer Beobachtungszeit (Auftrag L-357d)
-Entscheidung: `tests/swarm.sh` setzt `monitor` in seiner eigenen Kopie von 30 s auf 10 s; Abschnitt 3 (Update muss scheitern) behält 30 s. Ausgelieferte Dateien bleiben gleich.
-Grund: Swarm wartet die Zeit bei jedem Ausrollen und Skalieren ab; der Swarm-Test brauchte 19 Minuten je Architektur.
