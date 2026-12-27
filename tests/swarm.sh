@@ -22,6 +22,13 @@ docker image save --platform "linux/$(docker version -f '{{.Server.Arch}}')" "$i
 inside docker tag "$image" torwache:local
 deploy/branch/export.sh "$dir/export"
 docker cp "$dir/export/." "$daemon:/op"
+# Swarm watches every rollout and every scale for `monitor` (30 s as shipped), and this test runs about twenty of them.
+# The copy under test watches shorter; section 3, where an update has to fail, keeps the shipped value.
+monitor() { # SECONDS DIR
+    inside sed -i "s/monitor: [0-9]*s/monitor: $1s/" "$2/deploy/swarm/stack.yaml"
+    inside grep -q "monitor: $1s" "$2/deploy/swarm/stack.yaml"
+}
+monitor 10 /op
 # reach the running service from outside, for the check of a visitor
 # shellcheck disable=SC2016
 printf '%s\n' '#!/bin/sh' \
@@ -95,6 +102,7 @@ whats_new torwache:local torwache:nolog | tee /new.log
 grep -x 'Was ist neu:' /new.log
 SCRIPT
 
+monitor 30 /op
 # 3: rollback across a database change. The older image refuses the newer database and crash-loops;
 # the two commands named for that case must finish, so every one runs under a time limit.
 inside sh -es <<'SCRIPT'
@@ -156,6 +164,8 @@ docker volume rm guard_data >/dev/null
 for name in guard_torwache_key guard_admin_token guard_contact_secret; do docker secret rm "$name" >/dev/null 2>&1 || true; done
 mkdir /fresh
 cp -a . /fresh/
+sed -i 's/monitor: 30s/monitor: 10s/' /fresh/deploy/swarm/stack.yaml
+grep -q 'monitor: 10s' /fresh/deploy/swarm/stack.yaml
 cd /fresh
 rm -rf .env secrets backups settings.local.toml
 export TORWACHE_IMAGE_REPO=torwache
