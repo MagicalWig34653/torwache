@@ -51,7 +51,6 @@ done
 
 load_env
 installed && fail "Hier ist Torwache schon eingerichtet. Neue Versionen holt ./update.sh, den Zustand zeigt ./healthcheck.sh"
-need_docker
 if [ -n "$RESTORE" ]; then
     [ -f "$RESTORE/data.tar.gz" ] || fail "$RESTORE ist keine Sicherung von backup.sh"
     RESTORE=$(cd "$RESTORE" && pwd)
@@ -61,15 +60,19 @@ if [ -n "$RESTORE" ]; then
 fi
 MODE=${MODE_ARG:-compose}
 STACK=${STACK_ARG:-$STACK}
+# A Swarm dry run is the preview of deploy/swarm/setup.sh: it needs neither Docker nor a manager.
+if [ "$MODE" != swarm ] || [ "$DRY" = 0 ]; then need_docker; fi
 case "$MODE" in
     compose) need_compose ;;
-    swarm) need_manager ;;
+    swarm) [ "$DRY" = 1 ] || need_manager ;;
     *) fail "--mode ist compose oder swarm" ;;
 esac
 case "$STACK" in *[!A-Za-z0-9_-]* | '') fail "Stack-Name nur aus Buchstaben, Ziffern, - und _" ;; esac
 # Swarm is set up the way every server project is (deploy/swarm/setup.sh); --mode swarm leads there.
 if [ "$MODE" = swarm ]; then
-    if [ -n "$RESTORE" ]; then
+    # a dry run copies nothing: the wizard reads the backup where it is
+    export TORWACHE_PREVIEW_BACKUP="$RESTORE"
+    if [ -n "$RESTORE" ] && [ "$DRY" = 0 ]; then
         # keys and settings of the old server, before the wizard reads them
         (umask 077; mkdir -p secrets)
         for file in "$RESTORE"/secrets/*; do
