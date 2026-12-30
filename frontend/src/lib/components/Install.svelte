@@ -27,3 +27,6 @@
   Der Server des Formulars prüft jede Einsendung bei <code class="[overflow-wrap:anywhere]">{address}/turnstile/v0/siteverify</code> mit dem geheimen Schlüssel.
   {#if !known}Die Adresse deiner Torwache kennt diese Seite nicht; setze sie oben ein.{/if}
 </p>
+<p class="mb-3 text-sm text-muted-foreground">
+  Mehrere Formulare? Mit <code class="whitespace-nowrap">data-form="kontakt"</code> neben <code class="whitespace-nowrap">data-action</code> erscheint jedes unter „Woher die Abweisungen kommen“ mit seinem Namen.
+</p>
