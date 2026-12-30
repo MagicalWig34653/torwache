@@ -460,10 +460,18 @@ Grund: Alle Server-Projekte sollen gleich eingerichtet und betrieben werden (Reg
 Begründete Abweichungen von der Vorlage (Torwache ist ein Dienst mit SQLite, ohne Datenbankserver, eine Instanz):
 
 
-- Abweichung MARIADB[]: Torwache speichert in SQLite auf dem Volume; ein Datenbankserver wäre ein zweiter Dienst ohne Nutzen.
-- Abweichung ADR[]: Die Entscheidungen stehen seit Beginn gesammelt in dieser Datei.
+- Abweichung MARIADB: Torwache speichert in SQLite auf dem Volume; ein Datenbankserver wäre ein zweiter Dienst ohne Nutzen.
+- Abweichung ADR: Die Entscheidungen stehen seit Beginn gesammelt in dieser Datei.
 - Abweichung VORLAGE-DATEI[deploy/swarm/placement.sh]: Es gibt nur eine Instanz auf dem Knoten mit den Daten; die Platzierung steht fest im Stack.
-- Abweichung VORLAGE-DATEI[deploy/swarm/stack.[agmops]*.yaml]: Die Zusätze gehören zu Funktionen von Todolino (KI, GitHub, E-Mail, Push, S3, Konfigurationsschlüssel, feste Replikate), die Torwache nicht hat.
+- Abweichung VORLAGE-DATEI[deploy/swarm/stack.anthropic.yaml]: Zusatz für eine Funktion von Todolino (KI, GitHub, E-Mail, Push, S3, Konfigurationsschlüssel, feste Replikate), die Torwache nicht hat.
+- Abweichung VORLAGE-DATEI[deploy/swarm/stack.github.yaml]: Zusatz für eine Funktion von Todolino (KI, GitHub, E-Mail, Push, S3, Konfigurationsschlüssel, feste Replikate), die Torwache nicht hat.
+- Abweichung VORLAGE-DATEI[deploy/swarm/stack.mail.yaml]: Zusatz für eine Funktion von Todolino (KI, GitHub, E-Mail, Push, S3, Konfigurationsschlüssel, feste Replikate), die Torwache nicht hat.
+- Abweichung VORLAGE-DATEI[deploy/swarm/stack.openai.yaml]: Zusatz für eine Funktion von Todolino (KI, GitHub, E-Mail, Push, S3, Konfigurationsschlüssel, feste Replikate), die Torwache nicht hat.
+- Abweichung VORLAGE-DATEI[deploy/swarm/stack.pinned.yaml]: Zusatz für eine Funktion von Todolino (KI, GitHub, E-Mail, Push, S3, Konfigurationsschlüssel, feste Replikate), die Torwache nicht hat.
+- Abweichung VORLAGE-DATEI[deploy/swarm/stack.push.yaml]: Zusatz für eine Funktion von Todolino (KI, GitHub, E-Mail, Push, S3, Konfigurationsschlüssel, feste Replikate), die Torwache nicht hat.
+- Abweichung VORLAGE-DATEI[deploy/swarm/stack.s3.yaml]: Zusatz für eine Funktion von Todolino (KI, GitHub, E-Mail, Push, S3, Konfigurationsschlüssel, feste Replikate), die Torwache nicht hat.
+- Abweichung VORLAGE-DATEI[deploy/swarm/stack.settings.yaml]: Zusatz für eine Funktion von Todolino (KI, GitHub, E-Mail, Push, S3, Konfigurationsschlüssel, feste Replikate), die Torwache nicht hat.
+- Abweichung VORLAGE-DATEI[deploy/swarm/stack.settings-previous.yaml]: Zusatz für eine Funktion von Todolino (KI, GitHub, E-Mail, Push, S3, Konfigurationsschlüssel, feste Replikate), die Torwache nicht hat.
 - Abweichung VORLAGE-DATEI[docs/GITHUB-APP-EINRICHTUNG.md]: Torwache hat keine GitHub-Anbindung.
 - Abweichung VORLAGE-DATEI[scripts/*db*.sh]: Daten und Schlüssel sichern und holen `backup.sh` und `restore.sh` (ein SQLite-Volume, kein Datenbankserver).
 - Abweichung VORLAGE-STACK[command]: Das Image startet den Dienst selbst.
@@ -620,3 +628,11 @@ Die Vorschau und das Speichern liefern unter `values` dieselbe Auflösung wie da
 Herkunft und eingerichteter IP-Listen. Andere Antwortfelder bleiben erhalten. Die Verwaltung zeigt den letzten vom Dienst
 aufgelösten Stand und wartet beim Speichern auf die Vorschau des aktuellen Entwurfs.
 Grund ist das Zurücksetzen auf die Voreinstellung. Der Browser zeigte dabei die neue Herkunft mit dem alten Wert.
+
+## 2026-12-30: Swarm-Trockenlauf ohne Docker und ohne Kopien (Karte 3C456E19)
+Entscheidung: `./setup.sh --mode swarm --dry-run` verlangt weder Docker noch Manager und schreibt nichts in den Betriebsordner. Mit `--restore` liest der Assistent `.env`, `settings.local.toml` und Schlüssel direkt aus der Sicherung (`TORWACHE_PREVIEW_BACKUP`, gilt nur im Trockenlauf); vorhandene Dateien gehen wie beim echten Lauf vor. Kopiert wird nur beim echten Lauf.
+Grund: Derselbe Vertrag wie beim Assistenten selbst; der Trockenlauf hatte die `.env` und Schlüssel in den Betriebsordner kopiert.
+
+## 2026-12-30: Begründete Abweichungen in lesbarer Form (Karte 33F4D03F)
+Entscheidung: `Abweichung REGEL: Grund` ohne Klammern, wenn die Regel keinen Punkt hat; in `[...]` steht kein `]`, je Datei eine Zeile.
+Grund: Der Prüfer (`regelwerk_pruefen.py`) liest leere und geschachtelte Klammern nicht; die elf Begründungen blieben ohne Wirkung.

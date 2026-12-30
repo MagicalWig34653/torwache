@@ -5,6 +5,7 @@ die das laufende Image noch nicht kennt.
 
 - 30.12.2026: Die Einbau-Anleitung zeigt die verwendete Adresse und lässt bei mehreren aktiven Domains auswählen. Verwaltungsseite, API und MCP liefern denselben Einbau-Code.
 - 30.12.2026: Unter „Standardwerte“ zeigt die Vorschau den wirksamen Wert schon vor dem Speichern, auch beim Zurücksetzen auf die Voreinstellung.
+- 30.12.2026: `./setup.sh --mode swarm --dry-run` zeigt den Plan jetzt ohne Docker und ohne Swarm-Manager und ändert im Betriebsordner nichts, auch mit `--restore` (vorher wurden Schlüssel und `.env` aus der Sicherung kopiert). Nichts umzustellen.
 - 30.12.2026: Verwaltungsseite: Bei „12 Monate“ zählen die Übersicht und gelöschte Eingangswege genau die im Verlauf gezeigten Monate. Auch die Abweisungsdetails eines gelöschten Eingangswegs reichen bis zum Löschtag.
 - 30.12.2026: Verwaltungsseite: Unter „Standardwerte“ bleibt der Änderungsverlauf auch nach vielen Änderungen an Eingangswegen sichtbar.
 - 30.12.2026: Verwaltungsseite: Die Einbau-Anleitung erklärt `data-form`, mit dem jedes Formular unter „Woher die Abweisungen kommen“ seinen Namen bekommt. Nichts umzustellen.
