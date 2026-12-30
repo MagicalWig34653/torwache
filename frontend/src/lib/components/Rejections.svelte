@@ -1,25 +1,22 @@
 <!-- Who was turned away, by website, form and step: the same numbers an assistant gets with get_rejections. -->
 <script lang="ts">
-  import { untrack } from 'svelte';
   import { api } from '$lib/api';
   import { number } from '$lib/format';
   import { Load } from '$lib/load.svelte';
-  import { ranges, spanOf } from '$lib/stats';
+  import { ranges, spanOf, type Period } from '$lib/stats';
   import { Button } from '$lib/components/ui/button';
   import Card from '$lib/components/Card.svelte';
   import LoadError from '$lib/components/LoadError.svelte';
   import RangeChoice from '$lib/components/RangeChoice.svelte';
   import Skeleton from '$lib/components/Skeleton.svelte';
 
-  /** `end`: the day a way in was deleted; its twelve months before that are shown, without a choice. */
-  let { name, end }: { name: string; end?: number } = $props();
+  let { name, period, fixed = false }: { name: string; period: Period; fixed?: boolean } = $props();
   // counted per day, so there is no choice of 24 hours
   const offered = ranges.slice(1);
-  // a deleted page never becomes a living one, so this is read once
-  let range = $state.raw(untrack(() => (end ? ranges[3] : ranges[1])));
+  let range = $state.raw(offered[0]);
   let all = $state(false);
   const load = new Load(() => {
-    const { from, to } = spanOf(range, end);
+    const { from, to } = fixed || range.id === period.range.id ? period : spanOf(range, period.to - 1);
     return api('GET', `/admin/v1/rejections?${new URLSearchParams({ integration: name, from: String(from), to: String(to) })}`);
   });
   $effect(() => {
@@ -48,7 +45,7 @@
 </script>
 
 <Card title="Woher die Abweisungen kommen">
-  {#snippet actions()}{#if !end}<RangeChoice ranges={offered} bind:range />{/if}{/snippet}
+  {#snippet actions()}{#if !fixed}<RangeChoice ranges={offered} bind:range />{/if}{/snippet}
   <p class="mb-2 text-sm text-muted-foreground">
     Website und Formular nennt der Absender selbst, sie können gefälscht sein. Ein Formular erscheint mit Namen, wenn im Einbau-Code <code class="whitespace-nowrap">data-form="…"</code> steht.
   </p>
