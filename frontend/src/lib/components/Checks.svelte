@@ -14,6 +14,7 @@
     edit,
     origin,
     error = '',
+    previewFailed,
   }: {
     shown: any;
     draft: any;
@@ -22,6 +23,7 @@
     origin: 'way' | 'defaults';
     /** What the server said about the draft. */
     error?: string;
+    previewFailed: boolean;
   } = $props();
 
   const mine = $derived(origin === 'way' ? 'integration' : 'defaults');
@@ -51,7 +53,7 @@
 {#snippet source(own: boolean, isChanged: boolean, label: string, reset: any)}
   <span class="text-sm">
     {#if isChanged}
-      <strong class="text-link">Geändert, nicht gespeichert</strong>
+      <strong class="text-link">{previewFailed ? 'Vorschau nicht verfügbar' : 'Geändert, nicht gespeichert'}</strong>
     {:else if own}
       <strong class="text-link">Eigener Wert</strong> ·
       <button type="button" class="lk min-h-11 text-link" aria-label="{label} zurücksetzen" onclick={() => edit(reset)}>Zurücksetzen</button>

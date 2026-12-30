@@ -336,7 +336,7 @@ test("the done message is switched in the settings, for all forms and for one, a
   await expect(bar.getByRole("alert")).toBeVisible();
   await expect(choice).toHaveValue("off");
   const hintRow = page.locator("li").filter({ has: choice });
-  await expect(hintRow).toContainText("Letzter geprüfter Wert");
+  await expect(hintRow).toContainText("Vorschau nicht verfügbar");
   await rowShot(page, "defaults-reset-preview-error");
   await page.unroute(previewPath, unavailable);
   const dryRun = page.waitForResponse((response) => response.url().endsWith("/admin/v1/defaults?dry_run=true"));
