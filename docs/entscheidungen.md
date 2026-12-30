@@ -613,6 +613,22 @@ Die Verwaltungsseite ruft den Verlauf mit `integration=` ab. So wählt die Daten
 Bei gelöschten Eingangswegen ist die Löschung der Stichtag, auch für die Abweisungsdetails. Tageswerte enthalten den Tag des Stichtags und erlauben keine Aufteilung innerhalb dieses Tags.
 So gehört jeder abgefragte Wert zu einem der zwölf angezeigten Monate.
 
+## 2026-12-30: Einbau-Code mit derselben Adresse in Verwaltung, API und MCP (Karte C1D7767E)
+
+Der Dienst erzeugt den Einbau-Code und die Prüfadresse. Ohne Auswahl verwendet er die einzige aktive Domain, sonst
+bei keiner aktiven Domain die konfigurierte öffentliche URL, wenn sie bedient wird. Ohne eingetragene Domain und
+ohne öffentliche URL liefert er die bisherige Vorlage mit Platzhalter. Bei mehreren aktiven Domains verlangt er
+eine Auswahl und gibt die zulässigen Domains an. Die Verwaltung zeigt diese Auswahl auch beim einmaligen Schlüssel.
+Der gemeinsame Code nennt `data-action="default"`, damit die bisherige Standardaktion des API- und MCP-Codes gilt.
+Grund ist die abweichende Adresswahl in der Verwaltung. Ein Formular soll von allen drei Wegen denselben Code erhalten.
+
+## 2026-12-30: Wirksame Standardwerte vor dem Speichern aus dem Dienst (Karte CC0DBCFC)
+
+Die Vorschau und das Speichern liefern unter `values` dieselbe Auflösung wie das Lesen der Standardwerte, einschließlich
+Herkunft und eingerichteter IP-Listen. Andere Antwortfelder bleiben erhalten. Die Verwaltung zeigt den letzten vom Dienst
+aufgelösten Stand und wartet beim Speichern auf die Vorschau des aktuellen Entwurfs.
+Grund ist das Zurücksetzen auf die Voreinstellung. Der Browser zeigte dabei die neue Herkunft mit dem alten Wert.
+
 ## 2026-12-30: Swarm-Trockenlauf ohne Docker und ohne Kopien (Karte 3C456E19)
 Entscheidung: `./setup.sh --mode swarm --dry-run` verlangt weder Docker noch Manager und schreibt nichts in den Betriebsordner. Mit `--restore` liest der Assistent `.env`, `settings.local.toml` und Schlüssel direkt aus der Sicherung (`TORWACHE_PREVIEW_BACKUP`, gilt nur im Trockenlauf); vorhandene Dateien gehen wie beim echten Lauf vor. Kopiert wird nur beim echten Lauf.
 Grund: Derselbe Vertrag wie beim Assistenten selbst; der Trockenlauf hatte die `.env` und Schlüssel in den Betriebsordner kopiert.

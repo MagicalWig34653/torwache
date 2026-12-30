@@ -1,5 +1,7 @@
 <script lang="ts">
-  let { rows = 3, height = 'h-24', overview = false }: { rows?: number; height?: string; overview?: boolean } = $props();
+  let { rows = 3, height = 'h-24', overview = false, label = 'Wird geladen' }: {
+    rows?: number; height?: string; overview?: boolean; label?: string;
+  } = $props();
   let shown = $state(false);
   // fast answers need no placeholder
   $effect(() => {
@@ -9,7 +11,7 @@
 </script>
 
 <div role="status" data-testid="loading">
-  <span class="sr-only">Wird geladen</span>
+  <span class="sr-only">{label}</span>
   {#if shown && overview}
     <!-- in the shape of what comes: four tiles, the chart, the rows -->
     <div class="grid gap-4" aria-hidden="true">

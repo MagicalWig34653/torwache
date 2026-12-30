@@ -569,6 +569,11 @@ button[aria-label$='entfernen']:active {
   outline-color: var(--on-accent);
 }
 
+.savebar .skeleton {
+  background: color-mix(in srgb, currentColor 65%, transparent);
+  border-color: currentColor;
+}
+
 /* landscape phones and 200 % zoom: one row, or the bar and the bottom menu cover half the page */
 @media (max-height: 500px) and (min-width: 30rem) {
   .savebar {

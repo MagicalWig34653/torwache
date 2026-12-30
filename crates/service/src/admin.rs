@@ -264,10 +264,15 @@ fn respond(result: Result<Value, Failure>) -> Response {
                 Failure::NotFound(_) => StatusCode::NOT_FOUND,
                 Failure::Denied(_) => StatusCode::UNAUTHORIZED,
                 Failure::Invalid(_) => StatusCode::BAD_REQUEST,
+                Failure::DomainRequired { .. } => StatusCode::BAD_REQUEST,
                 Failure::Storage(_) => StatusCode::INTERNAL_SERVER_ERROR,
                 Failure::TooMany(_) => StatusCode::TOO_MANY_REQUESTS,
             };
-            (status, Json(json!({"error": failure.message()}))).into_response()
+            let mut body = json!({"error": failure.message()});
+            if let Failure::DomainRequired { domains, .. } = failure {
+                body["domains"] = json!(domains);
+            }
+            (status, Json(body)).into_response()
         }
     }
 }

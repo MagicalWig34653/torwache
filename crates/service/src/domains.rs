@@ -668,19 +668,23 @@ impl Service {
         Ok(json!({"removed": row.name}))
     }
 
-    /// The code for the form of a guest site, with the address of an active domain.
+    /// The code for the form of a guest site, using a checked domain or the public address.
     pub fn embed_code(&self, integration: &str, domain: Option<&str>) -> Result<Value, Failure> {
         let settings = self.settings();
         let i = settings.integrations().get(integration).ok_or_else(|| {
             Failure::NotFound(format!("Die Einbindung \"{integration}\" gibt es nicht."))
         })?;
         let rows = self.db.domains().map_err(Failure::Storage)?;
-        let active: Vec<&DomainRow> = rows.iter().filter(|r| r.active).collect();
+        let domains: Vec<&str> = rows
+            .iter()
+            .filter(|r| r.active)
+            .map(|r| r.name.as_str())
+            .collect();
         let chosen = match domain {
             Some(name) => {
                 let name = clean_name(name)?;
                 match rows.iter().find(|r| r.name == name) {
-                    Some(row) if row.active => name,
+                    Some(row) if row.active => Some(row.name.as_str()),
                     Some(_) => {
                         return Err(Failure::Invalid(format!(
                             "Die Domain {name} ist noch nicht aktiv. Erst die DNS-Prüfung bestehen, \
@@ -694,29 +698,61 @@ impl Service {
                     }
                 }
             }
-            None => match active.as_slice() {
-                [only] => only.name.clone(),
-                [] => {
-                    return Err(Failure::Invalid(
-                        "Es gibt noch keine aktive Domain. Trage eine Domain ein und bestehe die \
-                         DNS-Prüfung."
-                            .into(),
-                    ));
-                }
+            None => match domains.as_slice() {
+                [only] => Some(*only),
+                [] => None,
                 many => {
-                    let names: Vec<&str> = many.iter().map(|r| r.name.as_str()).collect();
-                    return Err(Failure::Invalid(format!(
-                        "Es gibt mehrere aktive Domains ({}). Nenne die gewünschte.",
-                        names.join(", ")
-                    )));
+                    return Err(Failure::DomainRequired {
+                        message: format!(
+                            "Es gibt mehrere aktive Domains ({}). Nenne die gewünschte.",
+                            many.join(", ")
+                        ),
+                        domains: many.iter().map(|name| (*name).to_owned()).collect(),
+                    });
                 }
             },
         };
-        let script = format!("https://{chosen}/turnstile/v0/api.js");
+        let mut placeholder = false;
+        let address = if let Some(name) = chosen {
+            format!("https://{name}")
+        } else if let Some(public) = self.public_url().filter(|url| {
+            url.parse::<axum::http::Uri>().is_ok_and(|uri| {
+                matches!(uri.scheme_str(), Some("http" | "https"))
+                    && uri.query().is_none()
+                    && !url.contains('#')
+                    && uri.authority().is_some_and(|authority| {
+                        !authority.as_str().contains('@') && self.serves_host(authority.host())
+                    })
+            })
+        }) {
+            public.to_owned()
+        } else if rows.is_empty() {
+            placeholder = true;
+            "https://ADRESSE-DEINER-TORWACHE".into()
+        } else {
+            return Err(Failure::Invalid(
+                "Keine Domain ist aktiv. Öffne „Domains“ und schließe die DNS-Prüfung ab.".into(),
+            ));
+        };
+        let script = format!("{address}/turnstile/v0/api.js");
+        let verify = format!("{address}/turnstile/v0/siteverify");
         let html = format!(
-            "<div class=\"cf-turnstile\" data-sitekey=\"{}\"></div>\n<script src=\"{script}\" async defer></script>",
-            i.sitekey
+            "<div class=\"cf-turnstile\" data-sitekey=\"{}\" data-action=\"default\"></div>\n\
+             <script src=\"{}\" async defer></script>",
+            html_attribute(&i.sitekey),
+            html_attribute(&script),
         );
-        Ok(json!({"domain": chosen, "sitekey": i.sitekey, "script_url": script, "html": html}))
+        Ok(json!({
+            "domain": chosen, "domains": domains, "address": address, "placeholder": placeholder,
+            "sitekey": i.sitekey, "script_url": script, "verify_url": verify, "html": html,
+        }))
     }
+}
+
+fn html_attribute(value: &str) -> String {
+    value
+        .replace('&', "&amp;")
+        .replace('"', "&quot;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }

@@ -12,42 +12,18 @@
   import Skeleton from '$lib/components/Skeleton.svelte';
 
   const load = new Load(async () => {
-    const [defaults, lists, history] = await Promise.all([
+    const [defaults, history] = await Promise.all([
       api('GET', '/admin/v1/defaults'),
-      api('GET', '/admin/v1/ip-lists'),
       api('GET', '/admin/v1/changes?integration=&limit=200'),
     ]);
-    const loaded = lists.ip_lists.map((l: any) => l.name);
-    return { defaults, loaded, history: history.changes };
+    return { defaults, history: history.changes };
   });
   load.reload();
 
   const draft = new Draft(() => '/admin/v1/defaults');
   $effect(() => guardLeaving(() => draft.dirty));
-  // a list that is not set up on the server cannot be switched on
-  const marked = (values: any) => ({
-    ...values,
-    ip_lists: Object.fromEntries(
-      Object.entries<any>(values.ip_lists).map(([k, v]) => [k, { ...v, loaded: load.data!.loaded.includes(k) }]),
-    ),
-  });
-  // the answer of a dry run has no resolved defaults: resolve them here from the current ones
-  const shown = $derived.by(() => {
-    if (!load.data) return null;
-    const values = structuredClone($state.snapshot(load.data.defaults.values)) as any;
-    const apply = (into: any, patch: any) => {
-      for (const [k, v] of Object.entries<any>(patch)) {
-        if (!into[k]) continue;
-        if ('value' in into[k] && (v === null || typeof v !== 'object' || Array.isArray(v))) {
-          if (v !== null) into[k] = { value: v, from: 'defaults' };
-          else into[k] = { ...into[k], from: 'built_in' };
-        } else if (v !== null) apply(into[k], v);
-      }
-    };
-    apply(values, draft.patch);
-    return marked(values);
-  });
-  const lines = $derived(load.data && shown ? differences(marked(load.data.defaults.values), shown) : []);
+  const shown = $derived(draft.preview?.values ?? load.data?.defaults.values);
+  const lines = $derived(load.data && shown ? differences(load.data.defaults.values, shown) : []);
   const own = $derived(
     load.data ? draft.preview?.integrations?.length ?? load.data.defaults.integrations.length : 0,
   );

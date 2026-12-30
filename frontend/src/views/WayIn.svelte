@@ -3,7 +3,6 @@
   import { date, hostOf, number } from '$lib/format';
   import { Load } from '$lib/load.svelte';
   import { go, link, guardLeaving, route } from '$lib/router.svelte';
-  import { session } from '$lib/session.svelte';
   import { differences, Draft, effect as visitorEffect } from '$lib/draft.svelte';
   import { sealOf, sentence, stateNames } from '$lib/settings';
   import { bars, raisedOf, ranges, spanOf, statsPath, totals, type Period } from '$lib/stats';
@@ -275,7 +274,7 @@
   </Dialog>
 {:else if dialog === 'install'}
   <Dialog title="Einbau-Anleitung" close={() => (dialog = null)}>
-    <Install sitekey={way.sitekey} publicUrl={session.me?.public_url ?? null} />
+    <Install {name} sitekey={way.sitekey} />
     <div class="flex justify-end"><Button onclick={() => (dialog = null)}>Schließen</Button></div>
   </Dialog>
 {:else if dialog === 'rotate'}
@@ -297,5 +296,5 @@
 {/if}
 
 {#if secret}
-  <Secret title="Neuer Schlüssel: jetzt sichern" {secret} sitekey={way.sitekey} publicUrl={session.me?.public_url ?? null} close={() => (secret = '')} />
+  <Secret title="Neuer Schlüssel: jetzt sichern" {secret} {name} sitekey={way.sitekey} close={() => (secret = '')} />
 {/if}
