@@ -73,6 +73,7 @@ test("sign in, create a way in with a preview, keep its key, see the numbers, ch
   await expect(page.getByRole("dialog")).toContainText('data-form="kontakt"');
   const embed = await api(page, "GET", "/admin/v1/integrations/kontaktformular/embed");
   await expect(page.getByTestId("copy-value").nth(2)).toHaveText(embed.html);
+  await expect(page.getByRole("dialog")).toContainText("Übernimm die Aktion, die dein Formularserver erwartet.");
   await shot(page, "05-key");
   for (let i = 0; i < 5; i++) await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toContainText("nur jetzt");
@@ -236,6 +237,7 @@ test("the installation dialog uses the service's address choices and code", asyn
     await expect(dialog.getByTestId("copy-value").last()).toHaveText(answer.html);
     await expect(dialog).toContainText(`${base}/turnstile/v0/siteverify`);
     await expect(dialog).toContainText('data-form="kontakt" neben data-action');
+    await expect(dialog).toContainText('Der neue Code verwendet data-action="default" statt data-action="contact".');
   };
 
   host.addActiveDomains(first, second);
@@ -327,12 +329,23 @@ test("the done message is switched in the settings, for all forms and for one, a
   // and the value for all forms goes back to the built-in one
   await page.getByRole("navigation").getByRole("link", { name: "Standardwerte" }).click();
   const historyBefore = await api(page, "GET", "/admin/v1/changes?integration=");
-  const dryRun = page.waitForResponse((response) => response.url().endsWith("/admin/v1/defaults?dry_run=true"));
+  const previewPath = "**/admin/v1/defaults?dry_run=true";
+  const unavailable = (route) => route.fulfill({ status: 503 });
+  await page.route(previewPath, unavailable);
   await page.getByRole("button", { name: "Hinweis nach der Prüfung zurücksetzen" }).click();
+  await expect(bar.getByRole("alert")).toBeVisible();
+  await expect(choice).toHaveValue("off");
+  const hintRow = page.locator("li").filter({ has: choice });
+  await expect(hintRow).toContainText("Letzter geprüfter Wert");
+  await rowShot(page, "defaults-reset-preview-error");
+  await page.unroute(previewPath, unavailable);
+  const dryRun = page.waitForResponse((response) => response.url().endsWith("/admin/v1/defaults?dry_run=true"));
+  await bar.getByRole("button", { name: "Erneut versuchen" }).click();
   const preview = await (await dryRun).json();
   await expect(bar).toContainText("Hinweis nach der Prüfung");
   await rowShot(page, "defaults-reset-preview");
   await expect(choice).toHaveValue("on");
+  await expect(hintRow).toContainText("Geändert, nicht gespeichert");
   await expect(bar).toContainText("Hinweis nach der Prüfung von „Aus“ auf „Ein“");
   expect(preview.saved).toBe(false);
   expect(preview.values.done_message).toEqual({ value: "on", from: "built_in" });
