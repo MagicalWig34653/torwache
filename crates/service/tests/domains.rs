@@ -215,6 +215,74 @@ fn a_domain_that_stops_pointing_at_the_server_is_switched_off_by_the_next_check(
 }
 
 #[test]
+fn the_embed_api_and_mcp_share_the_public_address_and_domain_choices() {
+    let dns = FakeDns::start();
+    let e = Env::new(CONFIG);
+    let env = env_of(&dns);
+    let mut borrowed: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    borrowed.push((
+        "TORWACHE_PUBLIC_URL",
+        "https://torwache.example.org/protection/",
+    ));
+    let p = Program::start_with(&e, "", &borrowed);
+    let path = "/admin/v1/integrations/contact/embed";
+    let second = "pruefung.example.org";
+    let check_code = |domain: Option<&str>, base: &str| {
+        let query = domain.map_or_else(String::new, |name| format!("?domain={name}"));
+        let a = p.admin("GET", &format!("{path}{query}"), Value::Null);
+        assert_eq!(a.status, 200, "{}", a.text);
+        let mut args = json!({"integration": "contact"});
+        if let Some(name) = domain {
+            args["domain"] = name.into();
+        }
+        let embed = a.json();
+        assert_eq!(mcp(&p, "get_embed_code", args).unwrap(), embed);
+        assert_eq!(embed["script_url"], format!("{base}/turnstile/v0/api.js"));
+        assert_eq!(
+            embed["verify_url"],
+            format!("{base}/turnstile/v0/siteverify")
+        );
+        assert!(
+            embed["html"]
+                .as_str()
+                .unwrap()
+                .contains(embed["script_url"].as_str().unwrap())
+        );
+        embed
+    };
+
+    check_code(None, "https://torwache.example.org/protection");
+    for domain in [DOMAIN, second] {
+        dns.cname(domain, HOST);
+        mcp(&p, "add_domain", json!({"name": domain})).unwrap();
+        assert_eq!(
+            mcp(&p, "check_domain", json!({"name": domain})).unwrap()["active"],
+            true
+        );
+        let embed = check_code(Some(domain), &format!("https://{domain}"));
+        if domain == DOMAIN {
+            assert_eq!(check_code(None, &format!("https://{domain}")), embed);
+        }
+    }
+    let a = p.admin("GET", path, Value::Null);
+    assert_eq!(a.status, 400, "{}", a.text);
+    assert_eq!(a.json()["domains"], json!([DOMAIN, second]));
+    assert_eq!(
+        mcp(&p, "get_embed_code", json!({"integration": "contact"})).unwrap_err(),
+        a.json()["error"].as_str().unwrap(),
+    );
+    assert_eq!(
+        p.admin(
+            "GET",
+            &format!("{path}?domain=missing.example.org"),
+            Value::Null
+        )
+        .status,
+        404
+    );
+}
+
+#[test]
 fn the_embed_code_needs_an_active_domain_and_a_wrong_name_is_refused() {
     let dns = FakeDns::start();
     let e = Env::new(CONFIG);

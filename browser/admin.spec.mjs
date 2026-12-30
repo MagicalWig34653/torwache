@@ -213,6 +213,60 @@ async function rowShot(page, name) {
   await page.emulateMedia({ colorScheme: "light" });
 }
 
+test("the installation dialog uses the service's address choices and code", async ({ page }) => {
+  await setUp(page);
+  await api(page, "PATCH", "/admin/v1/integrations/kontaktformular", {
+    title: "Kontaktformular", hosts: ["www.example.org"],
+  });
+  await page.reload();
+  await page.getByRole("link", { name: "Kontaktformular" }).click();
+
+  const first = "formulare.example.org";
+  const second = "pruefung.example.org";
+  const path = "/admin/v1/integrations/kontaktformular/embed";
+  const dialog = page.getByRole("dialog");
+  const open = () => page.getByRole("button", { name: "Einbau-Anleitung" }).click();
+  const close = () => page.keyboard.press("Escape");
+  const showCode = async (domain, base) => {
+    const answer = await api(page, "GET", domain ? `${path}?domain=${domain}` : path);
+    expect(answer.script_url).toBe(`${base}/turnstile/v0/api.js`);
+    await expect(dialog.getByTestId("copy-value").last()).toHaveText(answer.html);
+    await expect(dialog).toContainText(`${base}/turnstile/v0/siteverify`);
+    await expect(dialog).toContainText('data-form="kontakt" neben data-action');
+  };
+
+  host.addActiveDomains(first, second);
+  await open();
+  await expect(dialog).toContainText('data-form="kontakt"');
+  const choice = dialog.getByLabel("Adresse für das Formular");
+  await expect(dialog.getByTestId("loading")).toHaveCount(0);
+  await expect(dialog).toContainText(first);
+  await shot(page, "install-two-domains");
+  await expect(choice.locator("option")).toHaveText(["Adresse auswählen", first, second]);
+  await expect(dialog.getByTestId("copy-value")).toHaveCount(1);
+  await choice.selectOption(second);
+  await showCode(second, `https://${second}`);
+  await shot(page, "install-selected-domain");
+  await choice.selectOption(first);
+  await showCode(first, `https://${first}`);
+  await close();
+
+  await api(page, "DELETE", `/admin/v1/domains/${second}`);
+  await open();
+  await showCode(null, `https://${first}`);
+  await close();
+
+  await api(page, "DELETE", `/admin/v1/domains/${first}`);
+  await page.route(`**${path}`, (route) => route.fulfill({ status: 503 }));
+  await open();
+  await expect(dialog.getByRole("alert")).toContainText("Die Daten konnten nicht geladen werden");
+  await expect(dialog.getByTestId("copy-value")).toHaveCount(1);
+  await shot(page, "install-load-error");
+  await page.unroute(`**${path}`);
+  await dialog.getByRole("button", { name: "Erneut versuchen" }).click();
+  await showCode(null, "https://check.example.org");
+});
+
 test("the done message is switched in the settings, for all forms and for one, and the widget follows", async ({ page, context }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await setUp(page);
@@ -270,9 +324,24 @@ test("the done message is switched in the settings, for all forms and for one, a
 
   // and the value for all forms goes back to the built-in one
   await page.getByRole("navigation").getByRole("link", { name: "Standardwerte" }).click();
+  const historyBefore = await api(page, "GET", "/admin/v1/changes?integration=");
+  const dryRun = page.waitForResponse((response) => response.url().endsWith("/admin/v1/defaults?dry_run=true"));
   await page.getByRole("button", { name: "Hinweis nach der Prüfung zurücksetzen" }).click();
+  const preview = await (await dryRun).json();
+  await expect(bar).toContainText("Hinweis nach der Prüfung");
+  await rowShot(page, "defaults-reset-preview");
+  await expect(choice).toHaveValue("on");
+  await expect(bar).toContainText("Hinweis nach der Prüfung von „Aus“ auf „Ein“");
+  expect(preview.saved).toBe(false);
+  expect(preview.values.done_message).toEqual({ value: "on", from: "built_in" });
+  expect(preview.values.ip_lists.tor.loaded).toBe(false);
+  await expect(page.getByLabel("Tor-Netz", { exact: true })).toHaveValue("off");
+  await expect(page.getByText("Diese Liste ist auf dem Server nicht eingerichtet.")).toHaveCount(3);
+  expect((await api(page, "GET", "/admin/v1/defaults")).values.done_message.value).toBe("off");
+  expect(await api(page, "GET", "/admin/v1/changes?integration=")).toEqual(historyBefore);
   await save();
   await expect(choice).toHaveValue("on");
+  expect((await api(page, "GET", "/admin/v1/defaults")).values).toEqual(preview.values);
   expect(await hidden()).toBe(false);
 });
 
