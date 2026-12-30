@@ -212,6 +212,33 @@ test("filled", async ({ page, request }) => {
   await shot(page, "33-old-link");
 });
 
+test("a deleted way in with no traffic, while loading and after a failed request", async ({ page }) => {
+  await setUp(page);
+  const integration = "/admin/v1/integrations/contact";
+  const url = host.page + "/integrations/contact";
+  await api(page, "PATCH", integration, { title: "Kontaktformular", hosts: ["www.example.org"] });
+  await api(page, "DELETE", integration);
+  await page.goto(url);
+  await expect(page.getByText("In diesem Zeitraum ist keine Abweisung aufgeschlüsselt.")).toBeVisible();
+  await shot(page, "53-deleted-way-empty");
+
+  const stats = "**/admin/v1/stats?*";
+  let release;
+  const held = new Promise((done) => (release = done));
+  await page.route(stats, async (route) => { await held; await route.continue(); });
+  await page.reload();
+  await expect(page.getByTestId("loading")).toBeVisible();
+  await shot(page, "54-deleted-way-loading", { loading: true });
+  release();
+  await expect(page.getByText("Gelöscht am")).toBeVisible();
+  await page.unroute(stats);
+
+  await page.route(stats, (route) => route.fulfill({ status: 500, json: { error: "disk I/O error" } }));
+  await page.reload();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await shot(page, "55-deleted-way-error");
+});
+
 test("loading and failing", async ({ page }) => {
   await setUp(page);
   await api(page, "PATCH", "/admin/v1/integrations/contact", { title: "Kontaktformular", hosts: ["www.example.org"] });

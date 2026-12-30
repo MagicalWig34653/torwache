@@ -1,21 +1,26 @@
-export type Range = { id: string; label: string; since: string; ms: number; resolution: 'hour' | 'day'; slots: number };
+export type Range = { id: string; label: string; since: string; resolution: 'hour' | 'day'; slots: number };
+export type Period = { range: Range; from: number; to: number };
 
-const DAY = 86_400_000;
 export const ranges: Range[] = [
-  { id: '24h', label: '24 Std.', since: 'letzte 24 Stunden', ms: DAY, resolution: 'hour', slots: 24 },
-  { id: '7d', label: '7 Tage', since: 'letzte 7 Tage', ms: 7 * DAY, resolution: 'day', slots: 7 },
-  { id: '30d', label: '30 Tage', since: 'letzte 30 Tage', ms: 30 * DAY, resolution: 'day', slots: 30 },
-  { id: '12m', label: '12 Monate', since: 'letzte 12 Monate', ms: 365 * DAY, resolution: 'day', slots: 12 },
+  { id: '24h', label: '24 Std.', since: 'letzte 24 Stunden', resolution: 'hour', slots: 24 },
+  { id: '7d', label: '7 Tage', since: 'letzte 7 Tage', resolution: 'day', slots: 7 },
+  { id: '30d', label: '30 Tage', since: 'letzte 30 Tage', resolution: 'day', slots: 30 },
+  { id: '12m', label: '12 Monate', since: 'letzte 12 Monate', resolution: 'day', slots: 12 },
 ];
 
-/** Whole slots: the running one and the ones before it. */
-export function spanOf(range: Range, end = Date.now()) {
-  const width = range.resolution === 'hour' ? 3_600_000 : DAY;
-  return { from: end - (end % width) - (range.ms / width - 1) * width, to: end + 1 };
+const slotWidth = (range: Range) => (range.resolution === 'hour' ? 3_600_000 : 86_400_000);
+const monthStart = (date: Date, offset: number) => Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + offset, 1);
+
+/** The current slot and the preceding slots, ending just after the selected instant. */
+export function spanOf(range: Range, end = Date.now()): Period {
+  const width = slotWidth(range);
+  const from = range.id === '12m'
+    ? monthStart(new Date(end), 1 - range.slots)
+    : end - (end % width) - (range.slots - 1) * width;
+  return { range, from, to: end + 1 };
 }
 
-export function statsPath(range: Range, integration?: string, end = Date.now()) {
-  const { from, to } = spanOf(range, end);
+export function statsPath({ range, from, to }: Period, integration?: string) {
   const query = new URLSearchParams({ resolution: range.resolution, from: String(from), to: String(to) });
   if (integration) query.set('integration', integration);
   return `/admin/v1/stats?${query}`;
@@ -35,35 +40,17 @@ export function totals(integrations: any[]) {
 export const raisedOf = (t: Record<string, number>) =>
   Object.entries(t).reduce((sum, [code, n]) => (code.endsWith('_raised') || code === 'rate_slowed' ? sum + n : sum), 0);
 
-export function bars(range: Range, integrations: any[], end = Date.now()) {
+export function bars(period: Period, integrations: any[]) {
+  const { range } = period;
   const slots = integrations.flatMap((i) => i.series);
-  const starts: { from: number; to: number; label: string; full: string }[] = [];
-  const day = (ms: number, o: Intl.DateTimeFormatOptions) => new Date(ms).toLocaleDateString('de-DE', { timeZone: 'UTC', ...o });
-  if (range.id === '12m') {
-    const now = new Date(end);
-    for (let back = 11; back >= 0; back--) {
-      const from = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1);
-      starts.push({
-        from,
-        to: Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back + 1, 1),
-        label: day(from, { month: 'narrow' }),
-        full: day(from, { month: 'long', year: 'numeric' }),
-      });
-    }
-  } else {
-    const width = range.resolution === 'hour' ? 3_600_000 : DAY;
-    for (let back = range.slots - 1; back >= 0; back--) {
-      const from = end - (end % width) - back * width;
-      const hour = new Date(from).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-      starts.push({
-        from,
-        to: from + width,
-        label: range.resolution === 'hour' ? hour.slice(0, 2) : range.slots === 7 ? day(from, { weekday: 'short' }) : day(from, { day: 'numeric' }) + '.',
-        full: range.resolution === 'hour' ? `${hour} Uhr` : day(from, { day: 'numeric', month: 'long' }),
-      });
-    }
-  }
-  return starts.map(({ from, to, label, full }) => {
+  const first = new Date(period.from);
+  const start = (index: number) =>
+    range.id === '12m' ? monthStart(first, index) : period.from + index * slotWidth(range);
+
+  return Array.from({ length: range.slots }, (_, index) => {
+    const from = start(index);
+    const to = Math.min(start(index + 1), period.to);
+    const { label, full } = barLabels(range, from);
     const inside = slots.filter((s) => s.time >= from && s.time < to);
     return {
       label,
@@ -72,4 +59,20 @@ export function bars(range: Range, integrations: any[], end = Date.now()) {
       rejected: inside.reduce((a, s) => a + s.rejected, 0),
     };
   });
+}
+
+function barLabels(range: Range, from: number) {
+  const date = new Date(from);
+  const day = (options: Intl.DateTimeFormatOptions) => date.toLocaleDateString('de-DE', { timeZone: 'UTC', ...options });
+  if (range.id === '12m') {
+    return { label: day({ month: 'narrow' }), full: day({ month: 'long', year: 'numeric' }) };
+  }
+  if (range.resolution === 'hour') {
+    const hour = date.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+    return { label: hour.slice(0, 2), full: `${hour} Uhr` };
+  }
+  return {
+    label: range.slots === 7 ? day({ weekday: 'short' }) : day({ day: 'numeric' }) + '.',
+    full: day({ day: 'numeric', month: 'long' }),
+  };
 }

@@ -594,3 +594,13 @@ Eine größere Grenze oder das Verdrängen der ältesten Vorgänge hätte das nu
 ## 2026-12-27: Swarm-Test mit kürzerer Beobachtungszeit (Auftrag L-357d)
 Entscheidung: `tests/swarm.sh` setzt `monitor` in seiner eigenen Kopie von 30 s auf 10 s; Abschnitt 3 (Update muss scheitern) behält 30 s. Ausgelieferte Dateien bleiben gleich.
 Grund: Swarm wartet die Zeit bei jedem Ausrollen und Skalieren ab; der Swarm-Test brauchte 19 Minuten je Architektur.
+
+## 2026-12-30: Verlauf der Standardwerte nach Abschnitt filtern (Karte 8C4F9661)
+
+Die Verwaltungsseite ruft den Verlauf mit `integration=` ab. So wählt die Datenbank zuerst den Abschnitt der Standardwerte aus und begrenzt dann auf 200 Einträge. Änderungen an Eingangswegen können dadurch keine Standardänderung mehr verdrängen.
+
+## 2026-12-30: Ein Zeitraum für Statistik und Monatsverlauf (Karte C9FAC8C3)
+
+„12 Monate“ umfasst den Monat des Stichtags und die elf Kalendermonate davor. Der erste Monat beginnt um 00:00 UTC. Beim Laden hält die Verwaltung den Stichtag einmal fest und reicht denselben Zeitraum an die Zahlenabfrage und die Darstellung weiter.
+Bei gelöschten Eingangswegen ist die Löschung der Stichtag, auch für die Abweisungsdetails. Tageswerte enthalten den Tag des Stichtags und erlauben keine Aufteilung innerhalb dieses Tags.
+So gehört jeder abgefragte Wert zu einem der zwölf angezeigten Monate.
