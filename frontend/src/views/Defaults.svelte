@@ -15,10 +15,10 @@
     const [defaults, lists, history] = await Promise.all([
       api('GET', '/admin/v1/defaults'),
       api('GET', '/admin/v1/ip-lists'),
-      api('GET', '/admin/v1/changes?limit=200'),
+      api('GET', '/admin/v1/changes?integration=&limit=200'),
     ]);
     const loaded = lists.ip_lists.map((l: any) => l.name);
-    return { defaults, loaded, history: history.changes.filter((c: any) => !c.integration) };
+    return { defaults, loaded, history: history.changes };
   });
   load.reload();
 
