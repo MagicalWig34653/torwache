@@ -56,6 +56,13 @@ while [ $# -gt 0 ]; do
     *) echo "unbekannte Option: $1 (siehe --help)" >&2; exit 64 ;;
   esac
 done
+# Set by ./setup.sh --restore: the dry run reads what the real run would have copied from the backup before this wizard.
+PREVIEW_BACKUP=""
+[ "$DRY" = 0 ] || PREVIEW_BACKUP="${TORWACHE_PREVIEW_BACKUP:-}"
+found() { # NAME -> the file here, else the one of the previewed backup
+  if [ -e "$REPO_ROOT/$1" ] || [ -z "$PREVIEW_BACKUP" ]; then printf '%s' "$REPO_ROOT/$1"; else printf '%s' "$PREVIEW_BACKUP/$1"; fi
+}
+if [ -z "$ENV_FILE" ] && [ -n "$PREVIEW_BACKUP" ]; then ENV_FILE="$(found .env)"; fi
 if [ -z "$ENV_FILE" ]; then ENV_FILE="$(env_default_file "$REPO_ROOT")"; env_default_note "$REPO_ROOT" "$ENV_FILE"; fi
 
 START_TIME=$(date +%s)
@@ -242,7 +249,7 @@ ask TORWACHE_IMAGE_TAG "Image-Tag (${IMAGE_REPO})" "$tag_default" valid_tag "Emp
 
 # ---------------------------------------------------------------- Step 3: website and public address
 step "Website, Adresse und Port"
-SETTINGS_FILE="$REPO_ROOT/settings.local.toml"
+SETTINGS_FILE="$(found settings.local.toml)"
 HOST=""
 if [ -f "$SETTINGS_FILE" ]; then
   say "settings.local.toml ist vorhanden und bleibt unverändert (Änderungen: ./set-host.sh)."
@@ -279,7 +286,7 @@ for spec in $SECRETS; do
   else
     value="$(provided_secret "$key")"
     if [ -n "$value" ]; then origin=given
-    elif [ -s "$REPO_ROOT/secrets/$file" ]; then value="$(cat "$REPO_ROOT/secrets/$file")"; origin="file"
+    elif [ -s "$(found "secrets/$file")" ]; then value="$(cat "$(found "secrets/$file")")"; origin="file"
     else value="$(sec_random_hex)"; fi
   fi
   printf -v "SV_$key" '%s' "$value"; printf -v "SS_$key" '%s' "$origin"
