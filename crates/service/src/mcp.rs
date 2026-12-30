@@ -205,8 +205,9 @@ static TOOLS: LazyLock<Vec<Tool>> = LazyLock::new(|| {
         },
         Tool {
             name: "get_embed_code",
-            description: "The HTML for a form of an integration, with the address of an active \
-                          domain. Without domain, the only active one is taken.",
+            description: "The HTML for a form of an integration. Without domain, the only active \
+                          one is taken, or the public address if none is active. With several \
+                          active domains, name the intended domain.",
             properties: json!({"integration": name, "domain": domain}),
             required: &["integration"],
             writes: false,

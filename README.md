@@ -72,7 +72,12 @@ ausgeschaltete Wege eingeschlossen), `rejected` (abgewiesen mit jedem Grund, auc
 **Externe Domains:** `PUT /admin/v1/domains/<domain>` (MCP `add_domain`) nennt die nötigen DNS-Einträge,
 `POST /admin/v1/domains/<domain>/check` (`check_domain`) prüft CNAME-Kette, A und AAAA und sagt in Klartext, ob die
 Domain aktiv ist; `GET /admin/v1/domains` (`list_domains`), `DELETE` (`remove_domain`) und
-`GET /admin/v1/integrations/<name>/embed?domain=…` (`get_embed_code`). Schritte für DNS, Zoraxy und TLS:
+`GET /admin/v1/integrations/<name>/embed?domain=…` (`get_embed_code`). Ohne `domain` verwendet der Dienst die
+einzige aktive Domain oder, wenn keine aktiv ist, die erreichbare `TORWACHE_PUBLIC_URL`. Bei mehreren aktiven
+Domains muss die gewünschte angegeben werden. Sind weder eine eigene Domain noch eine öffentliche Adresse
+eingetragen, enthält der Code eine Platzhalteradresse. Die Einbau-Anleitung in der Verwaltung verwendet dieselbe
+Auswahl und zeigt denselben Code. Das Beispiel enthält `data-action="default"`, die voreingestellte Aktion des Widgets.
+Schritte für DNS, Zoraxy und TLS:
 [docs/deployment.md](docs/deployment.md#eigene-domain-extern-erreichbar).
 
 ### Verwaltungsseite
@@ -97,7 +102,7 @@ gleich; die Verwaltungsseite nutzt dieselbe API. Zugänge gibt es nicht per MCP 
 | `DELETE /admin/v1/integrations/{name}` | `delete_integration` | löschen; Zahlen und Verlauf bleiben 13 Monate sichtbar |
 | `POST /admin/v1/integrations/{name}/secret` | `rotate_integration_secret` | neuen geheimen Schlüssel, nur in dieser Antwort |
 | `GET /admin/v1/defaults` | `get_defaults` | Werte für alle, die selbst nichts sagen, und jede Einbindung mit dem Wert, der für sie gilt |
-| `PATCH /admin/v1/defaults` | `update_defaults` | diese Werte ändern; `?dry_run=true` zeigt vorher, wen es betrifft |
+| `PATCH /admin/v1/defaults` | `update_defaults` | diese Werte ändern; `?dry_run=true` zeigt vorher die wirksamen `values` und die Eingangswege |
 | `GET /admin/v1/ip-lists` | `get_ip_lists` | geladene IP-Listen: Zustand, Alter in Stunden, Einträge |
 | `POST /admin/v1/ip-lists/refresh` | `refresh_ip_lists` | jede geladene Liste sofort holen (Sekunden später sichtbar); die Quellen legt der Betrieb fest |
 | `GET /admin/v1/stats` | `get_stats` | Zahlen je Einbindung; `integration`, `from`, `to` (Millisekunden), `resolution=hour\|day`; `names` gibt zu jedem Namen Art und deutschen Text |

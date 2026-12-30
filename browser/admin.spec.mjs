@@ -71,6 +71,8 @@ test("sign in, create a way in with a preview, keep its key, see the numbers, ch
   const sitekey = (await page.getByTestId("copy-value").nth(1).textContent()).trim();
   // the page that asks for data-form also says where it goes
   await expect(page.getByRole("dialog")).toContainText('data-form="kontakt"');
+  const embed = await api(page, "GET", "/admin/v1/integrations/kontaktformular/embed");
+  await expect(page.getByTestId("copy-value").nth(2)).toHaveText(embed.html);
   await shot(page, "05-key");
   for (let i = 0; i < 5; i++) await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toContainText("nur jetzt");
@@ -127,6 +129,7 @@ test("sign in, create a way in with a preview, keep its key, see the numbers, ch
   await expect(page.getByRole("dialog")).toContainText("nur jetzt");
   const renewed = (await page.getByTestId("copy-value").first().textContent()).trim();
   expect(renewed).not.toBe(secret);
+  await expect(page.getByTestId("copy-value").nth(2)).toHaveText(embed.html);
   await page.getByRole("button", { name: "Ich habe den Schlüssel gespeichert" }).click();
 
   await page.getByRole("link", { name: "Übersicht" }).first().click();
@@ -270,10 +273,10 @@ test("the installation dialog uses the service's address choices and code", asyn
 test("the done message is switched in the settings, for all forms and for one, and the widget follows", async ({ page, context }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await setUp(page);
-  const sitekey = await page.evaluate(async () => (await (await fetch("/admin/v1/integrations/kontaktformular", {
-    method: "PATCH", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ title: "Kontaktformular", hosts: ["www.example.org"] }),
-  })).json()).integration.sitekey);
+  await api(page, "PATCH", "/admin/v1/integrations/kontaktformular", {
+    title: "Kontaktformular", hosts: ["www.example.org"],
+  });
+  const { html } = await api(page, "GET", "/admin/v1/integrations/kontaktformular/embed");
 
   // a form of the operator, with the real widget of the running service
   await context.route("https://check.example.org/**", async (route) => {
@@ -281,8 +284,7 @@ test("the done message is switched in the settings, for all forms and for one, a
     await route.fulfill({ response: await route.fetch({ url: host.api + url.pathname + url.search }) });
   });
   await context.route("https://www.example.org/kontakt", (route) => route.fulfill({ contentType: "text/html", body:
-    `<!doctype html><meta charset="utf-8"><form><script src="https://check.example.org/turnstile/v0/api.js" async defer></script>
-     <div class="cf-turnstile" data-sitekey="${sitekey}" data-action="contact"></div></form>` }));
+    `<!doctype html><meta charset="utf-8"><form>${html}</form>` }));
   const form = await context.newPage();
   const hidden = async () => {
     await form.goto("https://www.example.org/kontakt");

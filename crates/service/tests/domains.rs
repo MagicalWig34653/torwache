@@ -217,6 +217,7 @@ fn a_domain_that_stops_pointing_at_the_server_is_switched_off_by_the_next_check(
 #[test]
 fn the_embed_api_and_mcp_share_the_public_address_and_domain_choices() {
     let dns = FakeDns::start();
+    dns.addresses(HOST, &[V4], &[V6]);
     let e = Env::new(CONFIG);
     let env = env_of(&dns);
     let mut borrowed: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
@@ -287,6 +288,13 @@ fn the_embed_code_needs_an_active_domain_and_a_wrong_name_is_refused() {
     let dns = FakeDns::start();
     let e = Env::new(CONFIG);
     let p = start(&e, &dns);
+    let placeholder = p.admin("GET", "/admin/v1/integrations/contact/embed", Value::Null);
+    assert_eq!(placeholder.status, 200);
+    assert_eq!(placeholder.json()["placeholder"], true);
+    assert_eq!(
+        placeholder.json()["script_url"],
+        "https://ADRESSE-DEINER-TORWACHE/turnstile/v0/api.js"
+    );
     for bad in [
         "https://check.kunde.example",
         "kunde example",
@@ -305,6 +313,11 @@ fn the_embed_code_needs_an_active_domain_and_a_wrong_name_is_refused() {
         );
     }
     p.admin("PUT", &format!("/admin/v1/domains/{DOMAIN}"), Value::Null);
+    assert_eq!(
+        p.admin("GET", "/admin/v1/integrations/contact/embed", Value::Null)
+            .status,
+        400
+    );
     let a = p.admin(
         "GET",
         &format!("/admin/v1/integrations/contact/embed?domain={DOMAIN}"),

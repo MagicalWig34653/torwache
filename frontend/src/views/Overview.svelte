@@ -3,7 +3,6 @@
   import { date, number, slug, hostOf } from '$lib/format';
   import { Load } from '$lib/load.svelte';
   import { go, link } from '$lib/router.svelte';
-  import { session } from '$lib/session.svelte';
   import { bars, raisedOf, ranges, spanOf, statsPath, totals } from '$lib/stats';
   import { checks } from '$lib/settings';
   import { Button } from '$lib/components/ui/button';
@@ -257,8 +256,8 @@
   <Secret
     title="Angelegt: jetzt den Schlüssel sichern"
     secret={made.secret}
+    name={made.name}
     sitekey={made.sitekey}
-    publicUrl={session.me?.public_url ?? null}
     close={() => {
       const to = made!.name;
       made = null;

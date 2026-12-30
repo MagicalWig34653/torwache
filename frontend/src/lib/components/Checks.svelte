@@ -32,6 +32,7 @@
   };
   const exemptChanged = $derived('exempt_ips' in draft);
   const exemptWrong = $derived(exemptChanged && /Netz/.test(error));
+  const networks = $derived((draft.exempt_ips ?? shown.exempt_ips.value) as string[]);
 
   let network = $state('');
   let refused = $state(false);
@@ -42,7 +43,7 @@
     const value = network.trim();
     refused = value !== '' && !isNetwork(value);
     if (refused) return;
-    if (value && !shown.exempt_ips.value.includes(value)) edit({ exempt_ips: [...shown.exempt_ips.value, value] });
+    if (value && !networks.includes(value)) edit({ exempt_ips: [...networks, value] });
     network = '';
   }
 </script>
@@ -88,7 +89,7 @@
         {#each shown.exempt_ips.value as n (n)}
           <li animate:flip={move} in:drawIn out:close class="flex items-center gap-1 border-[1.5px] border-input py-1 pr-1 pl-3 text-sm break-all">
             {n}
-            <button type="button" class="relative size-7 after:absolute after:-inset-2" aria-label="{n} entfernen" onclick={() => edit({ exempt_ips: shown.exempt_ips.value.filter((x: string) => x !== n) })}>×</button>
+            <button type="button" class="relative size-7 after:absolute after:-inset-2" aria-label="{n} entfernen" onclick={() => edit({ exempt_ips: networks.filter((x) => x !== n) })}>×</button>
           </li>
         {/each}
         {#if !shown.exempt_ips.value.length}<li class="text-sm text-muted-foreground">keine</li>{/if}

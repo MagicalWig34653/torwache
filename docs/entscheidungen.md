@@ -604,3 +604,19 @@ Die Verwaltungsseite ruft den Verlauf mit `integration=` ab. So wählt die Daten
 „12 Monate“ umfasst den Monat des Stichtags und die elf Kalendermonate davor. Der erste Monat beginnt um 00:00 UTC. Beim Laden hält die Verwaltung den Stichtag einmal fest und reicht denselben Zeitraum an die Zahlenabfrage und die Darstellung weiter.
 Bei gelöschten Eingangswegen ist die Löschung der Stichtag, auch für die Abweisungsdetails. Tageswerte enthalten den Tag des Stichtags und erlauben keine Aufteilung innerhalb dieses Tags.
 So gehört jeder abgefragte Wert zu einem der zwölf angezeigten Monate.
+
+## 2026-12-30: Einbau-Code mit derselben Adresse in Verwaltung, API und MCP (Karte C1D7767E)
+
+Der Dienst erzeugt den Einbau-Code und die Prüfadresse. Ohne Auswahl verwendet er die einzige aktive Domain, sonst
+bei keiner aktiven Domain die konfigurierte öffentliche URL, wenn sie bedient wird. Ohne eingetragene Domain und
+ohne öffentliche URL liefert er die bisherige Vorlage mit Platzhalter. Bei mehreren aktiven Domains verlangt er
+eine Auswahl und gibt die zulässigen Domains an. Die Verwaltung zeigt diese Auswahl auch beim einmaligen Schlüssel.
+Der gemeinsame Code nennt `data-action="default"`, damit die bisherige Standardaktion des API- und MCP-Codes gilt.
+Grund ist die abweichende Adresswahl in der Verwaltung. Ein Formular soll von allen drei Wegen denselben Code erhalten.
+
+## 2026-12-30: Wirksame Standardwerte vor dem Speichern aus dem Dienst (Karte CC0DBCFC)
+
+Die Vorschau und das Speichern liefern unter `values` dieselbe Auflösung wie das Lesen der Standardwerte, einschließlich
+Herkunft und eingerichteter IP-Listen. Andere Antwortfelder bleiben erhalten. Die Verwaltung zeigt den letzten vom Dienst
+aufgelösten Stand und wartet beim Speichern auf die Vorschau des aktuellen Entwurfs.
+Grund ist das Zurücksetzen auf die Voreinstellung. Der Browser zeigte dabei die neue Herkunft mit dem alten Wert.

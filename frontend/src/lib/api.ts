@@ -6,6 +6,7 @@ export class ApiError extends Error {
     message: string,
     /** What the server said, for the cases the page has its own words for. */
     public detail: string,
+    public data?: Record<string, unknown>,
   ) {
     super(message);
   }
@@ -62,5 +63,5 @@ export async function api<T = any>(method: string, path: string, body?: unknown)
         ? 'Die Anmeldung hat nicht geklappt. Prüfe Name und Passwort oder melde dich mit dem Passkey an.'
         : 'Die Anmeldung hat nicht geklappt.'
       : words(answer.status, detail);
-  throw new ApiError(answer.status, message, detail);
+  throw new ApiError(answer.status, message, detail, data ?? undefined);
 }
