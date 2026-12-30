@@ -719,8 +719,10 @@ impl Service {
             url.parse::<axum::http::Uri>().is_ok_and(|uri| {
                 matches!(uri.scheme_str(), Some("http" | "https"))
                     && uri.query().is_none()
-                    && !url.contains(['@', '#'])
-                    && uri.host().is_some_and(|host| self.serves_host(host))
+                    && !url.contains('#')
+                    && uri.authority().is_some_and(|authority| {
+                        !authority.as_str().contains('@') && self.serves_host(authority.host())
+                    })
             })
         }) {
             public.to_owned()

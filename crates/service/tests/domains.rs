@@ -223,7 +223,7 @@ fn the_embed_api_and_mcp_share_the_public_address_and_domain_choices() {
     let mut borrowed: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
     borrowed.push((
         "TORWACHE_PUBLIC_URL",
-        "https://torwache.example.org/protection/",
+        "https://torwache.example.org/protection/@forms/",
     ));
     let p = Program::start_with(&e, "", &borrowed);
     let path = "/admin/v1/integrations/contact/embed";
@@ -252,7 +252,7 @@ fn the_embed_api_and_mcp_share_the_public_address_and_domain_choices() {
         embed
     };
 
-    check_code(None, "https://torwache.example.org/protection");
+    check_code(None, "https://torwache.example.org/protection/@forms");
     for domain in [DOMAIN, second] {
         dns.cname(domain, HOST);
         mcp(&p, "add_domain", json!({"name": domain})).unwrap();
