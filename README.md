@@ -77,6 +77,8 @@ einzige aktive Domain oder, wenn keine aktiv ist, die erreichbare `TORWACHE_PUBL
 Domains muss die gewünschte angegeben werden. Sind weder eine eigene Domain noch eine öffentliche Adresse
 eingetragen, enthält der Code eine Platzhalteradresse. Die Einbau-Anleitung in der Verwaltung verwendet dieselbe
 Auswahl und zeigt denselben Code. Das Beispiel enthält `data-action="default"`, die voreingestellte Aktion des Widgets.
+Übernimm beim Ersetzen eines bestehenden Einbaus die Aktion, die der Formularserver erwartet, etwa `data-action="contact"`.
+Bei einer anderen Aktion kann der Formularserver gültige Einsendungen abweisen.
 Schritte für DNS, Zoraxy und TLS:
 [docs/deployment.md](docs/deployment.md#eigene-domain-extern-erreichbar).
 

@@ -59,6 +59,11 @@
   {:else if load.data.domains.length <= 1}
     <p class="mb-3 text-sm">Adresse für das Formular <code class="break-all">{code.address}</code></p>
   {/if}
+  <p class="mb-3 border-l-2 border-warning pl-3 text-sm">
+    <strong>Bestehenden Einbau ersetzen?</strong>
+    Der neue Code verwendet <code>data-action="default"</code> statt <code>data-action="contact"</code>.
+    Übernimm die Aktion, die dein Formularserver erwartet. Sonst kann er gültige Einsendungen abweisen.
+  </p>
   <Copy multiline label="Ins Formular einbauen" value={code.html} />
   <p class="mb-3 text-sm text-muted-foreground">
     Der Server des Formulars prüft jede Einsendung bei <code class="[overflow-wrap:anywhere]">{code.verify_url}</code> mit dem geheimen Schlüssel.

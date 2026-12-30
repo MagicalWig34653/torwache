@@ -31,6 +31,10 @@ export class Draft {
     return Object.keys(this.patch).length > 0;
   }
 
+  get previewFailed() {
+    return !this.retry && (this.unchecked || !!this.error);
+  }
+
   async edit(part: any) {
     this.patch = merge($state.snapshot(this.patch), part);
     this.work.reset();

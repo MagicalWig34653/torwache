@@ -232,7 +232,7 @@
 
     <Card title="Einstellungen">
       <p class="mb-1 text-sm text-muted-foreground">Ohne eigenen Wert gilt der Standardwert.</p>
-      <Checks shown={shown.values} draft={draft.patch} edit={(p) => draft.edit(p)} origin="way" error={draft.error} />
+      <Checks shown={shown.values} draft={draft.patch} edit={(p) => draft.edit(p)} origin="way" error={draft.error} previewFailed={draft.previewFailed} />
     </Card>
 
     <Card title="Änderungen">
