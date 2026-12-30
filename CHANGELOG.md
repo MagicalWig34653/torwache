@@ -3,6 +3,7 @@
 Für Betreiber: neue Einträge oben, eine Zeile je Änderung. `./update.sh` zeigt vor der Rückfrage die Zeilen,
 die das laufende Image noch nicht kennt.
 
+- 30.12.2026: Verwaltungsseite: Die Einbau-Anleitung erklärt `data-form`, mit dem jedes Formular unter „Woher die Abweisungen kommen“ seinen Namen bekommt. Nichts umzustellen.
 - 26.12.2026: Sicherheit: Die Anmeldung per Passkey ist robuster, wenn viele Anmeldungen zugleich begonnen werden. Nichts umzustellen.
 - 25.12.2026: Verwaltungsseite: Jeder Eingangsweg zeigt unter „Woher die Abweisungen kommen“, von welcher Website, welchem Formular und bei welchem Schritt abgewiesen wurde. Nichts umzustellen.
 - 24.12.2026: Abweisungen lassen sich je Website, Formular und Schritt abfragen (API `/admin/v1/rejections`, MCP `get_rejections`). Formulare bekommen dafür optional `data-form`; ohne Angabe ändert sich nichts. Automatische Wiederholungen des Widgets zählen nur noch einmal als abgewiesen.

@@ -69,6 +69,8 @@ test("sign in, create a way in with a preview, keep its key, see the numbers, ch
   const secret = (await page.getByTestId("copy-value").first().textContent()).trim();
   expect(secret).toMatch(/^tws_/);
   const sitekey = (await page.getByTestId("copy-value").nth(1).textContent()).trim();
+  // the page that asks for data-form also says where it goes
+  await expect(page.getByRole("dialog")).toContainText('data-form="kontakt"');
   await shot(page, "05-key");
   for (let i = 0; i < 5; i++) await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toContainText("nur jetzt");
