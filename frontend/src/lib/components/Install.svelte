@@ -49,7 +49,7 @@
   </div>
 {/if}
 {#if load.loading}
-  <div class="mb-3"><Skeleton rows={1} /></div>
+  <div class="mb-3"><Skeleton rows={1} label="Einbau-Code wird geladen" /></div>
 {:else if load.error}
   <div class="mb-3"><LoadError message={load.error} retry={() => load.reload()} /></div>
 {:else if load.data?.code}

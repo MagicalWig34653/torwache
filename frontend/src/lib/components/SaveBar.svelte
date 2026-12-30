@@ -2,6 +2,7 @@
   import { Button } from '$lib/components/ui/button';
   import type { Draft } from '$lib/draft.svelte';
   import { roll } from '$lib/motion';
+  import Skeleton from './Skeleton.svelte';
   let { draft, lines, note, save }: { draft: Draft; lines: string[]; note: string; save: () => void } = $props();
 </script>
 
@@ -9,7 +10,7 @@
   <div in:roll out:roll={{ duration: 200 }} class="savebar sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 mt-6 flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 md:bottom-[max(0.75rem,env(safe-area-inset-bottom))]" role="region" aria-label="Ungespeicherte Änderungen">
     <div class="min-w-0" aria-live="polite">
       {#if draft.checking}
-        <p>Vorschau wird geladen …</p>
+        <Skeleton rows={1} height="h-4 w-44 max-w-full" label="Vorschau wird geladen" />
       {:else if draft.error}
         <p role="alert">{draft.error}</p>
       {/if}
