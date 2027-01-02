@@ -91,7 +91,7 @@ apply_files() {
         elif [ "$here" = "$base" ]; then
             continue
         elif [ "$here" = "$new" ]; then
-            echo "$file" >>"$work/taken"
+            [ -z "$here" ] || echo "$file" >>"$work/taken" # deleted on both sides: nothing to set aside
         elif [ -z "$base" ] || [ -z "$here" ] || [ -z "$new" ]; then
             echo "$file" >>"$work/conflicts"
         else

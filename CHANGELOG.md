@@ -3,6 +3,7 @@
 Für Betreiber: neue Einträge oben, eine Zeile je Änderung. `./update.sh` zeigt vor der Rückfrage die Zeilen,
 die das laufende Image noch nicht kennt.
 
+- 02.01.2027: `./update.sh` bricht nicht mehr ab, wenn du eine Betriebsdatei gelöscht hast, die auch der neue Stand löscht. Nichts umzustellen.
 - 30.12.2026: Die Einbau-Anleitung weist auf den Wechsel von `data-action="contact"` zu `data-action="default"` hin. Übernimm beim Ersetzen des Codes die Aktion, die dein Formularserver erwartet. Sonst kann er gültige Einsendungen abweisen.
 - 30.12.2026: Die Einbau-Anleitung zeigt die verwendete Adresse und lässt bei mehreren aktiven Domains auswählen. Verwaltungsseite, API und MCP liefern denselben Einbau-Code.
 - 30.12.2026: Unter „Standardwerte“ zeigt die Vorschau den wirksamen Wert schon vor dem Speichern, auch beim Zurücksetzen auf die Voreinstellung.
