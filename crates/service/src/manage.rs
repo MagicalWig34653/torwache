@@ -19,6 +19,11 @@ pub enum Failure {
     NotFound(String),
     /// The request is wrong; nothing was changed.
     Invalid(String),
+    /// There is more than one address for the embed code.
+    DomainRequired {
+        message: String,
+        domains: Vec<String>,
+    },
     /// Not let in; says no more than that.
     Denied(String),
     /// The database failed.
@@ -35,6 +40,7 @@ impl Failure {
             | Failure::Denied(m)
             | Failure::Storage(m)
             | Failure::TooMany(m) => m,
+            Failure::DomainRequired { message, .. } => message,
         }
     }
 }
@@ -370,11 +376,19 @@ impl Service {
     /// The defaults as written, and every integration with what applies to it and from where.
     pub fn defaults(&self) -> Result<Value, Failure> {
         let problems = self.problems();
-        let sections = self.sections()?;
+        self.defaults_view(&self.sections()?, &self.settings(), &problems)
+    }
+
+    fn defaults_view(
+        &self,
+        sections: &BTreeMap<String, Value>,
+        settings: &verification::Settings,
+        problems: &Problems,
+    ) -> Result<Value, Failure> {
         Ok(json!({
             "defaults": sections.get("").cloned().unwrap_or_else(|| json!({})),
-            "integrations": self.views(&sections, &self.settings(), &problems),
-            "values": self.default_values(&sections)?,
+            "integrations": self.views(sections, settings, problems),
+            "values": self.default_values(sections)?,
         }))
     }
 
@@ -425,21 +439,32 @@ impl Service {
     fn default_values(&self, sections: &BTreeMap<String, Value>) -> Result<Value, Failure> {
         let own = sections.get("").cloned().unwrap_or_else(|| json!({}));
         // resolved like the values of an integration, so that there is one way to inherit
-        let mut probe = own.clone();
-        if let Some(map) = probe.as_object_mut() {
+        let mut defaults = own.clone();
+        if let Some(map) = defaults.as_object_mut() {
             map.remove("title");
         }
+        let hosts = own.get("hosts");
+        let needs_host = hosts.and_then(Value::as_array).is_none_or(Vec::is_empty);
+        let mut probe = json!({"sitekey": "probe"});
+        if needs_host {
+            probe["hosts"] = json!(["probe.example.org"]);
+        }
         let file: ConfigFile = serde_json::from_value(json!({
-            "defaults": probe,
-            "integration": {"probe": {"sitekey": "probe", "hosts": ["probe.example.org"]}},
+            "defaults": defaults,
+            "integration": {"probe": probe},
         }))
         .map_err(|e| Failure::Storage(e.to_string()))?;
         let all = settings::resolve_all_with(&file, self.loaded_lists(), |_, _| Ok(()))
             .map_err(|e| Failure::Storage(e.to_string()))?;
         let mut shown = values(&all["probe"], self.loaded_lists());
-        // the websites of an integration are its own; the probe only needs some to resolve
-        if own.get("hosts").is_none() {
-            shown["hosts"] = json!({"value": [], "from": "built_in"});
+        // The probe needs a website to resolve, even when the defaults supply none.
+        if needs_host {
+            let from = if hosts.is_some() {
+                "defaults"
+            } else {
+                "built_in"
+            };
+            shown["hosts"] = json!({"value": [], "from": from});
         }
         Ok(shown)
     }
@@ -453,7 +478,11 @@ impl Service {
         dry_run: bool,
         author: &Author,
         edit: impl FnOnce(Option<Value>) -> Result<(Option<Value>, SecretChange), Failure>,
-        answer: impl FnOnce(&BTreeMap<String, Value>, &verification::Settings, &Problems) -> Value,
+        answer: impl FnOnce(
+            &BTreeMap<String, Value>,
+            &verification::Settings,
+            &Problems,
+        ) -> Result<Value, Failure>,
     ) -> Result<Value, Failure> {
         let mut problems = self.problems();
         let mut sections = self.sections()?;
@@ -483,7 +512,7 @@ impl Service {
             false,
         )
         .map_err(|e| Failure::Invalid(plain_place(e)))?;
-        let mut answer = answer(&sections, &settings, &new_problems);
+        let mut answer = answer(&sections, &settings, &new_problems)?;
         answer["saved"] = (!dry_run).into();
         if !dry_run {
             self.db
@@ -502,13 +531,17 @@ impl Service {
     fn integration_answer(
         &self,
         name: &str,
-    ) -> impl FnOnce(&BTreeMap<String, Value>, &verification::Settings, &Problems) -> Value {
+    ) -> impl FnOnce(
+        &BTreeMap<String, Value>,
+        &verification::Settings,
+        &Problems,
+    ) -> Result<Value, Failure> {
         move |sections, settings, problems| {
             let shown = settings
                 .integrations()
                 .get(name)
                 .map(|i| view(name, i, sections.get(name), problems, self.loaded_lists()));
-            json!({"integration": shown})
+            Ok(json!({"integration": shown}))
         }
     }
 
@@ -579,13 +612,9 @@ impl Service {
             Some(_) if !name.is_empty() => Ok((None, SecretChange::Remove)),
             _ => Err(missing(name)),
         };
-        self.change(
-            name,
-            false,
-            author,
-            edit,
-            |_, _, _| json!({"removed": name}),
-        )
+        self.change(name, false, author, edit, |_, _, _| {
+            Ok(json!({"removed": name}))
+        })
     }
 
     /// Changes the fields named in `patch` for every integration that says nothing else.
@@ -602,10 +631,7 @@ impl Service {
             patched(own, patch).map(|body| (Some(body), SecretChange::Keep))
         };
         self.change("", dry_run, author, edit, |sections, settings, problems| {
-            json!({
-                "defaults": sections.get(""),
-                "integrations": self.views(sections, settings, problems),
-            })
+            self.defaults_view(sections, settings, problems)
         })
     }
 

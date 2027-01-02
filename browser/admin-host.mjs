@@ -52,6 +52,14 @@ export async function service() {
   child.stderr.resume();
   return {
     page, setup, dir, api: `http://${api}`,
+    addActiveDomains(...names) {
+      // Seed checked domains. The service's DNS checks are covered by the Rust integration tests.
+      const database = new DatabaseSync(join(dir, "torwache.db"), { timeout: 5000 });
+      const insert = database.prepare("INSERT INTO domains VALUES (?, 1, ?, ?, '{}')");
+      const now = Date.now();
+      for (const name of names) insert.run(name, now, now);
+      database.close();
+    },
     recoveryLink: () => execFileSync(program, ["recovery-link"], { env, encoding: "utf8" }).match(/http:\S+/)[0],
     // lets `days` pass: everything written so far moves that far into the past
     age(days) {

@@ -14,6 +14,7 @@ export class Draft {
   preview = $state<any>(null);
   error = $state('');
   busy = $state(false);
+  checking = $state(false);
   /** Saving failed, not the input: the same changes can be sent again. */
   retry = $state(false);
   /** The check before saving got no answer about the input, so it can simply be asked again. */
@@ -30,10 +31,15 @@ export class Draft {
     return Object.keys(this.patch).length > 0;
   }
 
+  get previewFailed() {
+    return !this.retry && (this.unchecked || !!this.error);
+  }
+
   async edit(part: any) {
     this.patch = merge($state.snapshot(this.patch), part);
     this.work.reset();
     this.retry = false;
+    this.checking = true;
     const mine = ++this.#latest;
     try {
       const preview = await api('PATCH', `${this.#path()}?dry_run=true`, this.patch);
@@ -47,6 +53,8 @@ export class Draft {
       const status = (e as { status?: number }).status ?? 0;
       // after a new sign-in (401) the check has to be asked again as well
       this.unchecked = status < 400 || status === 401 || status >= 500;
+    } finally {
+      if (mine === this.#latest) this.checking = false;
     }
   }
 
@@ -57,6 +65,7 @@ export class Draft {
     this.error = '';
     this.retry = false;
     this.unchecked = false;
+    this.checking = false;
   }
 
   async save(after: () => Promise<unknown>) {

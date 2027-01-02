@@ -3,10 +3,9 @@
   import { date, hostOf, number } from '$lib/format';
   import { Load } from '$lib/load.svelte';
   import { go, link, guardLeaving, route } from '$lib/router.svelte';
-  import { session } from '$lib/session.svelte';
   import { differences, Draft, effect as visitorEffect } from '$lib/draft.svelte';
   import { sealOf, sentence, stateNames } from '$lib/settings';
-  import { bars, raisedOf, ranges, statsPath, totals } from '$lib/stats';
+  import { bars, raisedOf, ranges, spanOf, statsPath, totals, type Period } from '$lib/stats';
   import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
   import { Label } from '$lib/components/ui/label';
@@ -36,21 +35,23 @@
   const year = ranges[3];
   const path = () => `/admin/v1/integrations/${encodeURIComponent(name)}`;
   let missing = $state(false);
-  const statsOf = async (range: typeof week, end?: number) => (await api('GET', statsPath(range, name, end))).integrations[name];
+  const statsOf = async (period: Period) => (await api('GET', statsPath(period, name))).integrations[name];
   const historyOf = async () => (await api('GET', `/admin/v1/changes?integration=${encodeURIComponent(name)}&limit=50`)).changes as any[];
   // of a deleted way in only its numbers and changes are left to see
   async function deleted() {
     const gone = ((await api('GET', '/admin/v1/integrations')).removed as any[]).find((w) => w.name === name);
     if (!gone) return null;
     // up to the deletion: a year later the last twelve months would hold nothing
-    const [stats, history] = await Promise.all([statsOf(year, gone.removed_at), historyOf()]);
-    return { gone, way: undefined, stats, history, blocked: false, unreachable: false, ownHost: null };
+    const period = spanOf(year, gone.removed_at);
+    const [stats, history] = await Promise.all([statsOf(period), historyOf()]);
+    return { gone, way: undefined, stats, history, period, blocked: false, unreachable: false, ownHost: null };
   }
   const load = new Load(async () => {
     try {
       const way = await api('GET', path());
-      const [stats, history, domains] = await Promise.all([statsOf(week), historyOf(), api('GET', '/admin/v1/domains')]);
-      return { gone: undefined, way, stats, history, ...domainBlock(domains) };
+      const period = spanOf(week);
+      const [stats, history, domains] = await Promise.all([statsOf(period), historyOf(), api('GET', '/admin/v1/domains')]);
+      return { gone: undefined, way, stats, history, period, ...domainBlock(domains) };
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 404)) throw e;
       const rest = await deleted();
@@ -161,9 +162,9 @@
   {@render figures('in 12 Monaten')}
   <div class="grid gap-4">
     <Card title="12 Monate bis zur Löschung">
-      <Chart bars={bars(year, load.data.stats ? [load.data.stats] : [], gone.removed_at)} />
+      <Chart bars={bars(load.data.period, load.data.stats ? [load.data.stats] : [])} />
     </Card>
-    <Rejections {name} end={gone.removed_at} />
+    <Rejections {name} period={load.data.period} fixed />
     <Card title="Änderungen">
       <Changes changes={history} empty="Keine Änderungen gespeichert." />
     </Card>
@@ -202,7 +203,7 @@
   <div class="grid gap-4">
     <div class="grid gap-4 lg:grid-cols-[3fr_2fr]">
       <Card title="Verlauf">
-        <Chart bars={bars(week, load.data.stats ? [load.data.stats] : [])} />
+        <Chart bars={bars(load.data.period, load.data.stats ? [load.data.stats] : [])} />
       </Card>
       <Card title="Allgemein">
         <div class="mb-4 grid gap-2">
@@ -227,11 +228,11 @@
       </Card>
     </div>
 
-    <Rejections {name} />
+    <Rejections {name} period={load.data.period} />
 
     <Card title="Einstellungen">
       <p class="mb-1 text-sm text-muted-foreground">Ohne eigenen Wert gilt der Standardwert.</p>
-      <Checks shown={shown.values} draft={draft.patch} edit={(p) => draft.edit(p)} origin="way" error={draft.error} />
+      <Checks shown={shown.values} draft={draft.patch} edit={(p) => draft.edit(p)} origin="way" error={draft.error} previewFailed={draft.previewFailed} />
     </Card>
 
     <Card title="Änderungen">
@@ -273,7 +274,7 @@
   </Dialog>
 {:else if dialog === 'install'}
   <Dialog title="Einbau-Anleitung" close={() => (dialog = null)}>
-    <Install sitekey={way.sitekey} publicUrl={session.me?.public_url ?? null} />
+    <Install {name} sitekey={way.sitekey} />
     <div class="flex justify-end"><Button onclick={() => (dialog = null)}>Schließen</Button></div>
   </Dialog>
 {:else if dialog === 'rotate'}
@@ -295,5 +296,5 @@
 {/if}
 
 {#if secret}
-  <Secret title="Neuer Schlüssel: jetzt sichern" {secret} sitekey={way.sitekey} publicUrl={session.me?.public_url ?? null} close={() => (secret = '')} />
+  <Secret title="Neuer Schlüssel: jetzt sichern" {secret} {name} sitekey={way.sitekey} close={() => (secret = '')} />
 {/if}

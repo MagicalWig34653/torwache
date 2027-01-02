@@ -3,8 +3,7 @@
   import { date, number, slug, hostOf } from '$lib/format';
   import { Load } from '$lib/load.svelte';
   import { go, link } from '$lib/router.svelte';
-  import { session } from '$lib/session.svelte';
-  import { bars, raisedOf, ranges, statsPath, totals } from '$lib/stats';
+  import { bars, raisedOf, ranges, spanOf, statsPath, totals } from '$lib/stats';
   import { checks } from '$lib/settings';
   import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
@@ -28,10 +27,11 @@
 
   let range = $state.raw(ranges[1]);
   const load = new Load(async () => {
+    const period = spanOf(range);
     const [ways, stats, lists, domains] = await Promise.all(
-      ['/admin/v1/integrations', statsPath(range), '/admin/v1/ip-lists', '/admin/v1/domains'].map((path) => api('GET', path)),
+      ['/admin/v1/integrations', statsPath(period), '/admin/v1/ip-lists', '/admin/v1/domains'].map((path) => api('GET', path)),
     );
-    return { ways: ways.integrations as any[], removed: ways.removed as any[], stats, range, ...domainBlock(domains), listsBehind: (lists.ip_lists as any[]).some((l) => l.state !== 'ok') };
+    return { ways: ways.integrations as any[], removed: ways.removed as any[], stats, period, ...domainBlock(domains), listsBehind: (lists.ip_lists as any[]).some((l) => l.state !== 'ok') };
   });
   $effect(() => {
     range;
@@ -123,7 +123,7 @@
 <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
   <div class="min-w-0 flex-1 basis-80">
     <h1>Übersicht</h1>
-    <p class="max-w-2xl text-muted-foreground">Alle Eingangswege, {range.since}. Ein Eingangsweg ist eine Stelle, an der Besucher etwas abschicken.</p>
+    <p class="max-w-2xl text-muted-foreground">Alle Eingangswege, {(load.data?.period.range ?? range).since}. Ein Eingangsweg ist eine Stelle, an der Besucher etwas abschicken.</p>
   </div>
   {#if rows.length}
     <RangeChoice {ranges} bind:range />
@@ -179,7 +179,7 @@
       {/each}
     </div>
     <div class="grid gap-4 lg:grid-cols-[3fr_2fr]">
-      <Card title="Verlauf"><Chart bars={bars(load.data.range, counted)} /></Card>
+      <Card title="Verlauf"><Chart bars={bars(load.data.period, counted)} /></Card>
       <Card title="Gründe für Abweisungen">
         {#if reasons.length}
           <ul>
@@ -256,8 +256,8 @@
   <Secret
     title="Angelegt: jetzt den Schlüssel sichern"
     secret={made.secret}
+    name={made.name}
     sitekey={made.sitekey}
-    publicUrl={session.me?.public_url ?? null}
     close={() => {
       const to = made!.name;
       made = null;

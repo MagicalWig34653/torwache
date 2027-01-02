@@ -460,10 +460,18 @@ Grund: Alle Server-Projekte sollen gleich eingerichtet und betrieben werden (Reg
 Begründete Abweichungen von der Vorlage (Torwache ist ein Dienst mit SQLite, ohne Datenbankserver, eine Instanz):
 
 
-- Abweichung MARIADB[]: Torwache speichert in SQLite auf dem Volume; ein Datenbankserver wäre ein zweiter Dienst ohne Nutzen.
-- Abweichung ADR[]: Die Entscheidungen stehen seit Beginn gesammelt in dieser Datei.
+- Abweichung MARIADB: Torwache speichert in SQLite auf dem Volume; ein Datenbankserver wäre ein zweiter Dienst ohne Nutzen.
+- Abweichung ADR: Die Entscheidungen stehen seit Beginn gesammelt in dieser Datei.
 - Abweichung VORLAGE-DATEI[deploy/swarm/placement.sh]: Es gibt nur eine Instanz auf dem Knoten mit den Daten; die Platzierung steht fest im Stack.
-- Abweichung VORLAGE-DATEI[deploy/swarm/stack.[agmops]*.yaml]: Die Zusätze gehören zu Funktionen von Todolino (KI, GitHub, E-Mail, Push, S3, Konfigurationsschlüssel, feste Replikate), die Torwache nicht hat.
+- Abweichung VORLAGE-DATEI[deploy/swarm/stack.anthropic.yaml]: Zusatz für eine Funktion von Todolino (KI, GitHub, E-Mail, Push, S3, Konfigurationsschlüssel, feste Replikate), die Torwache nicht hat.
+- Abweichung VORLAGE-DATEI[deploy/swarm/stack.github.yaml]: Zusatz für eine Funktion von Todolino (KI, GitHub, E-Mail, Push, S3, Konfigurationsschlüssel, feste Replikate), die Torwache nicht hat.
+- Abweichung VORLAGE-DATEI[deploy/swarm/stack.mail.yaml]: Zusatz für eine Funktion von Todolino (KI, GitHub, E-Mail, Push, S3, Konfigurationsschlüssel, feste Replikate), die Torwache nicht hat.
+- Abweichung VORLAGE-DATEI[deploy/swarm/stack.openai.yaml]: Zusatz für eine Funktion von Todolino (KI, GitHub, E-Mail, Push, S3, Konfigurationsschlüssel, feste Replikate), die Torwache nicht hat.
+- Abweichung VORLAGE-DATEI[deploy/swarm/stack.pinned.yaml]: Zusatz für eine Funktion von Todolino (KI, GitHub, E-Mail, Push, S3, Konfigurationsschlüssel, feste Replikate), die Torwache nicht hat.
+- Abweichung VORLAGE-DATEI[deploy/swarm/stack.push.yaml]: Zusatz für eine Funktion von Todolino (KI, GitHub, E-Mail, Push, S3, Konfigurationsschlüssel, feste Replikate), die Torwache nicht hat.
+- Abweichung VORLAGE-DATEI[deploy/swarm/stack.s3.yaml]: Zusatz für eine Funktion von Todolino (KI, GitHub, E-Mail, Push, S3, Konfigurationsschlüssel, feste Replikate), die Torwache nicht hat.
+- Abweichung VORLAGE-DATEI[deploy/swarm/stack.settings.yaml]: Zusatz für eine Funktion von Todolino (KI, GitHub, E-Mail, Push, S3, Konfigurationsschlüssel, feste Replikate), die Torwache nicht hat.
+- Abweichung VORLAGE-DATEI[deploy/swarm/stack.settings-previous.yaml]: Zusatz für eine Funktion von Todolino (KI, GitHub, E-Mail, Push, S3, Konfigurationsschlüssel, feste Replikate), die Torwache nicht hat.
 - Abweichung VORLAGE-DATEI[docs/GITHUB-APP-EINRICHTUNG.md]: Torwache hat keine GitHub-Anbindung.
 - Abweichung VORLAGE-DATEI[scripts/*db*.sh]: Daten und Schlüssel sichern und holen `backup.sh` und `restore.sh` (ein SQLite-Volume, kein Datenbankserver).
 - Abweichung VORLAGE-STACK[command]: Das Image startet den Dienst selbst.
@@ -590,6 +598,44 @@ Schlüssel, den der Prozess beim Start würfelt. Gemerkt werden nur gelungene An
 Antwort einmal zählt. Die Grenze für begonnene Vorgänge gilt nur noch für Einrichtungen, die einen gültigen Link brauchen.
 Grund: Wer sich anmelden will, darf nicht daran scheitern, was andere begonnen haben, und der Speicher bleibt begrenzt.
 Eine größere Grenze oder das Verdrängen der ältesten Vorgänge hätte das nur verschoben.
+
+## 2026-12-27: Swarm-Test mit kürzerer Beobachtungszeit (Auftrag L-357d)
+Entscheidung: `tests/swarm.sh` setzt `monitor` in seiner eigenen Kopie von 30 s auf 10 s; Abschnitt 3 (Update muss scheitern) behält 30 s. Ausgelieferte Dateien bleiben gleich.
+Grund: Swarm wartet die Zeit bei jedem Ausrollen und Skalieren ab; der Swarm-Test brauchte 19 Minuten je Architektur.
+
+## 2026-12-30: Verlauf der Standardwerte nach Abschnitt filtern (Karte 8C4F9661)
+
+Die Verwaltungsseite ruft den Verlauf mit `integration=` ab. So wählt die Datenbank zuerst den Abschnitt der Standardwerte aus und begrenzt dann auf 200 Einträge. Änderungen an Eingangswegen können dadurch keine Standardänderung mehr verdrängen.
+
+## 2026-12-30: Ein Zeitraum für Statistik und Monatsverlauf (Karte C9FAC8C3)
+
+„12 Monate“ umfasst den Monat des Stichtags und die elf Kalendermonate davor. Der erste Monat beginnt um 00:00 UTC. Beim Laden hält die Verwaltung den Stichtag einmal fest und reicht denselben Zeitraum an die Zahlenabfrage und die Darstellung weiter.
+Bei gelöschten Eingangswegen ist die Löschung der Stichtag, auch für die Abweisungsdetails. Tageswerte enthalten den Tag des Stichtags und erlauben keine Aufteilung innerhalb dieses Tags.
+So gehört jeder abgefragte Wert zu einem der zwölf angezeigten Monate.
+
+## 2026-12-30: Einbau-Code mit derselben Adresse in Verwaltung, API und MCP (Karte C1D7767E)
+
+Der Dienst erzeugt den Einbau-Code und die Prüfadresse. Ohne Auswahl verwendet er die einzige aktive Domain, sonst
+bei keiner aktiven Domain die konfigurierte öffentliche URL, wenn sie bedient wird. Ohne eingetragene Domain und
+ohne öffentliche URL liefert er die bisherige Vorlage mit Platzhalter. Bei mehreren aktiven Domains verlangt er
+eine Auswahl und gibt die zulässigen Domains an. Die Verwaltung zeigt diese Auswahl auch beim einmaligen Schlüssel.
+Der gemeinsame Code nennt `data-action="default"`, damit die bisherige Standardaktion des API- und MCP-Codes gilt.
+Grund ist die abweichende Adresswahl in der Verwaltung. Ein Formular soll von allen drei Wegen denselben Code erhalten.
+
+## 2026-12-30: Wirksame Standardwerte vor dem Speichern aus dem Dienst (Karte CC0DBCFC)
+
+Die Vorschau und das Speichern liefern unter `values` dieselbe Auflösung wie das Lesen der Standardwerte, einschließlich
+Herkunft und eingerichteter IP-Listen. Andere Antwortfelder bleiben erhalten. Die Verwaltung zeigt den letzten vom Dienst
+aufgelösten Stand und wartet beim Speichern auf die Vorschau des aktuellen Entwurfs.
+Grund ist das Zurücksetzen auf die Voreinstellung. Der Browser zeigte dabei die neue Herkunft mit dem alten Wert.
+
+## 2026-12-30: Swarm-Trockenlauf ohne Docker und ohne Kopien (Karte 3C456E19)
+Entscheidung: `./setup.sh --mode swarm --dry-run` verlangt weder Docker noch Manager und schreibt nichts in den Betriebsordner. Mit `--restore` liest der Assistent `.env`, `settings.local.toml` und Schlüssel direkt aus der Sicherung (`TORWACHE_PREVIEW_BACKUP`, gilt nur im Trockenlauf); vorhandene Dateien gehen wie beim echten Lauf vor. Kopiert wird nur beim echten Lauf.
+Grund: Derselbe Vertrag wie beim Assistenten selbst; der Trockenlauf hatte die `.env` und Schlüssel in den Betriebsordner kopiert.
+
+## 2026-12-30: Begründete Abweichungen in lesbarer Form (Karte 33F4D03F)
+Entscheidung: `Abweichung REGEL: Grund` ohne Klammern, wenn die Regel keinen Punkt hat; in `[...]` steht kein `]`, je Datei eine Zeile.
+Grund: Der Prüfer (`regelwerk_pruefen.py`) liest leere und geschachtelte Klammern nicht; die elf Begründungen blieben ohne Wirkung.
 
 ## 2026-12-27: Kürzere Beobachtungszeit im Swarm-Test zurückgenommen
 Entscheidung: `tests/swarm.sh` nutzt wieder die ausgelieferten 30 s.

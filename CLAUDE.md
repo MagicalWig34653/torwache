@@ -27,7 +27,7 @@ und `docs/entscheidungen.md` (zuerst lesen, neue Entscheidungen dort nachtragen)
   `update.sh` (mit `files.sh` für das Holen), `backup.sh`, `restore.sh`, `healthcheck.sh`, gemeinsam `lib.sh`
   (alles POSIX-sh). Swarm wie die Todolino-Vorlage (bash): `deploy/swarm/` (`setup.sh`, `settings.sh`, `update.sh`,
   `stack.yaml`), `scripts/swarm-deploy.sh` (einziger Weg zum Ausrollen), `.env.example`, `docs/BETRIEB.md`.
-  Tests: `tests/operations.sh` (Compose), `tests/swarm.sh`; `shellcheck -x deploy/*.sh deploy/branch/*.sh deploy/swarm/*.sh scripts/*.sh tests/*.sh`.
+  Tests: `tests/operations.sh` (Compose), `tests/swarm.sh`, `tests/dry-run.sh` (ohne Docker); `shellcheck -x deploy/*.sh deploy/branch/*.sh deploy/swarm/*.sh scripts/*.sh tests/*.sh`.
 - `frontend/`: Verwaltungsseite (Vite, Svelte, Tailwind); `npm run check && npm run build` **vor** `cargo build`, denn
   `crates/service/build.rs` bettet `frontend/dist` ein.
 - `browser/`: Turnstile-Beispielseite und lokale Playwright-Tests gegen den echten Dienst, `admin.spec.mjs` für die

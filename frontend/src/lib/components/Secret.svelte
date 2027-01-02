@@ -4,7 +4,7 @@
   import Copy from './Copy.svelte';
   import Dialog from './Dialog.svelte';
   import Install from './Install.svelte';
-  let { title, secret, sitekey, publicUrl, close }: { title: string; secret: string; sitekey: string; publicUrl: string | null; close: () => void } = $props();
+  let { title, secret, name, sitekey, close }: { title: string; secret: string; name: string; sitekey: string; close: () => void } = $props();
   $effect(() => holdPage());
 </script>
 
@@ -13,7 +13,7 @@
     Den geheimen Schlüssel siehst du nur jetzt. Trage ihn gleich im Formular-System ein. Geht er verloren, erneuerst du ihn.
   </p>
   <Copy label="Geheimer Schlüssel (nur für den Server)" value={secret} />
-  <Install {sitekey} {publicUrl} />
+  <Install {name} {sitekey} />
   <div class="flex justify-end">
     <Button onclick={close}>Ich habe den Schlüssel gespeichert</Button>
   </div>
