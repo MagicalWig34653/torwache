@@ -640,3 +640,8 @@ Grund: Der Prüfer (`regelwerk_pruefen.py`) liest leere und geschachtelte Klamme
 ## 2026-12-27: Kürzere Beobachtungszeit im Swarm-Test zurückgenommen
 Entscheidung: `tests/swarm.sh` nutzt wieder die ausgelieferten 30 s.
 Grund: Mit 10 s hing auf `main` ein Lauf 53 Minuten beim Zurückspielen in `restore.sh` (Job 161054431938); drei Läufe davor waren grün. Ein Hänger wiegt mehr als 6 Minuten Gewinn.
+
+## 2027-01-02: CI ohne Wiederholung, Prüfungen unverändert
+Entscheidung: Ein Push auf `main` sucht zuerst den grünen PR-Lauf mit genau denselben Dateien (`scripts/green_tree.py`, Tests in `tests/green_tree.py`). Gibt es ihn, starten `test` und `container` nicht. Ist etwas unklar (Branch enthielt `main` nicht, ein Job fehlte oder war rot, Lauf älter als 24 Stunden, GitHub antwortet nicht), läuft alles. Ein neuer Commit bricht den Lauf seines PRs ab; auf `main` läuft einer, nur der neueste wartet, ein begonnener läuft zu Ende.
+Entscheidung: `tests/operations.sh` und `tests/swarm.sh` laufen gleichzeitig (`tests/side-by-side.sh`), weil beide vor allem auf Container warten. Die Browser-Tests bleiben bei einem Worker, `solver.spec.mjs` und der lokale Bericht messen Rechenzeit.
+Grund: Runner sind knapp; alle sechs Läufe auf `main` seit dem 28.12. wiederholten nur den PR-Lauf. Kein Test entfällt.
