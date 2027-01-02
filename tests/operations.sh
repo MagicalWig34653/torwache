@@ -1,7 +1,8 @@
 #!/bin/sh
 # Operator scripts end to end with Docker Compose against a local "GitHub" and a local registry:
 # empty folder -> setup -> accepted check -> update -> rollback -> backup/restore -> old full clone ->
-# local changes -> today's deploy state. Run from the repository root with a locally built torwache:local.
+# local changes -> today's deploy state ->
+# deletion on both sides. Run from the repository root with a locally built torwache:local.
 set -eu
 source_dir=$(pwd)
 root=$(mktemp -d "$HOME/torwache-ops.XXXXXXXX")
@@ -335,6 +336,32 @@ has "$root/adopt.log" 'Gleiches Image'
 accept old.example.org
 publish v3
 ./update.sh --yes >"$root/adopt-update.log" 2>&1 || { cat "$root/adopt-update.log"; die "update after takeover"; }
+accept old.example.org
+
+say "11 a file deleted here and in the new state does not stop the update"
+# today's deploy state runs the script as published before the fix
+git -C "$pub" fetch -q "$root/github.git" deploy
+git -C "$pub" checkout -q -B deploy FETCH_HEAD
+git -C "$source_dir" show c83d2aa:deploy/files.sh >"$root/export/files.sh" || die "needs the full git history"
+echo old >"$root/export/obsolete.txt"
+echo old >"$root/export/obsolete-staged.txt"
+publish_files "Deployment files with the old script"
+./update.sh --yes >"$root/old-script.log" 2>&1 || { cat "$root/old-script.log"; die "update to the state with the old script"; }
+cp "$source_dir/deploy/files.sh" "$root/export/files.sh"
+echo "Release note 7" >>"$root/export/README.md"
+publish_files "Deployment files with the current script"
+./update.sh --yes >"$root/from-old.log" 2>&1 || { cat "$root/from-old.log"; die "update run by the old script"; }
+cmp files.sh "$source_dir/deploy/files.sh" || die "current script did not arrive"
+rm obsolete.txt
+git rm -q obsolete-staged.txt
+git -C "$pub" rm -q obsolete.txt obsolete-staged.txt
+rm "$root/export/obsolete.txt" "$root/export/obsolete-staged.txt"
+publish_files "Deployment files without the obsolete ones"
+./update.sh --yes >"$root/gone.log" 2>&1 || { cat "$root/gone.log"; die "file deleted on both sides stops the update"; }
+test "$(git rev-parse HEAD)" = "$(git -C "$pub" rev-parse deploy)" || die "checkout did not reach the new state"
+test ! -e obsolete.txt && test ! -e obsolete-staged.txt && test -z "$(git status --porcelain)" || die "deleted files left traces"
+./update.sh --yes >"$root/gone-again.log" 2>&1 || { cat "$root/gone-again.log"; die "second update after the deletion"; }
+has "$root/gone-again.log" 'nichts zu tun'
 accept old.example.org
 
 # the operator never sees Compose's notes about the stack file

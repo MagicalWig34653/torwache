@@ -46,6 +46,8 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # tests/operations.sh starts from an older published script
       - run: docker build -t torwache:local .
       - run: tests/container.sh
       - run: tests/operations.sh
