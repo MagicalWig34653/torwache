@@ -636,3 +636,7 @@ Grund: Derselbe Vertrag wie beim Assistenten selbst; der Trockenlauf hatte die `
 ## 2026-12-30: Begründete Abweichungen in lesbarer Form (Karte 33F4D03F)
 Entscheidung: `Abweichung REGEL: Grund` ohne Klammern, wenn die Regel keinen Punkt hat; in `[...]` steht kein `]`, je Datei eine Zeile.
 Grund: Der Prüfer (`regelwerk_pruefen.py`) liest leere und geschachtelte Klammern nicht; die elf Begründungen blieben ohne Wirkung.
+
+## 2026-12-27: Kürzere Beobachtungszeit im Swarm-Test zurückgenommen
+Entscheidung: `tests/swarm.sh` nutzt wieder die ausgelieferten 30 s.
+Grund: Mit 10 s hing auf `main` ein Lauf 53 Minuten beim Zurückspielen in `restore.sh` (Job 161054431938); drei Läufe davor waren grün. Ein Hänger wiegt mehr als 6 Minuten Gewinn.
